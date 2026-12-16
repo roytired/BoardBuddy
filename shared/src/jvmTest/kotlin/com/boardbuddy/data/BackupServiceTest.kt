@@ -17,6 +17,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.sql.DriverManager
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -300,6 +301,151 @@ class BackupServiceTest {
             assertFalse(closedCalled)
         } finally {
             driver.close()
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun restoreRollbackWithLockedAttachmentReopensDriverAndRestoresUnlockedFiles() = runTest {
+        val isWindows = System.getProperty("os.name").orEmpty().lowercase().contains("win")
+        if (!isWindows) return@runTest
+
+        val tempRoot = createTempDirectory("boardbuddy-locked-rollback-test").toFile()
+        val dataDir = File(tempRoot, "data").apply { mkdirs() }
+        val attachmentsDir = File(tempRoot, "attachments").apply { mkdirs() }
+        val backupsDir = File(tempRoot, "backups").apply { mkdirs() }
+        val dbFile = File(dataDir, "boardbuddy.db")
+        val backupZip = File(tempRoot, "initial.boardbuddy")
+
+        var driver = DatabaseDriverFactory().createDriver(dbFile.absolutePath)
+        var lockProcess: Process? = null
+        try {
+            val db1 = BoardBuddyDatabase(driver)
+            SqlDelightSubjectRepository(db1).createSubject(SubjectDraft(code = "OLD 100", name = "Old Course"))
+            val exportRes = BackupService.exportBackup(
+                dbPath = dbFile.absolutePath,
+                attachmentsDir = attachmentsDir.absolutePath,
+                outputZipPath = backupZip.absolutePath,
+                nowMillis = 1000L
+            )
+            assertTrue(exportRes is BackupExportResult.Success)
+
+            val createdLive = SqlDelightSubjectRepository(db1)
+                .createSubject(SubjectDraft(code = "LIVE 99", name = "Active Course"))
+
+            val beforeFile = File(attachmentsDir, "a-before.txt").apply { writeText("before") }
+            val targetLockedFile = File(attachmentsDir, "m-locked.pdf").apply { writeText("locked") }
+            val afterFile = File(attachmentsDir, "z-after.txt").apply { writeText("after") }
+
+            // Hold an external Windows read handle with FileShare.Read (no Delete share) so safety backup can read it
+            // while deleteRecursively() and overwrite rollback fail on the locked file.
+            val process = ProcessBuilder(
+                "powershell", "-NoProfile", "-NonInteractive", "-Command",
+                "\$fs = [System.IO.File]::Open(\$env:LOCK_TARGET, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read); " +
+                    "try { [Console]::WriteLine('LOCKED'); [Console]::Out.Flush(); [Console]::In.ReadLine() | Out-Null } finally { \$fs.Dispose() }"
+            ).apply {
+                environment()["LOCK_TARGET"] = targetLockedFile.absolutePath
+                redirectErrorStream(true)
+            }.start()
+            lockProcess = process
+            val readyLine = process.inputStream.bufferedReader().readLine()
+            assertEquals("LOCKED", readyLine, "Failed to acquire Windows file lock on attachment")
+
+            var closedCalled = false
+            var reopenedCalled = false
+            val restoreRes = BackupService.restoreBackup(
+                zipPath = backupZip.absolutePath,
+                dbPath = dbFile.absolutePath,
+                attachmentsDir = attachmentsDir.absolutePath,
+                backupsDir = backupsDir.absolutePath,
+                closeActiveDriver = {
+                    closedCalled = true
+                    driver.close()
+                },
+                reopenDriver = {
+                    reopenedCalled = true
+                    driver = DatabaseDriverFactory().createDriver(dbFile.absolutePath)
+                },
+                nowMillis = 2000L
+            )
+
+            assertTrue(restoreRes is BackupRestoreResult.Failure, "Expected restore failure, got $restoreRes")
+            assertTrue(
+                restoreRes.reason.contains("clear existing attachments", ignoreCase = true),
+                "Unexpected failure reason: ${restoreRes.reason}"
+            )
+            assertTrue(closedCalled)
+            assertTrue(reopenedCalled)
+
+            val dbAfterRollback = BoardBuddyDatabase(driver)
+            val subjects = SqlDelightSubjectRepository(dbAfterRollback).observeSubjectsWithStats().first()
+            assertTrue(subjects.any { it.subject.id == createdLive.id && it.subject.code == "LIVE 99" })
+
+            assertTrue(beforeFile.exists())
+            assertEquals("before", beforeFile.readText())
+            assertTrue(targetLockedFile.exists())
+            assertEquals("locked", targetLockedFile.readText())
+            assertTrue(afterFile.exists())
+            assertEquals("after", afterFile.readText())
+        } finally {
+            runCatching {
+                lockProcess?.outputStream?.close()
+                if (lockProcess?.waitFor(5, TimeUnit.SECONDS) == false) {
+                    lockProcess.destroyForcibly()
+                    lockProcess.waitFor(5, TimeUnit.SECONDS)
+                }
+            }
+            runCatching { driver.close() }
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun restoreReopensDriverWhenCloseActiveDriverThrows() = runTest {
+        val tempRoot = createTempDirectory("boardbuddy-close-fail-test").toFile()
+        val dataDir = File(tempRoot, "data").apply { mkdirs() }
+        val attachmentsDir = File(tempRoot, "attachments").apply { mkdirs() }
+        val backupsDir = File(tempRoot, "backups").apply { mkdirs() }
+        val dbFile = File(dataDir, "boardbuddy.db")
+        val backupZip = File(tempRoot, "initial.boardbuddy")
+
+        var driver = DatabaseDriverFactory().createDriver(dbFile.absolutePath)
+        try {
+            val db1 = BoardBuddyDatabase(driver)
+            val liveSubject = SqlDelightSubjectRepository(db1)
+                .createSubject(SubjectDraft(code = "LIVE 101", name = "Live Course"))
+            val exportRes = BackupService.exportBackup(
+                dbPath = dbFile.absolutePath,
+                attachmentsDir = attachmentsDir.absolutePath,
+                outputZipPath = backupZip.absolutePath,
+                nowMillis = 1000L
+            )
+            assertTrue(exportRes is BackupExportResult.Success)
+
+            var reopenedCalled = false
+            val restoreRes = BackupService.restoreBackup(
+                zipPath = backupZip.absolutePath,
+                dbPath = dbFile.absolutePath,
+                attachmentsDir = attachmentsDir.absolutePath,
+                backupsDir = backupsDir.absolutePath,
+                closeActiveDriver = {
+                    driver.close()
+                    throw IllegalStateException("Simulated close failure")
+                },
+                reopenDriver = {
+                    reopenedCalled = true
+                    driver = DatabaseDriverFactory().createDriver(dbFile.absolutePath)
+                },
+                nowMillis = 2000L
+            )
+
+            assertTrue(restoreRes is BackupRestoreResult.Failure)
+            assertTrue(reopenedCalled)
+
+            val subjects = SqlDelightSubjectRepository(BoardBuddyDatabase(driver)).observeSubjectsWithStats().first()
+            assertTrue(subjects.any { it.subject.id == liveSubject.id && it.subject.code == "LIVE 101" })
+        } finally {
+            runCatching { driver.close() }
             tempRoot.deleteRecursively()
         }
     }

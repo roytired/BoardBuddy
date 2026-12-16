@@ -234,13 +234,13 @@ actual object BackupService {
             // 5. Close active SQLite driver and swap files atomically inside NonCancellable so coroutine cancellation
             //    cannot leave the desktop app with a closed driver or half-restored state.
             withContext(NonCancellable) {
-                closeActiveDriver()
-
                 var swapped = false
                 val hadExistingDb = liveDb.exists()
                 val liveAttachments = File(attachmentsDir)
                 val hadExistingAttachments = liveAttachments.exists()
                 try {
+                    closeActiveDriver()
+
                     // Keep temporary rollback copies until swap and reopen succeed
                     val rollbackDb = File(rollbackDir, "boardbuddy.db")
                     if (hadExistingDb) {
@@ -295,23 +295,32 @@ actual object BackupService {
                     if (!swapped) {
                         // Best-effort rollback of live DB & attachments
                         runCatching {
-                            listOf("-wal", "-shm", "-journal").forEach { suffix ->
-                                File(liveDb.absolutePath + suffix).delete()
-                            }
                             val rollbackDb = File(rollbackDir, "boardbuddy.db")
                             if (hadExistingDb && rollbackDb.exists()) {
+                                listOf("-wal", "-shm", "-journal").forEach { suffix ->
+                                    File(liveDb.absolutePath + suffix).delete()
+                                }
                                 Files.copy(rollbackDb.toPath(), liveDb.toPath(), StandardCopyOption.REPLACE_EXISTING)
                             } else if (!hadExistingDb) {
+                                listOf("-wal", "-shm", "-journal").forEach { suffix ->
+                                    File(liveDb.absolutePath + suffix).delete()
+                                }
                                 liveDb.delete()
                             }
                             val rollbackAtt = File(rollbackDir, "attachments")
                             val liveAtt = File(attachmentsDir)
                             if (hadExistingAttachments && rollbackAtt.exists()) {
                                 liveAtt.deleteRecursively()
-                                rollbackAtt.copyRecursively(liveAtt, overwrite = true)
+                                rollbackAtt.copyRecursively(
+                                    target = liveAtt,
+                                    overwrite = true,
+                                    onError = { _, _ -> OnErrorAction.SKIP }
+                                )
                             } else if (!hadExistingAttachments) {
                                 liveAtt.deleteRecursively()
                             }
+                        }
+                        runCatching {
                             reopenDriver()
                         }
                     }

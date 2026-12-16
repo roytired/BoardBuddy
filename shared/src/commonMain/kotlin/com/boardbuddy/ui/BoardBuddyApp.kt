@@ -161,7 +161,9 @@ fun BoardBuddyApp(
         val msg = initialBannerMessage
         if (msg != null) {
             onConsumeInitialBannerMessage()
-            snackbarHostState.showSnackbar(msg)
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(msg)
+            }
         }
     }
 
