@@ -17,6 +17,8 @@ data class SourceFileProbe(
  */
 expect object PlatformFiles {
     suspend fun pickFilesForImport(): List<String>
+    suspend fun pickBackupExportPath(suggestedFileName: String): String?
+    suspend fun pickBackupImportPath(): String?
     fun probeSourceFile(sourcePath: String): SourceFileProbe?
     fun computeSha256(sourcePath: String): String
     fun copyIntoAttachments(sourcePath: String, attachmentsDir: String, storedFilename: String): Boolean
@@ -26,6 +28,7 @@ expect object PlatformFiles {
     fun loadImageBitmapSafely(path: String): ImageBitmap?
     fun openInDefaultApp(path: String): Boolean
     fun revealInExplorer(path: String): Boolean
+    fun openDirectoryInExplorer(dirPath: String): Boolean
 }
 
 /**

@@ -47,6 +47,59 @@ actual object PlatformFiles {
         }
     }
 
+    actual suspend fun pickBackupExportPath(suggestedFileName: String): String? =
+        suspendCancellableCoroutine { cont ->
+            EventQueue.invokeLater {
+                val result = runCatching {
+                    val dialog = FileDialog(null as Frame?, "Export BoardBuddy Backup", FileDialog.SAVE).apply {
+                        file = suggestedFileName
+                        isVisible = true
+                    }
+                    val chosen = dialog.file?.let { name ->
+                        val dir = dialog.directory
+                        val rawFile = if (dir != null) File(dir, name) else File(name)
+                        val finalPath = if (rawFile.name.endsWith(".boardbuddy", ignoreCase = true)) {
+                            rawFile.absolutePath
+                        } else {
+                            "${rawFile.absolutePath}.boardbuddy"
+                        }
+                        finalPath
+                    }
+                    dialog.dispose()
+                    chosen
+                }.getOrNull()
+
+                if (cont.isActive) {
+                    cont.resume(result)
+                }
+            }
+        }
+
+    actual suspend fun pickBackupImportPath(): String? =
+        suspendCancellableCoroutine { cont ->
+            EventQueue.invokeLater {
+                val result = runCatching {
+                    val dialog = FileDialog(null as Frame?, "Import BoardBuddy Backup", FileDialog.LOAD).apply {
+                        setFilenameFilter { _, name ->
+                            name.endsWith(".boardbuddy", ignoreCase = true) ||
+                                name.endsWith(".zip", ignoreCase = true)
+                        }
+                        isVisible = true
+                    }
+                    val chosen = dialog.files
+                        ?.firstOrNull()
+                        ?.takeIf(File::isFile)
+                        ?.absolutePath
+                    dialog.dispose()
+                    chosen
+                }.getOrNull()
+
+                if (cont.isActive) {
+                    cont.resume(result)
+                }
+            }
+        }
+
     actual fun probeSourceFile(sourcePath: String): SourceFileProbe? {
         val file = File(sourcePath)
         if (!file.exists() || !file.isFile) return null
@@ -137,6 +190,13 @@ actual object PlatformFiles {
             false
         }
     }.getOrElse { false }
+
+    actual fun openDirectoryInExplorer(dirPath: String): Boolean = runCatching {
+        val dir = File(dirPath).apply { mkdirs() }
+        if (!Desktop.isDesktopSupported()) return false
+        Desktop.getDesktop().open(dir)
+        true
+    }.getOrElse { false }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -163,7 +223,7 @@ actual fun Modifier.fileDropTarget(
 
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 currentDragging(false)
-                val transferable = event.awtTransferable ?: return false
+                val transferable = event.awtTransferable
                 if (!transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) return false
                 @Suppress("UNCHECKED_CAST")
                 val files = transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<File>

@@ -24,12 +24,17 @@ import com.boardbuddy.data.AssignmentRepository
 import com.boardbuddy.data.AttachmentRepository
 import com.boardbuddy.data.NoteRepository
 import com.boardbuddy.data.ScheduleRepository
+import com.boardbuddy.data.SettingsRepository
 import com.boardbuddy.data.SubjectRepository
+import com.boardbuddy.model.AppSettings
 import com.boardbuddy.model.Assignment
 import com.boardbuddy.model.AssignmentEngine
 import com.boardbuddy.model.Attachment
 import com.boardbuddy.model.AttachmentImportOutcome
 import com.boardbuddy.model.AttachmentTargetType
+import com.boardbuddy.model.BackupExportResult
+import com.boardbuddy.model.BackupRestoreResult
+import com.boardbuddy.model.DesktopCapabilities
 import com.boardbuddy.model.NavDestination
 import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.ScheduleInstance
@@ -48,8 +53,8 @@ import com.boardbuddy.ui.schedule.ScheduleBlockFormSlideOver
 import com.boardbuddy.ui.schedule.ScheduleDetailSlideOver
 import com.boardbuddy.ui.schedule.ScheduleOverrideFormSlideOver
 import com.boardbuddy.ui.schedule.ScheduleScreen
-import com.boardbuddy.ui.screens.MilestonePlaceholderScreen
 import com.boardbuddy.ui.search.QuickSearchDialog
+import com.boardbuddy.ui.settings.SettingsScreen
 import com.boardbuddy.ui.subjects.SubjectDetailSlideOver
 import com.boardbuddy.ui.subjects.SubjectFormSlideOver
 import com.boardbuddy.ui.subjects.SubjectsScreen
@@ -100,7 +105,17 @@ fun BoardBuddyApp(
     scheduleRepository: ScheduleRepository,
     assignmentRepository: AssignmentRepository,
     noteRepository: NoteRepository,
-    attachmentRepository: AttachmentRepository
+    attachmentRepository: AttachmentRepository,
+    settingsRepository: SettingsRepository,
+    desktopCapabilities: DesktopCapabilities = DesktopCapabilities(),
+    onSendTestNotification: () -> Unit = {},
+    onToggleWindowsStartup: (Boolean) -> Result<Unit> = { Result.success(Unit) },
+    onExportBackup: suspend (String) -> BackupExportResult = {
+        BackupExportResult.Failure("Backup export is not supported on this platform.")
+    },
+    onRestoreBackup: suspend (String) -> BackupRestoreResult = {
+        BackupRestoreResult.Failure("Backup restore is not supported on this platform.")
+    }
 ) {
     val subjectsWithStats by subjectRepository.observeSubjectsWithStats().collectAsState(initial = emptyList())
     val scheduleBlocks by scheduleRepository.observeAllBlocks().collectAsState(initial = emptyList())
@@ -109,6 +124,7 @@ fun BoardBuddyApp(
     val notes by noteRepository.observeAllNotes().collectAsState(initial = emptyList())
     val attachments by attachmentRepository.observeAllAttachments().collectAsState(initial = emptyList())
     val attachmentLinks by attachmentRepository.observeAllLinks().collectAsState(initial = emptyList())
+    val appSettings by settingsRepository.observeSettings().collectAsState(initial = AppSettings())
 
     val subjects = remember(subjectsWithStats) { subjectsWithStats.map { it.subject } }
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
@@ -358,9 +374,23 @@ fun BoardBuddyApp(
                                 }
                             )
 
-                            else -> MilestonePlaceholderScreen(
-                                destination = selectedDestination,
-                                onGoToSubjects = { selectedDestination = NavDestination.SUBJECTS }
+                            NavDestination.SETTINGS -> SettingsScreen(
+                                settings = appSettings,
+                                desktopCapabilities = desktopCapabilities,
+                                onUpdateSettings = { transform ->
+                                    coroutineScope.launch {
+                                        settingsRepository.updateSettings(transform)
+                                    }
+                                },
+                                onToggleWindowsStartup = onToggleWindowsStartup,
+                                onSendTestNotification = {
+                                    onSendTestNotification()
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar("Test notification sent")
+                                    }
+                                },
+                                onExportBackup = onExportBackup,
+                                onRestoreBackup = onRestoreBackup
                             )
                         }
                     },
