@@ -1,6 +1,7 @@
 package com.boardbuddy.platform
 
 import app.cash.sqldelight.db.SqlDriver
+import kotlinx.datetime.LocalDate
 
 /**
  * Resolves platform-specific local storage directories for BoardBuddy.
@@ -27,4 +28,6 @@ expect class DatabaseDriverFactory() {
 expect object PlatformUtil {
     fun generateUuid(): String
     fun currentTimeMillis(): Long
+    fun todayLocalDate(): LocalDate
+    fun currentMinuteOfDay(): Int
 }

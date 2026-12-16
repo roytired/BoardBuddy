@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS schedule_override (
     block_id TEXT NOT NULL REFERENCES schedule_block(id) ON DELETE CASCADE,
     occurrence_date TEXT NOT NULL,
     is_canceled INTEGER NOT NULL DEFAULT 0,
+    override_date TEXT,
     override_title TEXT,
     override_location TEXT,
     override_start_minute INTEGER,
@@ -93,6 +94,7 @@ CREATE TABLE IF NOT EXISTS app_setting (
 );
 
 CREATE INDEX IF NOT EXISTS idx_schedule_block_subject ON schedule_block(subject_id);
+CREATE INDEX IF NOT EXISTS idx_schedule_override_block ON schedule_override(block_id);
 CREATE INDEX IF NOT EXISTS idx_assignment_subject ON assignment(subject_id);
 CREATE INDEX IF NOT EXISTS idx_assignment_due ON assignment(due_date, due_minute);
 CREATE INDEX IF NOT EXISTS idx_note_subject ON note(subject_id);
@@ -166,3 +168,171 @@ SELECT value FROM app_setting WHERE key = ?;
 
 upsertSetting:
 INSERT OR REPLACE INTO app_setting (key, value) VALUES (?, ?);
+
+-- Schedule block queries (Milestone 2)
+
+selectAllScheduleBlocks:
+SELECT
+    id,
+    subject_id,
+    title,
+    location,
+    day_of_week,
+    specific_date,
+    start_minute,
+    end_minute,
+    is_recurring,
+    color_hex,
+    reminder_minutes_before,
+    reminder_muted,
+    created_at,
+    updated_at
+FROM schedule_block
+ORDER BY is_recurring DESC, day_of_week ASC, specific_date ASC, start_minute ASC, title COLLATE NOCASE ASC;
+
+selectScheduleBlocksBySubject:
+SELECT
+    id,
+    subject_id,
+    title,
+    location,
+    day_of_week,
+    specific_date,
+    start_minute,
+    end_minute,
+    is_recurring,
+    color_hex,
+    reminder_minutes_before,
+    reminder_muted,
+    created_at,
+    updated_at
+FROM schedule_block
+WHERE subject_id = ?
+ORDER BY is_recurring DESC, day_of_week ASC, specific_date ASC, start_minute ASC, title COLLATE NOCASE ASC;
+
+selectScheduleBlockById:
+SELECT
+    id,
+    subject_id,
+    title,
+    location,
+    day_of_week,
+    specific_date,
+    start_minute,
+    end_minute,
+    is_recurring,
+    color_hex,
+    reminder_minutes_before,
+    reminder_muted,
+    created_at,
+    updated_at
+FROM schedule_block
+WHERE id = ?;
+
+insertScheduleBlock:
+INSERT INTO schedule_block (
+    id,
+    subject_id,
+    title,
+    location,
+    day_of_week,
+    specific_date,
+    start_minute,
+    end_minute,
+    is_recurring,
+    color_hex,
+    reminder_minutes_before,
+    reminder_muted,
+    created_at,
+    updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateScheduleBlock:
+UPDATE schedule_block
+SET
+    subject_id = ?,
+    title = ?,
+    location = ?,
+    day_of_week = ?,
+    specific_date = ?,
+    start_minute = ?,
+    end_minute = ?,
+    is_recurring = ?,
+    color_hex = ?,
+    reminder_minutes_before = ?,
+    reminder_muted = ?,
+    updated_at = ?
+WHERE id = ?;
+
+deleteScheduleBlockById:
+DELETE FROM schedule_block WHERE id = ?;
+
+-- Schedule override queries (Milestone 2)
+
+selectAllScheduleOverrides:
+SELECT
+    id,
+    block_id,
+    occurrence_date,
+    is_canceled,
+    override_date,
+    override_title,
+    override_location,
+    override_start_minute,
+    override_end_minute,
+    created_at,
+    updated_at
+FROM schedule_override
+ORDER BY occurrence_date ASC;
+
+selectOverridesForBlock:
+SELECT
+    id,
+    block_id,
+    occurrence_date,
+    is_canceled,
+    override_date,
+    override_title,
+    override_location,
+    override_start_minute,
+    override_end_minute,
+    created_at,
+    updated_at
+FROM schedule_override
+WHERE block_id = ?
+ORDER BY occurrence_date ASC;
+
+selectOverrideForBlockAndDate:
+SELECT
+    id,
+    block_id,
+    occurrence_date,
+    is_canceled,
+    override_date,
+    override_title,
+    override_location,
+    override_start_minute,
+    override_end_minute,
+    created_at,
+    updated_at
+FROM schedule_override
+WHERE block_id = ? AND occurrence_date = ?;
+
+upsertScheduleOverride:
+INSERT OR REPLACE INTO schedule_override (
+    id,
+    block_id,
+    occurrence_date,
+    is_canceled,
+    override_date,
+    override_title,
+    override_location,
+    override_start_minute,
+    override_end_minute,
+    created_at,
+    updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteScheduleOverride:
+DELETE FROM schedule_override
+WHERE block_id = ? AND occurrence_date = ?;

@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.boardbuddy.data.SqlDelightScheduleRepository
 import com.boardbuddy.data.SqlDelightSubjectRepository
 import com.boardbuddy.db.BoardBuddyDatabase
 import com.boardbuddy.platform.AppPaths
@@ -26,9 +27,14 @@ fun main(args: Array<String>) = application {
             DatabaseDriverFactory().createDriver(dbPath = AppPaths.databasePath())
         }
     }
-    val subjectRepository = remember(databaseDriver) {
-        val database = BoardBuddyDatabase(databaseDriver)
+    val database = remember(databaseDriver) {
+        BoardBuddyDatabase(databaseDriver)
+    }
+    val subjectRepository = remember(database) {
         SqlDelightSubjectRepository(database)
+    }
+    val scheduleRepository = remember(database) {
+        SqlDelightScheduleRepository(database)
     }
 
     Window(
@@ -41,7 +47,10 @@ fun main(args: Array<String>) = application {
     ) {
         window.minimumSize = Dimension(960, 640)
 
-        BoardBuddyApp(subjectRepository = subjectRepository)
+        BoardBuddyApp(
+            subjectRepository = subjectRepository,
+            scheduleRepository = scheduleRepository
+        )
 
         if (isSmokeTest) {
             LaunchedEffect(Unit) {

@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.boardbuddy.model.ScheduleBlock
+import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.model.SubjectDraft
@@ -67,9 +69,12 @@ private enum class SubjectDetailTab(val label: String) {
 @Composable
 fun SubjectDetailSlideOver(
     subjectWithStats: SubjectWithStats?,
+    blocksForSubject: List<ScheduleBlock>,
     onClose: () -> Unit,
     onEdit: (String) -> Unit,
-    onDeleteConfirmed: (String) -> Unit
+    onDeleteConfirmed: (String) -> Unit,
+    onAddScheduleBlock: (subjectId: String) -> Unit,
+    onEditScheduleBlock: (blockId: String) -> Unit
 ) {
     if (subjectWithStats == null) {
         Box(
@@ -197,9 +202,11 @@ fun SubjectDetailSlideOver(
         ) {
             when (selectedTab) {
                 SubjectDetailTab.OVERVIEW -> SubjectOverviewTab(subjectWithStats, accentColor)
-                SubjectDetailTab.SCHEDULE -> DetailMilestonePlaceholder(
-                    title = "Class Schedule",
-                    description = "Weekly lecture/lab blocks and per-date schedule overrides for ${subject.code} will appear here in Milestone 2."
+                SubjectDetailTab.SCHEDULE -> SubjectScheduleTab(
+                    subjectCode = subject.code,
+                    blocks = blocksForSubject,
+                    onAddBlock = { onAddScheduleBlock(subject.id) },
+                    onEditBlock = onEditScheduleBlock
                 )
                 SubjectDetailTab.DEADLINES -> DetailMilestonePlaceholder(
                     title = "Assignments & Deadlines",
@@ -369,6 +376,105 @@ private fun DetailInfoRow(label: String, value: String) {
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium)
         Text(value, style = MaterialTheme.typography.labelLarge, color = BoardBuddyColors.TextPrimary)
+    }
+}
+
+@Composable
+private fun SubjectScheduleTab(
+    subjectCode: String,
+    blocks: List<ScheduleBlock>,
+    onAddBlock: () -> Unit,
+    onEditBlock: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Class Schedule", style = MaterialTheme.typography.titleMedium)
+        Button(
+            onClick = onAddBlock,
+            shape = RoundedCornerShape(8.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = BoardBuddyColors.BrandPrimary,
+                contentColor = Color.White
+            )
+        ) {
+            Icon(
+                imageVector = BoardBuddyIcons.Add,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Add Class Block", fontWeight = FontWeight.SemiBold)
+        }
+    }
+
+    if (blocks.isEmpty()) {
+        DetailMilestonePlaceholder(
+            title = "No class blocks yet",
+            description = "Add recurring lectures, labs, or one-off sessions for $subjectCode to see them on your weekly schedule."
+        )
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            blocks.forEach { block ->
+                val blockColor = SubjectColorPalette.parseHexColor(block.colorHex)
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onEditBlock(block.id) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = BoardBuddyColors.SurfaceCard,
+                    border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 4.dp, height = 36.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(blockColor)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = block.title,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                val dayOrDateText = if (block.isRecurring) {
+                                    "Every ${ScheduleEngine.dayOfWeekFullLabel(block.dayOfWeek ?: 1)}"
+                                } else {
+                                    block.specificDate?.let { "${ScheduleEngine.formatShortDate(it)} ($it)" } ?: "One-off"
+                                }
+                                val timeText = ScheduleEngine.formatTimeRange(block.startMinute, block.endMinute)
+                                val locText = block.location.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
+                                Text(
+                                    text = "$dayOrDateText • $timeText$locText",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+
+                        Icon(
+                            imageVector = BoardBuddyIcons.ChevronRight,
+                            contentDescription = "Edit block",
+                            tint = BoardBuddyColors.TextMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

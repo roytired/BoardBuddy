@@ -258,6 +258,94 @@ object BoardBuddyIcons {
         }
     }
 
+    val ChevronLeft: ImageVector by lazy {
+        vectorIcon("ChevronLeft") {
+            strokePath {
+                moveTo(15f, 6f)
+                lineTo(9f, 12f)
+                lineTo(15f, 18f)
+            }
+        }
+    }
+
+    val Clock: ImageVector by lazy {
+        vectorIcon("Clock") {
+            strokePath {
+                moveTo(12f, 3.5f)
+                arcTo(8.5f, 8.5f, 0f, true, true, 11.99f, 3.5f)
+                moveTo(12f, 7.5f)
+                verticalLineTo(12f)
+                lineTo(15.2f, 14f)
+            }
+        }
+    }
+
+    val Repeat: ImageVector by lazy {
+        vectorIcon("Repeat") {
+            strokePath {
+                moveTo(17f, 3f)
+                lineTo(20f, 6f)
+                lineTo(17f, 9f)
+                moveTo(4f, 11f)
+                verticalLineTo(9f)
+                arcTo(3f, 3f, 0f, false, true, 7f, 6f)
+                horizontalLineTo(20f)
+                moveTo(7f, 21f)
+                lineTo(4f, 18f)
+                lineTo(7f, 15f)
+                moveTo(20f, 13f)
+                verticalLineTo(15f)
+                arcTo(3f, 3f, 0f, false, true, 17f, 18f)
+                horizontalLineTo(4f)
+            }
+        }
+    }
+
+    val Warning: ImageVector by lazy {
+        vectorIcon("Warning") {
+            strokePath {
+                moveTo(12f, 3.5f)
+                lineTo(21f, 19.5f)
+                horizontalLineTo(3f)
+                close()
+                moveTo(12f, 9.5f)
+                verticalLineTo(14f)
+                moveTo(12f, 17f)
+                verticalLineTo(17.3f)
+            }
+        }
+    }
+
+    val Undo: ImageVector by lazy {
+        vectorIcon("Undo") {
+            strokePath {
+                moveTo(9f, 7f)
+                lineTo(4f, 11f)
+                lineTo(9f, 15f)
+                moveTo(4f, 11f)
+                horizontalLineTo(15f)
+                arcTo(4.5f, 4.5f, 0f, true, true, 15f, 20f)
+                horizontalLineTo(12f)
+            }
+        }
+    }
+
+    val Bell: ImageVector by lazy {
+        vectorIcon("Bell") {
+            strokePath {
+                moveTo(6f, 16f)
+                verticalLineTo(10f)
+                arcTo(6f, 6f, 0f, false, true, 18f, 10f)
+                verticalLineTo(16f)
+                lineTo(20f, 18f)
+                horizontalLineTo(4f)
+                close()
+                moveTo(10f, 20f)
+                arcTo(2f, 2f, 0f, false, false, 14f, 20f)
+            }
+        }
+    }
+
     private fun vectorIcon(
         name: String,
         block: ImageVector.Builder.() -> Unit

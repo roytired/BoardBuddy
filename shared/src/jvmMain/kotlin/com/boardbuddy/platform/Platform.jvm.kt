@@ -3,7 +3,10 @@ package com.boardbuddy.platform
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.boardbuddy.db.BoardBuddyDatabase
+import kotlinx.datetime.LocalDate
 import java.io.File
+import java.time.LocalDate as JavaLocalDate
+import java.time.LocalTime as JavaLocalTime
 import java.util.Properties
 import java.util.UUID
 
@@ -62,4 +65,14 @@ actual object PlatformUtil {
     actual fun generateUuid(): String = UUID.randomUUID().toString()
 
     actual fun currentTimeMillis(): Long = System.currentTimeMillis()
+
+    actual fun todayLocalDate(): LocalDate {
+        val now = JavaLocalDate.now()
+        return LocalDate(now.year, now.monthValue, now.dayOfMonth)
+    }
+
+    actual fun currentMinuteOfDay(): Int {
+        val now = JavaLocalTime.now()
+        return now.hour * 60 + now.minute
+    }
 }

@@ -23,11 +23,18 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import com.boardbuddy.data.ScheduleRepository
 import com.boardbuddy.data.SubjectRepository
 import com.boardbuddy.model.NavDestination
+import com.boardbuddy.model.ScheduleEngine
+import com.boardbuddy.model.ScheduleInstance
 import com.boardbuddy.ui.components.BlackboardNavigationRail
 import com.boardbuddy.ui.navigation.SlideOverHost
 import com.boardbuddy.ui.navigation.SlideOverStack
+import com.boardbuddy.ui.schedule.ScheduleBlockFormSlideOver
+import com.boardbuddy.ui.schedule.ScheduleDetailSlideOver
+import com.boardbuddy.ui.schedule.ScheduleOverrideFormSlideOver
+import com.boardbuddy.ui.schedule.ScheduleScreen
 import com.boardbuddy.ui.screens.MilestonePlaceholderScreen
 import com.boardbuddy.ui.subjects.SubjectDetailSlideOver
 import com.boardbuddy.ui.subjects.SubjectFormSlideOver
@@ -35,10 +42,26 @@ import com.boardbuddy.ui.subjects.SubjectsScreen
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyTheme
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 
 sealed interface BoardBuddySlideOver {
     data class SubjectDetail(val subjectId: String) : BoardBuddySlideOver
     data class SubjectForm(val editingSubjectId: String? = null) : BoardBuddySlideOver
+    data class ScheduleDetail(
+        val blockId: String,
+        val originalOccurrenceDate: LocalDate
+    ) : BoardBuddySlideOver
+    data class ScheduleBlockForm(
+        val editingBlockId: String? = null,
+        val initialSubjectId: String? = null,
+        val initialDayOfWeek: Int? = null,
+        val initialDate: LocalDate? = null,
+        val initialStartMinute: Int? = null,
+        val initialEndMinute: Int? = null
+    ) : BoardBuddySlideOver
+    data class ScheduleOverrideForm(
+        val instance: ScheduleInstance
+    ) : BoardBuddySlideOver
 }
 
 /**
@@ -46,9 +69,16 @@ sealed interface BoardBuddySlideOver {
  */
 @Composable
 fun BoardBuddyApp(
-    subjectRepository: SubjectRepository
+    subjectRepository: SubjectRepository,
+    scheduleRepository: ScheduleRepository
 ) {
-    val subjects by subjectRepository.observeSubjectsWithStats().collectAsState(initial = emptyList())
+    val subjectsWithStats by subjectRepository.observeSubjectsWithStats().collectAsState(initial = emptyList())
+    val scheduleBlocks by scheduleRepository.observeAllBlocks().collectAsState(initial = emptyList())
+    val scheduleOverrides by scheduleRepository.observeAllOverrides().collectAsState(initial = emptyList())
+
+    val subjects = remember(subjectsWithStats) { subjectsWithStats.map { it.subject } }
+    val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
+
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -101,7 +131,7 @@ fun BoardBuddyApp(
                     mainContent = {
                         when (selectedDestination) {
                             NavDestination.SUBJECTS -> SubjectsScreen(
-                                subjects = subjects,
+                                subjects = subjectsWithStats,
                                 onOpenSubject = { subjectId ->
                                     slideOverStack = SlideOverStack(
                                         layers = listOf(BoardBuddySlideOver.SubjectDetail(subjectId))
@@ -113,6 +143,44 @@ fun BoardBuddyApp(
                                     )
                                 }
                             )
+
+                            NavDestination.SCHEDULE -> ScheduleScreen(
+                                blocks = scheduleBlocks,
+                                overrides = scheduleOverrides,
+                                subjects = subjects,
+                                onOpenInstance = { instance ->
+                                    slideOverStack = SlideOverStack(
+                                        layers = listOf(
+                                            BoardBuddySlideOver.ScheduleDetail(
+                                                blockId = instance.blockId,
+                                                originalOccurrenceDate = instance.originalOccurrenceDate
+                                            )
+                                        )
+                                    )
+                                },
+                                onCreateFromSlot = { date, startMinute, preselectedSubjectId ->
+                                    slideOverStack = SlideOverStack(
+                                        layers = listOf(
+                                            BoardBuddySlideOver.ScheduleBlockForm(
+                                                initialSubjectId = preselectedSubjectId,
+                                                initialDayOfWeek = ScheduleEngine.isoDayOfWeek(date),
+                                                initialDate = date,
+                                                initialStartMinute = startMinute,
+                                                initialEndMinute = (startMinute + 60).coerceAtMost(1440)
+                                            )
+                                        )
+                                    )
+                                },
+                                onRestoreOccurrence = { blockId, occurrenceDate ->
+                                    coroutineScope.launch {
+                                        val restored = scheduleRepository.restoreOccurrence(blockId, occurrenceDate)
+                                        if (restored) {
+                                            snackbarHostState.showSnackbar("Session restored")
+                                        }
+                                    }
+                                }
+                            )
+
                             else -> MilestonePlaceholderScreen(
                                 destination = selectedDestination,
                                 onGoToSubjects = { selectedDestination = NavDestination.SUBJECTS }
@@ -122,9 +190,11 @@ fun BoardBuddyApp(
                     panelContent = { layer, depthIndex ->
                         when (layer) {
                             is BoardBuddySlideOver.SubjectDetail -> {
-                                val item = subjects.firstOrNull { it.subject.id == layer.subjectId }
+                                val item = subjectsWithStats.firstOrNull { it.subject.id == layer.subjectId }
+                                val subjectBlocks = scheduleBlocks.filter { it.subjectId == layer.subjectId }
                                 SubjectDetailSlideOver(
                                     subjectWithStats = item,
+                                    blocksForSubject = subjectBlocks,
                                     onClose = { slideOverStack = slideOverStack.pop() },
                                     onEdit = { subjectId ->
                                         slideOverStack = slideOverStack.push(
@@ -139,13 +209,23 @@ fun BoardBuddyApp(
                                                 snackbarHostState.showSnackbar("Subject deleted")
                                             }
                                         }
+                                    },
+                                    onAddScheduleBlock = { subjectId ->
+                                        slideOverStack = slideOverStack.push(
+                                            BoardBuddySlideOver.ScheduleBlockForm(initialSubjectId = subjectId)
+                                        )
+                                    },
+                                    onEditScheduleBlock = { blockId ->
+                                        slideOverStack = slideOverStack.push(
+                                            BoardBuddySlideOver.ScheduleBlockForm(editingBlockId = blockId)
+                                        )
                                     }
                                 )
                             }
 
                             is BoardBuddySlideOver.SubjectForm -> {
                                 val editingSubject = layer.editingSubjectId?.let { id ->
-                                    subjects.firstOrNull { it.subject.id == id }?.subject
+                                    subjectsById[id]
                                 }
                                 SubjectFormSlideOver(
                                     existingSubject = editingSubject,
@@ -169,6 +249,152 @@ fun BoardBuddyApp(
                                                     snackbarHostState.showSnackbar("Updated ${updated.code}")
                                                 }
                                             }
+                                        }
+                                    }
+                                )
+                            }
+
+                            is BoardBuddySlideOver.ScheduleDetail -> {
+                                val block = scheduleBlocks.firstOrNull { it.id == layer.blockId }
+                                val resolvedInstance = block?.let { blk ->
+                                    val matchingOverride = scheduleOverrides.firstOrNull {
+                                        it.blockId == blk.id && it.occurrenceDate == layer.originalOccurrenceDate
+                                    }
+                                    val targetDate = matchingOverride?.overrideDate ?: layer.originalOccurrenceDate
+                                    ScheduleEngine.expandRange(
+                                        blocks = listOf(blk),
+                                        overrides = scheduleOverrides,
+                                        subjectsById = subjectsById,
+                                        startDate = targetDate,
+                                        endDate = targetDate
+                                    ).firstOrNull {
+                                        it.blockId == blk.id && it.originalOccurrenceDate == layer.originalOccurrenceDate
+                                    }
+                                }
+                                val dayOverlaps = if (resolvedInstance != null) {
+                                    val dayInstances = ScheduleEngine.expandRange(
+                                        blocks = scheduleBlocks,
+                                        overrides = scheduleOverrides,
+                                        subjectsById = subjectsById,
+                                        startDate = resolvedInstance.effectiveDate,
+                                        endDate = resolvedInstance.effectiveDate
+                                    )
+                                    ScheduleEngine.findOverlaps(
+                                        candidateDate = resolvedInstance.effectiveDate,
+                                        startMinute = resolvedInstance.startMinute,
+                                        endMinute = resolvedInstance.endMinute,
+                                        existingInstances = dayInstances,
+                                        ignoreBlockId = resolvedInstance.blockId,
+                                        ignoreOriginalDate = resolvedInstance.originalOccurrenceDate
+                                    )
+                                } else {
+                                    emptyList()
+                                }
+                                ScheduleDetailSlideOver(
+                                    instance = resolvedInstance,
+                                    subject = resolvedInstance?.subjectId?.let { subjectsById[it] },
+                                    overlappingInstances = dayOverlaps,
+                                    onClose = { slideOverStack = slideOverStack.pop() },
+                                    onEditOccurrence = { inst ->
+                                        slideOverStack = slideOverStack.push(
+                                            BoardBuddySlideOver.ScheduleOverrideForm(inst)
+                                        )
+                                    },
+                                    onEditSeries = { blockId ->
+                                        slideOverStack = slideOverStack.push(
+                                            BoardBuddySlideOver.ScheduleBlockForm(editingBlockId = blockId)
+                                        )
+                                    },
+                                    onCancelOccurrence = { blockId, occurrenceDate ->
+                                        coroutineScope.launch {
+                                            scheduleRepository.cancelOccurrence(blockId, occurrenceDate)
+                                            slideOverStack = slideOverStack.clear()
+                                            snackbarHostState.showSnackbar("Canceled session on ${ScheduleEngine.formatShortDate(occurrenceDate)}")
+                                        }
+                                    },
+                                    onRestoreOccurrence = { blockId, occurrenceDate ->
+                                        coroutineScope.launch {
+                                            scheduleRepository.restoreOccurrence(blockId, occurrenceDate)
+                                            snackbarHostState.showSnackbar("Reverted session to weekly series")
+                                        }
+                                    },
+                                    onDeleteBlockConfirmed = { blockId ->
+                                        coroutineScope.launch {
+                                            val deleted = scheduleRepository.deleteBlock(blockId)
+                                            slideOverStack = slideOverStack.clear()
+                                            if (deleted) {
+                                                snackbarHostState.showSnackbar("Schedule block deleted")
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+
+                            is BoardBuddySlideOver.ScheduleBlockForm -> {
+                                val editingBlock = layer.editingBlockId?.let { id ->
+                                    scheduleBlocks.firstOrNull { it.id == id }
+                                }
+                                ScheduleBlockFormSlideOver(
+                                    existingBlock = editingBlock,
+                                    subjects = subjects,
+                                    allBlocks = scheduleBlocks,
+                                    allOverrides = scheduleOverrides,
+                                    initialSubjectId = layer.initialSubjectId,
+                                    initialDayOfWeek = layer.initialDayOfWeek,
+                                    initialDate = layer.initialDate,
+                                    initialStartMinute = layer.initialStartMinute,
+                                    initialEndMinute = layer.initialEndMinute,
+                                    isStackedLayer = depthIndex > 0,
+                                    onCancel = { slideOverStack = slideOverStack.pop() },
+                                    onSave = { draft ->
+                                        coroutineScope.launch {
+                                            if (layer.editingBlockId == null) {
+                                                val created = scheduleRepository.createBlock(draft)
+                                                slideOverStack = slideOverStack.pop()
+                                                snackbarHostState.showSnackbar("Added ${created.title}")
+                                            } else {
+                                                val updated = scheduleRepository.updateBlock(
+                                                    id = layer.editingBlockId,
+                                                    draft = draft
+                                                )
+                                                slideOverStack = slideOverStack.pop()
+                                                if (updated != null) {
+                                                    snackbarHostState.showSnackbar("Updated ${updated.title}")
+                                                }
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+
+                            is BoardBuddySlideOver.ScheduleOverrideForm -> {
+                                ScheduleOverrideFormSlideOver(
+                                    instance = layer.instance,
+                                    allBlocks = scheduleBlocks,
+                                    allOverrides = scheduleOverrides,
+                                    subjects = subjects,
+                                    onCancel = { slideOverStack = slideOverStack.pop() },
+                                    onRevertToSeries = {
+                                        coroutineScope.launch {
+                                            scheduleRepository.restoreOccurrence(
+                                                blockId = layer.instance.blockId,
+                                                occurrenceDate = layer.instance.originalOccurrenceDate
+                                            )
+                                            slideOverStack = slideOverStack.pop()
+                                            snackbarHostState.showSnackbar("Reverted session to weekly series")
+                                        }
+                                    },
+                                    onSave = { draft ->
+                                        coroutineScope.launch {
+                                            scheduleRepository.saveOccurrenceOverride(
+                                                blockId = layer.instance.blockId,
+                                                occurrenceDate = layer.instance.originalOccurrenceDate,
+                                                draft = draft
+                                            )
+                                            slideOverStack = slideOverStack.pop()
+                                            snackbarHostState.showSnackbar(
+                                                "Updated ${ScheduleEngine.formatShortDate(layer.instance.originalOccurrenceDate)} session"
+                                            )
                                         }
                                     }
                                 )
