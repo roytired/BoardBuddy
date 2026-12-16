@@ -1,0 +1,655 @@
+package com.boardbuddy.ui.subjects
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.boardbuddy.model.Subject
+import com.boardbuddy.model.SubjectColorPalette
+import com.boardbuddy.model.SubjectDraft
+import com.boardbuddy.model.SubjectValidationErrors
+import com.boardbuddy.model.SubjectValidator
+import com.boardbuddy.model.SubjectWithStats
+import com.boardbuddy.ui.icons.BoardBuddyIcons
+import com.boardbuddy.ui.theme.BoardBuddyColors
+
+private enum class SubjectDetailTab(val label: String) {
+    OVERVIEW("Overview"),
+    SCHEDULE("Schedule"),
+    DEADLINES("Deadlines"),
+    NOTES_FILES("Notes & Files")
+}
+
+/**
+ * Layer 1 Blackboard Ultra slide-over displaying course details and inner sections.
+ */
+@Composable
+fun SubjectDetailSlideOver(
+    subjectWithStats: SubjectWithStats?,
+    onClose: () -> Unit,
+    onEdit: (String) -> Unit,
+    onDeleteConfirmed: (String) -> Unit
+) {
+    if (subjectWithStats == null) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Subject not found.", style = MaterialTheme.typography.bodyMedium)
+        }
+        return
+    }
+
+    val subject = subjectWithStats.subject
+    val accentColor = SubjectColorPalette.parseHexColor(subject.colorHex)
+    var selectedTab by remember(subject.id) { mutableStateOf(SubjectDetailTab.OVERVIEW) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Accent Bar
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .background(accentColor)
+        )
+
+        // Slide-over Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Surface(
+                    color = accentColor,
+                    shape = RoundedCornerShape(6.dp)
+                ) {
+                    Text(
+                        text = subject.code,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = subject.name,
+                    style = MaterialTheme.typography.titleLarge
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onEdit(subject.id) },
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(
+                        imageVector = BoardBuddyIcons.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Edit")
+                }
+
+                IconButton(onClick = { showDeleteDialog = true }) {
+                    Icon(
+                        imageVector = BoardBuddyIcons.Delete,
+                        contentDescription = "Delete subject",
+                        tint = BoardBuddyColors.Danger
+                    )
+                }
+
+                IconButton(onClick = onClose) {
+                    Icon(
+                        imageVector = BoardBuddyIcons.Close,
+                        contentDescription = "Close panel",
+                        tint = BoardBuddyColors.TextSecondary
+                    )
+                }
+            }
+        }
+
+        // Inner Blackboard Ultra Tabs
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            SubjectDetailTab.entries.forEach { tab ->
+                val isSelected = selectedTab == tab
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                        .clickable { selectedTab = tab },
+                    color = if (isSelected) BoardBuddyColors.BrandPrimarySoft else Color.Transparent,
+                    shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
+                ) {
+                    Text(
+                        text = tab.label,
+                        color = if (isSelected) BoardBuddyColors.BrandPrimary else BoardBuddyColors.TextSecondary,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
+
+        // Tab Body
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            when (selectedTab) {
+                SubjectDetailTab.OVERVIEW -> SubjectOverviewTab(subjectWithStats, accentColor)
+                SubjectDetailTab.SCHEDULE -> DetailMilestonePlaceholder(
+                    title = "Class Schedule",
+                    description = "Weekly lecture/lab blocks and per-date schedule overrides for ${subject.code} will appear here in Milestone 2."
+                )
+                SubjectDetailTab.DEADLINES -> DetailMilestonePlaceholder(
+                    title = "Assignments & Deadlines",
+                    description = "Due dates, priorities, and completion statuses for ${subject.code} will appear here in Milestone 3."
+                )
+                SubjectDetailTab.NOTES_FILES -> DetailMilestonePlaceholder(
+                    title = "Notes & Saved Files",
+                    description = "Markdown notes, study images, and offline PDF/document attachments for ${subject.code} will appear here in Milestone 4."
+                )
+            }
+        }
+    }
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Delete ${subject.code}?") },
+            text = {
+                Text(
+                    "\"${subject.name}\" will be removed from your subjects list. Any linked items will remain unlinked.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteDialog = false
+                        onDeleteConfirmed(subject.id)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BoardBuddyColors.Danger,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SubjectOverviewTab(
+    item: SubjectWithStats,
+    accentColor: Color
+) {
+    val subject = item.subject
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        SummaryStatBox(
+            label = "Classes",
+            value = item.scheduleCount.toString(),
+            modifier = Modifier.weight(1f)
+        )
+        SummaryStatBox(
+            label = "Open Deadlines",
+            value = item.openAssignmentCount.toString(),
+            modifier = Modifier.weight(1f)
+        )
+        SummaryStatBox(
+            label = "Notes",
+            value = item.noteCount.toString(),
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = BoardBuddyColors.SurfaceMuted,
+        border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            DetailInfoRow("Instructor", subject.instructor.ifBlank { "Not specified" })
+            HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
+            DetailInfoRow("Room / Location", subject.room.ifBlank { "Not specified" })
+            HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Course Color", style = MaterialTheme.typography.bodyMedium)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(accentColor)
+                    )
+                    Text(
+                        text = subject.colorHex,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Course Notes & Description", style = MaterialTheme.typography.titleMedium)
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = BoardBuddyColors.SurfaceCard,
+            border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = subject.description.ifBlank { "No description added yet. Click Edit to add syllabus info, office hours, or grading notes." },
+                color = if (subject.description.isBlank()) BoardBuddyColors.TextMuted else BoardBuddyColors.TextPrimary,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SummaryStatBox(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = BoardBuddyColors.SurfaceCard,
+        border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = value,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = BoardBuddyColors.TextPrimary
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                color = BoardBuddyColors.TextSecondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailInfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(value, style = MaterialTheme.typography.labelLarge, color = BoardBuddyColors.TextPrimary)
+    }
+}
+
+@Composable
+private fun DetailMilestonePlaceholder(
+    title: String,
+    description: String
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = BoardBuddyColors.SurfaceMuted,
+        border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(description, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/**
+ * Slide-over form used both for creating a subject (Layer 1) and editing an existing one (Layer 2).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SubjectFormSlideOver(
+    existingSubject: Subject?,
+    isStackedLayer: Boolean,
+    onCancel: () -> Unit,
+    onSave: (SubjectDraft) -> Unit
+) {
+    val initialDraft = remember(existingSubject?.id) {
+        if (existingSubject != null) {
+            SubjectDraft(
+                code = existingSubject.code,
+                name = existingSubject.name,
+                instructor = existingSubject.instructor,
+                room = existingSubject.room,
+                colorHex = existingSubject.colorHex,
+                description = existingSubject.description
+            )
+        } else {
+            SubjectDraft()
+        }
+    }
+
+    var code by remember(existingSubject?.id) { mutableStateOf(initialDraft.code) }
+    var name by remember(existingSubject?.id) { mutableStateOf(initialDraft.name) }
+    var instructor by remember(existingSubject?.id) { mutableStateOf(initialDraft.instructor) }
+    var room by remember(existingSubject?.id) { mutableStateOf(initialDraft.room) }
+    var colorHex by remember(existingSubject?.id) { mutableStateOf(initialDraft.colorHex) }
+    var description by remember(existingSubject?.id) { mutableStateOf(initialDraft.description) }
+    var errors by remember(existingSubject?.id) { mutableStateOf(SubjectValidationErrors()) }
+    var attemptedSubmit by remember(existingSubject?.id) { mutableStateOf(false) }
+
+    fun currentDraft() = SubjectDraft(
+        code = code,
+        name = name,
+        instructor = instructor,
+        room = room,
+        colorHex = colorHex,
+        description = description
+    )
+
+    fun revalidateIfNeeded(draft: SubjectDraft) {
+        if (attemptedSubmit) {
+            errors = SubjectValidator.validate(draft)
+        }
+    }
+
+    val headerAccent = SubjectColorPalette.parseHexColor(colorHex)
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .background(headerAccent)
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (isStackedLayer) {
+                    IconButton(onClick = onCancel) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.ArrowBack,
+                            contentDescription = "Back to subject details"
+                        )
+                    }
+                }
+                Column {
+                    Text(
+                        text = if (existingSubject == null) "New Subject" else "Edit Subject",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        text = if (existingSubject == null) "Add a course to your offline planner" else "Update course details",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+
+            IconButton(onClick = onCancel) {
+                Icon(
+                    imageVector = BoardBuddyIcons.Close,
+                    contentDescription = "Close form"
+                )
+            }
+        }
+
+        HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            OutlinedTextField(
+                value = code,
+                onValueChange = {
+                    code = it
+                    revalidateIfNeeded(currentDraft().copy(code = it))
+                },
+                label = { Text("Course Code *") },
+                placeholder = { Text("e.g., CS 101") },
+                singleLine = true,
+                isError = errors.codeError != null,
+                supportingText = errors.codeError?.let { msg -> { Text(msg) } },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = {
+                    name = it
+                    revalidateIfNeeded(currentDraft().copy(name = it))
+                },
+                label = { Text("Subject Name *") },
+                placeholder = { Text("e.g., Data Structures & Algorithms") },
+                singleLine = true,
+                isError = errors.nameError != null,
+                supportingText = errors.nameError?.let { msg -> { Text(msg) } },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedTextField(
+                    value = instructor,
+                    onValueChange = {
+                        instructor = it
+                        revalidateIfNeeded(currentDraft().copy(instructor = it))
+                    },
+                    label = { Text("Instructor") },
+                    placeholder = { Text("e.g., Prof. Reyes") },
+                    singleLine = true,
+                    isError = errors.instructorError != null,
+                    supportingText = errors.instructorError?.let { msg -> { Text(msg) } },
+                    modifier = Modifier.weight(1f)
+                )
+
+                OutlinedTextField(
+                    value = room,
+                    onValueChange = {
+                        room = it
+                        revalidateIfNeeded(currentDraft().copy(room = it))
+                    },
+                    label = { Text("Room / Building") },
+                    placeholder = { Text("e.g., Lab 302") },
+                    singleLine = true,
+                    isError = errors.roomError != null,
+                    supportingText = errors.roomError?.let { msg -> { Text(msg) } },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Course Accent Color", style = MaterialTheme.typography.labelLarge)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SubjectColorPalette.swatches.forEach { swatch ->
+                        val swatchColor = SubjectColorPalette.parseHexColor(swatch.hex)
+                        val selected = colorHex.equals(swatch.hex, ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(swatchColor)
+                                .then(
+                                    if (selected) {
+                                        Modifier.border(3.dp, BoardBuddyColors.TextPrimary, CircleShape)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .clickable { colorHex = swatch.hex },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selected) {
+                                Icon(
+                                    imageVector = BoardBuddyIcons.Check,
+                                    contentDescription = swatch.name,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = description,
+                onValueChange = {
+                    description = it
+                    revalidateIfNeeded(currentDraft().copy(description = it))
+                },
+                label = { Text("Description / Syllabus Notes") },
+                placeholder = { Text("Optional details, grading breakdown, or textbook info...") },
+                minLines = 3,
+                maxLines = 6,
+                isError = errors.descriptionError != null,
+                supportingText = errors.descriptionError?.let { msg -> { Text(msg) } },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onCancel) {
+                Text("Cancel")
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Button(
+                onClick = {
+                    attemptedSubmit = true
+                    val draft = currentDraft()
+                    val validation = SubjectValidator.validate(draft)
+                    errors = validation
+                    if (validation.isValid) {
+                        onSave(draft.normalized())
+                    }
+                },
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BoardBuddyColors.BrandPrimary,
+                    contentColor = Color.White
+                )
+            ) {
+                Text(
+                    text = if (existingSubject == null) "Save Subject" else "Save Changes",
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}

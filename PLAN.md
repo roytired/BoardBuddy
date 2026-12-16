@@ -1,0 +1,109 @@
+# BoardBuddy — Architecture, Guardrails & Development Plan
+
+## 1. Overview & Vision
+**BoardBuddy** is an offline-first student companion app designed to help students manage and adjust their class schedules, track assignment deadlines, organize markdown notes, safekeep study files/images locally, and receive offline reminders.
+
+- **Phase 1 (v1 MVP):** Windows Desktop application (built first for rapid daily desktop iteration).
+- **Phase 2:** Android application sharing the same `shared/commonMain` business logic, database schema, and Compose UI components without a rewrite.
+- **Visual & UX Direction (Blackboard Ultra-inspired):**
+  - Dark charcoal left navigation rail (`#1F2124`) with 6 destinations: **Today**, **Subjects**, **Schedule**, **Deadlines**, **Notes**, plus **Settings** pinned at the bottom.
+  - Crisp, high-contrast light workspace (`#F4F5F7` canvas, `#FFFFFF` cards).
+  - Color-coded subject cards with left accent bars.
+  - Stacked Blackboard Ultra slide-over detail panels (max 2 layers deep, `Esc` or backdrop click to dismiss one layer at a time).
+  - Global Quick Search (`Ctrl+K`) across subjects, deadlines, notes, and saved filenames.
+- **Offline-Only:** No accounts, no cloud backend, no external network calls.
+
+---
+
+## 2. Tech Stack & Module Architecture
+- **Language & UI:** Kotlin (`2.3.20`) + Compose Multiplatform (`1.13.0`) + Compose Material 3 (`1.13.0`), targeting JVM 17 bytecode for clean Phase 2 Android compatibility.
+- **Database:** SQLDelight (`2.3.2`) with local SQLite (`sqlite-driver` on Desktop JVM; `android-driver` in Phase 2).
+- **Date/Time & Serialization:** `kotlinx-datetime` (`0.8.0`), `kotlinx-coroutines` (`1.11.0`), `kotlinx-serialization-json` (`1.13.0`).
+- **Build System:** Gradle `9.3.1` with Version Catalog (`gradle/libs.versions.toml`).
+
+### Module Layout
+- **`shared/` (`commonMain` & `jvmMain`):**
+  - `model/`: Domain entities (`Subject`, `ScheduleBlock`, `ScheduleOverride`, `Assignment`, `Note`, `Attachment`, `AppSetting`), color palette, and validators.
+  - `db/`: SQLDelight `.sq` schema & queries (`BoardBuddyDatabase`).
+  - `data/`: Repositories and `.boardbuddy` ZIP backup/restore services.
+  - `platform/`: `expect`/`actual` abstractions for local app paths, SQLite driver initialization, UUID/time utilities, and file operations.
+  - `ui/`: Blackboard Ultra theme, custom vector icons, navigation rail, 2-layer `SlideOverHost`, and shared Compose screens/panels.
+- **`desktopApp/` (`jvmMain`):**
+  - Windows desktop entry point (`Main.kt`), window management, System Tray integration, Windows notifications, startup toggle, drag-and-drop import, and native file open/reveal.
+- *(Phase 2)* **`androidApp/`:**
+  - Android entry point, `WorkManager` reminders, SAF file picker, and bottom-bar adaptation of `shared/` screens.
+
+### Local Storage & Portable Backup
+- **App Data Root (`%LOCALAPPDATA%\BoardBuddy\`):**
+  - `data/boardbuddy.db` — local SQLite database.
+  - `attachments/<uuid>.<ext>` — copied images, PDFs, and study documents (with original name, MIME type, size, and SHA-256 stored in SQLite; orphan cleanup on unlink/delete).
+  - `backups/` — exported `.boardbuddy` archives and automatic pre-restore safety snapshots.
+- **Backup Format (`.boardbuddy` ZIP):**
+  - Bundles a clean SQLite snapshot + `manifest.json` (schema version, timestamp) + `attachments/` directory.
+  - **Restore Mode:** Replace Restore — validates archive, saves an automatic pre-restore safety snapshot, and replaces active data cleanly with zero sync-conflict edge cases.
+
+---
+
+## 3. Verified Environment & v1 Guardrails
+
+1. **Environment Check First:**
+   - Verified local JDK: `C:\Program Files\Android\Android Studio\jbr\bin\java.exe` (OpenJDK `25.0.4.1`), paired with Gradle `9.3.1`, Kotlin `2.3.20`, Compose Multiplatform `1.13.0`, and SQLDelight `2.3.2` (compiling to `JVM_17` bytecode).
+   - `gradlew.bat` includes an automatic fallback to `%ProgramFiles%\Android\Android Studio\jbr` when `JAVA_HOME` is not set globally.
+   - Empty Desktop app compilation and `--smoke-test` launch are verified before implementing feature code.
+2. **Simple Markdown Editor for v1:**
+   - Standard text editor + lightweight formatting toolbar inserting raw Markdown syntax (`# `, `**...**`, `- `, `- [ ] `) + an **Edit / Preview** toggle.
+   - Clicking checkboxes in Preview mode toggles `- [ ]` ↔ `- [x]` directly in the underlying Markdown string. No complex WYSIWYG rich-text engine.
+3. **Safe Windows Tray & Startup Handling:**
+   - Use Compose Desktop's built-in `Tray` API (`androidx.compose.ui.window.Tray`) and standard JVM/Windows mechanisms without fragile third-party JNI/native DLL dependencies.
+   - The **"Launch on Windows startup"** toggle only writes user-level `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` when running as a packaged app; it stays safely disabled with a clear notice when running in `./gradlew run` dev mode and fails gracefully on any OS error.
+4. **Attachment Size Guardrail:**
+   - Enforce a **50 MB** per-file size limit with a clear warning/error before copying files into `%LOCALAPPDATA%\BoardBuddy\attachments\`, keeping `.boardbuddy` ZIP backups fast and reliable.
+
+---
+
+## 4. 5-Milestone Roadmap
+
+Each milestone ends with runnable compilation, automated unit tests, and a desktop smoke-test verification so it can be cleanly committed on `beta`.
+
+### Milestone 1 — Scaffold, Blackboard Ultra Shell & Subjects
+- Environment check & Gradle 9.3.1 + Compose Multiplatform 1.13.0 + SQLDelight 2.3.2 scaffold with empty app launch verification.
+- Full SQLDelight v1 core schema (`subject`, `schedule_block`, `schedule_override`, `assignment`, `note`, `attachment`, `attachment_link`, `app_setting`) with foreign keys and safe file-backed reopen behavior.
+- Blackboard Ultra shell: `#1F2124` dark left navigation rail (6 destinations), `#F4F5F7` workspace canvas, and 2-layer stacked `SlideOverHost` (`Esc` / backdrop click to pop one layer).
+- **Subjects CRUD:** Adaptive color-coded subject cards, 10-swatch WCAG-verified color palette, Subject Detail slide-over (Layer 1) with inner tabs (`Overview`, `Schedule`, `Deadlines`, `Notes & Files`), Edit Subject slide-over (Layer 2), and Delete confirmation.
+
+### Milestone 2 — Flexible Weekly Schedule
+- Interactive Mon–Sun weekly schedule grid with clickable empty time slots to add blocks.
+- Recurring weekly classes + dated one-off blocks + per-date overrides (*"Edit/cancel this occurrence only"* vs. *"Edit whole weekly series"*).
+- Slide-over block editor with quick time-nudge buttons (`±15m`) and live overlap warnings.
+- Subject Detail `Schedule` tab integration.
+
+### Milestone 3 — Assignments, Deadlines & Live `Today` Stream
+- Unified `Deadlines` workspace with status (`To Do` / `In Progress` / `Done`), priority (`Low` / `Medium` / `High`), subject link or standalone mode, and filters.
+- Live `Today` Activity Stream dashboard showing today's scheduled classes (respecting overrides), due/overdue assignments, and quick-add actions.
+- Subject Detail `Deadlines` tab integration.
+
+### Milestone 4 — Simple Markdown Notes, File Safekeeping & Quick Search (`Ctrl+K`)
+- Standalone, subject-linked, and item-attached Markdown notes with formatting toolbar (`# `, `**`, `- `, `- [ ] `) and interactive Preview checklist toggling.
+- File & image safekeeping: file picker + drag-and-drop import into `%LOCALAPPDATA%\BoardBuddy\attachments\` with **50 MB** per-file limit, SHA-256 tracking, and orphan cleanup.
+- In-app image thumbnails + zoomable lightbox; one-click **Open in Default App** / **Reveal in Explorer** for PDFs and documents.
+- Global Quick Search (`Ctrl+K`) modal across subjects, deadlines, notes, and saved filenames.
+
+### Milestone 5 — Offline Reminders, Windows Tray, Startup Toggle & `.boardbuddy` Backup
+- Offline reminder scheduler with global defaults (e.g., 15 min before class; 1 day + 1 hour before deadline) and per-item mute/custom offset overrides.
+- Compose Desktop System Tray (`Open`, `Mute/Resume Reminders`, `Quit`) when closing the window, plus safe packaged-only Windows Startup toggle in `Settings`.
+- `.boardbuddy` ZIP export and Replace Restore (with validation + automatic pre-restore safety snapshot).
+
+---
+
+## 5. Explicitly Deferred (Post-v1)
+- Android UI target (`androidApp/`, `WorkManager` notifications, SAF picker) — **Phase 2**
+- Cloud accounts / sync / smart-merge conflict resolution
+- Drag-to-move and edge drag-to-resize on the weekly schedule grid
+- Embedded in-app PDF viewer
+- Subject archiving, workspace dark mode toggle, and Windows `.msi` installer packaging
+
+---
+
+## 6. Git Workflow
+- Keep all active v1 development on the **`beta`** branch (no extra feature branches).
+- Verify (`:shared:jvmTest`, `:desktopApp:compileKotlinJvm`, and `:desktopApp:run --args="--smoke-test"`) before committing each milestone on `beta`.

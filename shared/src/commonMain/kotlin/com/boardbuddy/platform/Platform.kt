@@ -1,0 +1,30 @@
+package com.boardbuddy.platform
+
+import app.cash.sqldelight.db.SqlDriver
+
+/**
+ * Resolves platform-specific local storage directories for BoardBuddy.
+ */
+expect object AppPaths {
+    val rootDir: String
+    val dataDir: String
+    val attachmentsDir: String
+    val backupsDir: String
+    fun databasePath(): String
+    fun ensureDirectories()
+}
+
+/**
+ * Creates a configured SQLite driver, initializing or migrating the schema when needed.
+ */
+expect class DatabaseDriverFactory() {
+    fun createDriver(dbPath: String? = null): SqlDriver
+}
+
+/**
+ * Cross-platform identity and clock helpers.
+ */
+expect object PlatformUtil {
+    fun generateUuid(): String
+    fun currentTimeMillis(): Long
+}
