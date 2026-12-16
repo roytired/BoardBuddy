@@ -4,14 +4,15 @@ import androidx.compose.ui.graphics.painter.Painter
 import com.boardbuddy.ui.components.createBoardBuddyLogoPainter
 
 /**
- * Shared desktop icon painter backed by the official Concept 5 BoardBuddy emblem.
+ * High-resolution pure-vector window/taskbar icon painter for the official Concept 5 emblem.
  */
 val BoardBuddyAppIconPainter: Painter by lazy {
-    createBoardBuddyLogoPainter()
+    createBoardBuddyLogoPainter(intrinsicPx = 256f)
 }
 
 /**
- * Tray icon painter kept aligned with the official BoardBuddy emblem.
+ * Pure-vector tray icon painter sized for crisp Windows system-tray rendering.
  */
-val BoardBuddyTrayIconPainter: Painter
-    get() = BoardBuddyAppIconPainter
+val BoardBuddyTrayIconPainter: Painter by lazy {
+    createBoardBuddyLogoPainter(intrinsicPx = 64f)
+}

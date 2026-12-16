@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <!-- Outer Navy Squircle -->
+  <rect x="0" y="0" width="1024" height="1024" rx="214" fill="#16213E" />
+  <!-- Inner Board Frame -->
+  <rect x="36" y="36" width="952" height="952" rx="182" stroke="#35445E" stroke-width="14" />
+
+  <!-- Second 'b' -->
+  <rect x="543" y="354" width="81" height="440" fill="#FFFFFF" />
+  <ellipse cx="695" cy="627" rx="152" ry="167" fill="#FFFFFF" />
+  <ellipse cx="695" cy="627" rx="70" ry="86" fill="#16213E" />
+
+  <!-- Interlocking Curved Gap -->
+  <ellipse cx="461" cy="627" rx="165" ry="183" fill="#16213E" />
+
+  <!-- First 'b' -->
+  <rect x="310" y="400" width="80" height="394" fill="#FFFFFF" />
+  <ellipse cx="461" cy="627" rx="151" ry="167" fill="#FFFFFF" />
+  <ellipse cx="461" cy="627" rx="70" ry="86" fill="#16213E" />
+
+  <!-- Cap-to-Stem Separation -->
+  <polygon points="230,424 342,462 448,404 438,340 225,360" fill="#16213E" />
+
+  <!-- Mortarboard Crown -->
+  <polygon points="234,352 334,390 426,336 436,392 342,444 242,410" fill="#508DFC" />
+
+  <!-- Diamond-to-Crown Separation -->
+  <polygon points="134,326 332,370 502,258 506,276 334,388 130,344" fill="#16213E" />
+
+  <!-- Mortarboard Top Diamond -->
+  <polygon points="304,225 494,263 332,372 142,330" fill="#508DFC" />
+
+  <!-- Amber Tassel Cord & Bookmark Ribbon -->
+  <polyline points="316,294 215,346 215,476" stroke="#F59E0B" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  <polygon points="204,474 226,474 231,492 231,598 215,580 199,598 199,492" fill="#F59E0B" />
+</svg>

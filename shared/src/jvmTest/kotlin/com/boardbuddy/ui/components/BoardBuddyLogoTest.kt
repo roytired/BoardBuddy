@@ -1,23 +1,22 @@
 package com.boardbuddy.ui.components
 
+import androidx.compose.ui.geometry.Size
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class BoardBuddyLogoTest {
 
     @Test
-    fun officialLogoResourceLoadsAt512x512() {
-        val bitmap = loadBoardBuddyLogoBitmap()
-        assertNotNull(bitmap, "Expected /boardbuddy-logo.png resource to load on JVM")
-        assertEquals(512, bitmap.width)
-        assertEquals(512, bitmap.height)
-    }
+    fun logoPainterExposesRequestedIntrinsicSizes() {
+        val defaultPainter = createBoardBuddyLogoPainter()
+        assertEquals(Size(256f, 256f), defaultPainter.intrinsicSize)
 
-    @Test
-    fun officialLogoPainterHasMatchingIntrinsicSize() {
-        val painter = createBoardBuddyLogoPainter()
-        assertEquals(512f, painter.intrinsicSize.width)
-        assertEquals(512f, painter.intrinsicSize.height)
+        val trayPainter = createBoardBuddyLogoPainter(64f)
+        assertEquals(Size(64f, 64f), trayPainter.intrinsicSize)
+
+        val railPainter = BoardBuddyLogoPainter(36f)
+        assertEquals(Size(36f, 36f), railPainter.intrinsicSize)
+        assertTrue(railPainter.intrinsicSize.minDimension > 0f)
     }
 }
