@@ -42,6 +42,7 @@ fun MilestonePlaceholderScreen(
         NavDestination.SCHEDULE -> "Milestone 2" to "Your flexible Mon–Sun weekly schedule grid with recurring classes, one-off blocks, ±15m nudges, and per-date overrides lands here."
         NavDestination.DEADLINES -> "Milestone 3" to "Your unified assignment & deadline tracker with status (To Do / In Progress / Done) and priority filters lands here."
         NavDestination.NOTES -> "Milestone 4" to "Your Markdown notes workspace with formatting toolbar, checklist preview, and offline attachment safekeeping lands here."
+        NavDestination.WHITEBOARD -> "Milestone 6" to "Your lightweight session Whiteboard sketchpad with freehand pen, eraser, marker colors, and undo/redo history lands here."
         NavDestination.SETTINGS -> "Milestone 5" to "Offline reminder defaults, Windows System Tray & startup preferences, and .boardbuddy ZIP export/import backups land here."
         NavDestination.SUBJECTS -> "Milestone 1" to ""
     }
@@ -124,7 +125,7 @@ fun MilestonePlaceholderScreen(
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = BoardBuddyColors.BrandPrimary,
-                            contentColor = Color.White
+                            contentColor = BoardBuddyColors.OnBrandPrimary
                         )
                     ) {
                         Text("Open Subjects", fontWeight = FontWeight.SemiBold)

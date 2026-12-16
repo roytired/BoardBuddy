@@ -1,0 +1,538 @@
+package com.boardbuddy.ui.whiteboard
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.boardbuddy.model.StrokePoint
+import com.boardbuddy.model.WhiteboardBrushSize
+import com.boardbuddy.model.WhiteboardInk
+import com.boardbuddy.model.WhiteboardState
+import com.boardbuddy.model.WhiteboardStroke
+import com.boardbuddy.model.WhiteboardTool
+import com.boardbuddy.ui.icons.BoardBuddyIcons
+import com.boardbuddy.ui.theme.BoardBuddyColors
+
+/**
+ * Lightweight session Whiteboard (Sketchpad) with freehand Pen, offscreen-composited Eraser,
+ * Auto-contrast + 5 marker inks, S/M/L brush sizes, Undo/Redo, and undoable Clear.
+ */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun WhiteboardScreen(
+    state: WhiteboardState,
+    onSelectTool: (WhiteboardTool) -> Unit,
+    onSelectInk: (WhiteboardInk) -> Unit,
+    onSelectBrushSize: (WhiteboardBrushSize) -> Unit,
+    onBeginStroke: (StrokePoint) -> Unit,
+    onAppendPoint: (StrokePoint) -> Unit,
+    onCommitStroke: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentOnBeginStroke by rememberUpdatedState(onBeginStroke)
+    val currentOnAppendPoint by rememberUpdatedState(onAppendPoint)
+    val currentOnCommitStroke by rememberUpdatedState(onCommitStroke)
+
+    // Ensure any active gesture never lingers non-null across tab switches or teardown
+    DisposableEffect(Unit) {
+        onDispose {
+            currentOnCommitStroke()
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(BoardBuddyColors.WorkspaceBg)
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Header Row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "Whiteboard",
+                    style = MaterialTheme.typography.headlineMedium
+                )
+                Text(
+                    text = "Quick scratchpad for formulas, diagrams, and study ideas (kept for this session).",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = BoardBuddyColors.SurfaceCard,
+                border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle)
+            ) {
+                Text(
+                    text = "Ctrl+Z Undo  •  Ctrl+Y Redo",
+                    color = BoardBuddyColors.TextMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        // Toolbar Card
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = BoardBuddyColors.SurfaceCard,
+            border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically
+            ) {
+                // Tool Selector: Pen / Eraser
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = state.selectedTool == WhiteboardTool.PEN,
+                        onClick = { onSelectTool(WhiteboardTool.PEN) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = BoardBuddyIcons.Pen,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text("Pen") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
+                            selectedLabelColor = BoardBuddyColors.BrandPrimary,
+                            selectedLeadingIconColor = BoardBuddyColors.BrandPrimary
+                        )
+                    )
+                    FilterChip(
+                        selected = state.selectedTool == WhiteboardTool.ERASER,
+                        onClick = { onSelectTool(WhiteboardTool.ERASER) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = BoardBuddyIcons.Eraser,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text("Eraser") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
+                            selectedLabelColor = BoardBuddyColors.BrandPrimary,
+                            selectedLeadingIconColor = BoardBuddyColors.BrandPrimary
+                        )
+                    )
+                }
+
+                VerticalDivider(
+                    modifier = Modifier.height(26.dp),
+                    color = BoardBuddyColors.BorderSubtle
+                )
+
+                // Ink Swatches: Auto-contrast + 5 markers
+                val inksDimmed = state.selectedTool == WhiteboardTool.ERASER
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.alpha(if (inksDimmed) 0.55f else 1f)
+                ) {
+                    WhiteboardInk.entries.forEach { ink ->
+                        val isSelected = state.selectedTool == WhiteboardTool.PEN && state.selectedInk == ink
+                        InkSwatchButton(
+                            ink = ink,
+                            selected = isSelected,
+                            defaultInkColor = BoardBuddyColors.WhiteboardDefaultInk,
+                            onClick = { onSelectInk(ink) }
+                        )
+                    }
+                }
+
+                VerticalDivider(
+                    modifier = Modifier.height(26.dp),
+                    color = BoardBuddyColors.BorderSubtle
+                )
+
+                // Brush Size Selector (S / M / L)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    WhiteboardBrushSize.entries.forEach { brushSize ->
+                        val selected = state.selectedBrushSize == brushSize
+                        val dotSizeDp = when (brushSize) {
+                            WhiteboardBrushSize.SMALL -> 5.dp
+                            WhiteboardBrushSize.MEDIUM -> 8.dp
+                            WhiteboardBrushSize.LARGE -> 12.dp
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(role = Role.Button) { onSelectBrushSize(brushSize) },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) BoardBuddyColors.BrandPrimarySoft else BoardBuddyColors.SurfaceMuted,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (selected) BoardBuddyColors.BrandPrimary else BoardBuddyColors.BorderSubtle
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(dotSizeDp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) BoardBuddyColors.BrandPrimary
+                                            else BoardBuddyColors.TextSecondary
+                                        )
+                                )
+                                Text(
+                                    text = brushSize.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) BoardBuddyColors.BrandPrimary else BoardBuddyColors.TextSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                VerticalDivider(
+                    modifier = Modifier.height(26.dp),
+                    color = BoardBuddyColors.BorderSubtle
+                )
+
+                // History & Clear Controls
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+                        tooltip = { PlainTooltip { Text("Undo (Ctrl+Z)") } },
+                        state = rememberTooltipState()
+                    ) {
+                        IconButton(
+                            onClick = onUndo,
+                            enabled = state.canUndo,
+                            colors = IconButtonDefaults.iconButtonColors(
+                                contentColor = BoardBuddyColors.TextPrimary,
+                                disabledContentColor = BoardBuddyColors.TextMuted.copy(alpha = 0.45f)
+                            )
+                        ) {
+                            Icon(
+                                imageVector = BoardBuddyIcons.Undo,
+                                contentDescription = "Undo",
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+                        tooltip = { PlainTooltip { Text("Redo (Ctrl+Y)") } },
+                        state = rememberTooltipState()
+                    ) {
+                        IconButton(
+                            onClick = onRedo,
+                            enabled = state.canRedo,
+                            colors = IconButtonDefaults.iconButtonColors(
+                                contentColor = BoardBuddyColors.TextPrimary,
+                                disabledContentColor = BoardBuddyColors.TextMuted.copy(alpha = 0.45f)
+                            )
+                        ) {
+                            Icon(
+                                imageVector = BoardBuddyIcons.Redo,
+                                contentDescription = "Redo",
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onClear,
+                        enabled = state.canClear,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.Delete,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Clear")
+                    }
+                }
+            }
+        }
+
+        // Drawing Canvas Surface
+        val defaultInkColor = BoardBuddyColors.WhiteboardDefaultInk
+        val canvasBgColor = BoardBuddyColors.WhiteboardCanvasBg
+        val gridDotColor = BoardBuddyColors.WhiteboardGridDot
+
+        Surface(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = canvasBgColor,
+            border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle),
+            shadowElevation = 1.dp
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clipToBounds()
+            ) {
+                // Layer 1: Theme-aware dot-grid background (untouched by BlendMode.Clear eraser)
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clipToBounds()
+                ) {
+                    val spacingPx = 24.dp.toPx()
+                    val dotRadius = 1.2.dp.toPx()
+                    if (spacingPx > 0f) {
+                        var y = spacingPx / 2f
+                        while (y < size.height) {
+                            var x = spacingPx / 2f
+                            while (x < size.width) {
+                                drawCircle(
+                                    color = gridDotColor,
+                                    radius = dotRadius,
+                                    center = Offset(x, y)
+                                )
+                                x += spacingPx
+                            }
+                            y += spacingPx
+                        }
+                    }
+                }
+
+                // Layer 2: Offscreen-composited ink & BlendMode.Clear eraser layer
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clipToBounds()
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                down.consume()
+                                currentOnBeginStroke(StrokePoint(down.position.x, down.position.y))
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id }
+                                            ?: event.changes.firstOrNull()
+                                            ?: break
+                                        if (change.pressed) {
+                                            currentOnAppendPoint(
+                                                StrokePoint(change.position.x, change.position.y)
+                                            )
+                                            change.consume()
+                                        } else {
+                                            change.consume()
+                                            break
+                                        }
+                                    }
+                                } finally {
+                                    currentOnCommitStroke()
+                                }
+                            }
+                        }
+                ) {
+                    state.strokes.forEach { stroke ->
+                        drawWhiteboardStroke(stroke, defaultInkColor)
+                    }
+                    state.activeStroke?.let { stroke ->
+                        drawWhiteboardStroke(stroke, defaultInkColor)
+                    }
+                }
+
+                if (state.strokes.isEmpty() && state.activeStroke == null) {
+                    Text(
+                        text = "Click or drag anywhere to sketch",
+                        color = BoardBuddyColors.TextMuted.copy(alpha = 0.6f),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InkSwatchButton(
+    ink: WhiteboardInk,
+    selected: Boolean,
+    defaultInkColor: Color,
+    onClick: () -> Unit
+) {
+    val swatchColor = ink.argb?.let { Color(it) } ?: defaultInkColor
+    val label = if (ink == WhiteboardInk.AUTO) "Auto-contrast ink" else "${ink.label} marker"
+
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState()
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .border(
+                    width = if (selected) 2.2.dp else 1.dp,
+                    color = if (selected) BoardBuddyColors.BrandPrimary else BoardBuddyColors.BorderStrong,
+                    shape = CircleShape
+                )
+                .padding(3.dp)
+                .clip(CircleShape)
+                .background(swatchColor)
+                .semantics { contentDescription = label }
+                .clickable(role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            if (ink == WhiteboardInk.AUTO) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(BoardBuddyColors.WhiteboardCanvasBg)
+                )
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawWhiteboardStroke(
+    stroke: WhiteboardStroke,
+    defaultInkColor: Color
+) {
+    if (stroke.points.isEmpty()) return
+    val widthPx = stroke.strokeWidthDp.dp.toPx()
+    val isEraser = stroke.tool == WhiteboardTool.ERASER
+    val strokeColor = if (isEraser) {
+        Color.Transparent
+    } else {
+        stroke.ink.argb?.let { Color(it) } ?: defaultInkColor
+    }
+    val blendMode = if (isEraser) BlendMode.Clear else BlendMode.SrcOver
+
+    if (stroke.points.size == 1) {
+        val pt = stroke.points[0]
+        drawCircle(
+            color = strokeColor,
+            radius = widthPx / 2f,
+            center = Offset(pt.x, pt.y),
+            blendMode = blendMode
+        )
+        return
+    }
+
+    val path = Path().apply {
+        val first = stroke.points[0]
+        moveTo(first.x, first.y)
+        for (i in 1 until stroke.points.size - 1) {
+            val prev = stroke.points[i]
+            val next = stroke.points[i + 1]
+            val midX = (prev.x + next.x) / 2f
+            val midY = (prev.y + next.y) / 2f
+            quadraticTo(prev.x, prev.y, midX, midY)
+        }
+        val last = stroke.points.last()
+        lineTo(last.x, last.y)
+    }
+
+    drawPath(
+        path = path,
+        color = strokeColor,
+        style = Stroke(
+            width = widthPx,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        ),
+        blendMode = blendMode
+    )
+}

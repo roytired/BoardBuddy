@@ -2,6 +2,7 @@ package com.boardbuddy.desktop
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -16,7 +17,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
@@ -44,6 +47,8 @@ import com.boardbuddy.platform.AppPaths
 import com.boardbuddy.platform.DatabaseDriverFactory
 import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.BoardBuddyApp
+import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -111,6 +116,7 @@ fun main(args: Array<String>) = application {
     var pendingPostRestoreMessage by remember { mutableStateOf<String?>(null) }
     var toggleQuickSearchAction by remember { mutableStateOf<() -> Unit>({}) }
     var handleEscapeAction by remember { mutableStateOf<() -> Boolean>({ false }) }
+    var handleWhiteboardUndoRedoAction by remember { mutableStateOf<(Boolean) -> Boolean>({ false }) }
 
     fun showAndFocusWindow() {
         isWindowVisible = true
@@ -255,8 +261,15 @@ fun main(args: Array<String>) = application {
             }
         },
         onKeyEvent = { keyEvent ->
-            if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
-                handleEscapeAction()
+            if (keyEvent.type == KeyEventType.KeyDown) {
+                when {
+                    keyEvent.key == Key.Escape -> handleEscapeAction()
+                    keyEvent.isCtrlPressed && !keyEvent.isAltPressed && keyEvent.key == Key.Z ->
+                        handleWhiteboardUndoRedoAction(keyEvent.isShiftPressed)
+                    keyEvent.isCtrlPressed && !keyEvent.isAltPressed && !keyEvent.isShiftPressed && keyEvent.key == Key.Y ->
+                        handleWhiteboardUndoRedoAction(true)
+                    else -> false
+                }
             } else {
                 false
             }
@@ -296,9 +309,10 @@ fun main(args: Array<String>) = application {
                     },
                     initialBannerMessage = pendingPostRestoreMessage,
                     onConsumeInitialBannerMessage = { pendingPostRestoreMessage = null },
-                    onRegisterShortcuts = { toggleSearch, handleEsc ->
+                    onRegisterShortcuts = { toggleSearch, handleEsc, handleWbUndoRedo ->
                         toggleQuickSearchAction = toggleSearch
                         handleEscapeAction = handleEsc
+                        handleWhiteboardUndoRedoAction = handleWbUndoRedo
                     },
                     onToggleWindowsStartup = { enabled ->
                         withContext(Dispatchers.IO) {
@@ -368,11 +382,21 @@ fun main(args: Array<String>) = application {
                 )
             }
         } else {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
+            BoardBuddyTheme(
+                themeMode = settings.themeMode,
+                themePreset = settings.themePreset
             ) {
-                Text("Restoring BoardBuddy backup...")
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = BoardBuddyColors.WorkspaceBg
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Restoring BoardBuddy backup...")
+                    }
+                }
             }
         }
 

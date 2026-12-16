@@ -1,7 +1,10 @@
 package com.boardbuddy.data
 
 import com.boardbuddy.db.BoardBuddyDatabase
+import com.boardbuddy.model.AppSettingKeys
 import com.boardbuddy.model.AppSettings
+import com.boardbuddy.model.ThemeMode
+import com.boardbuddy.model.ThemePreset
 import com.boardbuddy.platform.DatabaseDriverFactory
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -25,13 +28,24 @@ class SettingsRepositoryTest {
                     defaultClassReminderMinutes = 30,
                     defaultAssignmentReminderOffsets = listOf(4320, 1440, 60),
                     remindersMuted = true,
-                    minimizeToTrayOnClose = false
+                    minimizeToTrayOnClose = false,
+                    themeMode = ThemeMode.DARK,
+                    themePreset = ThemePreset.FOREST
                 )
             }
             assertEquals(30, updated.defaultClassReminderMinutes)
             assertEquals(listOf(4320, 1440, 60), updated.defaultAssignmentReminderOffsets)
             assertTrue(updated.remindersMuted)
+            assertEquals(ThemeMode.DARK, updated.themeMode)
+            assertEquals(ThemePreset.FOREST, updated.themePreset)
             assertEquals(updated, repo.observeSettings().first())
+
+            // Corrupt/unknown theme keys fall back safely to LIGHT / SLATE
+            database.boardBuddyQueries.upsertSetting(AppSettingKeys.THEME_MODE, "unknown_mode")
+            database.boardBuddyQueries.upsertSetting(AppSettingKeys.THEME_PRESET, "unknown_preset")
+            val fallbackSettings = repo.getSettings()
+            assertEquals(ThemeMode.LIGHT, fallbackSettings.themeMode)
+            assertEquals(ThemePreset.SLATE, fallbackSettings.themePreset)
 
             repo.recordBackupTimestamp(99_999L)
             assertEquals(99_999L, repo.getSettings().lastBackupEpochMillis)

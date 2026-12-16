@@ -11,6 +11,8 @@ object AppSettingKeys {
     const val LAUNCH_MINIMIZED_ON_STARTUP = "launch_minimized_on_startup"
     const val LAST_BACKUP_EPOCH_MILLIS = "last_backup_epoch_millis"
     const val FIRED_REMINDER_KEYS = "fired_reminder_keys"
+    const val THEME_MODE = "theme_mode"
+    const val THEME_PRESET = "theme_preset"
 }
 
 /**
@@ -22,5 +24,7 @@ data class AppSettings(
     val remindersMuted: Boolean = false,
     val minimizeToTrayOnClose: Boolean = true,
     val launchMinimizedOnStartup: Boolean = false,
-    val lastBackupEpochMillis: Long? = null
+    val lastBackupEpochMillis: Long? = null,
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val themePreset: ThemePreset = ThemePreset.SLATE
 )

@@ -454,6 +454,95 @@ object BoardBuddyIcons {
         }
     }
 
+    val Whiteboard: ImageVector by lazy {
+        vectorIcon("Whiteboard") {
+            strokePath {
+                moveTo(3.5f, 4.5f)
+                horizontalLineTo(20.5f)
+                verticalLineTo(15.5f)
+                horizontalLineTo(3.5f)
+                close()
+                moveTo(8f, 20f)
+                lineTo(10.5f, 15.5f)
+                moveTo(16f, 20f)
+                lineTo(13.5f, 15.5f)
+                moveTo(7.5f, 11.5f)
+                curveTo(9.5f, 8.2f, 11.5f, 12.2f, 14f, 9f)
+                lineTo(16.5f, 10.5f)
+            }
+        }
+    }
+
+    val Pen: ImageVector by lazy {
+        vectorIcon("Pen") {
+            strokePath {
+                moveTo(3.5f, 20.5f)
+                lineTo(5f, 15.5f)
+                lineTo(16.2f, 4.3f)
+                arcTo(1.8f, 1.8f, 0f, false, true, 18.7f, 4.3f)
+                lineTo(19.7f, 5.3f)
+                arcTo(1.8f, 1.8f, 0f, false, true, 19.7f, 7.8f)
+                lineTo(8.5f, 19f)
+                close()
+                moveTo(14f, 6.5f)
+                lineTo(17.5f, 10f)
+            }
+        }
+    }
+
+    val Eraser: ImageVector by lazy {
+        vectorIcon("Eraser") {
+            strokePath {
+                moveTo(14.5f, 4.5f)
+                lineTo(20f, 10f)
+                lineTo(10.5f, 19.5f)
+                horizontalLineTo(5.5f)
+                lineTo(3.5f, 17.5f)
+                lineTo(14.5f, 4.5f)
+                close()
+                moveTo(10f, 19.5f)
+                horizontalLineTo(20.5f)
+                moveTo(8.5f, 11.5f)
+                lineTo(14f, 17f)
+            }
+        }
+    }
+
+    val Redo: ImageVector by lazy {
+        vectorIcon("Redo") {
+            strokePath {
+                moveTo(15f, 7f)
+                lineTo(20f, 11f)
+                lineTo(15f, 15f)
+                moveTo(20f, 11f)
+                horizontalLineTo(9f)
+                arcTo(4.5f, 4.5f, 0f, true, false, 9f, 20f)
+                horizontalLineTo(12f)
+            }
+        }
+    }
+
+    val Palette: ImageVector by lazy {
+        vectorIcon("Palette") {
+            strokePath {
+                moveTo(12f, 3.5f)
+                arcTo(8.5f, 8.5f, 0f, true, false, 20.5f, 12f)
+                curveTo(20.5f, 14f, 19f, 15f, 17.3f, 15f)
+                horizontalLineTo(15.2f)
+                arcTo(1.8f, 1.8f, 0f, false, false, 13.7f, 17.8f)
+                curveTo(14.3f, 18.8f, 13.7f, 20.5f, 12f, 20.5f)
+                moveTo(7.5f, 10.5f)
+                horizontalLineTo(7.6f)
+                moveTo(10.5f, 7.5f)
+                horizontalLineTo(10.6f)
+                moveTo(14.5f, 8f)
+                horizontalLineTo(14.6f)
+                moveTo(16.5f, 11f)
+                horizontalLineTo(16.6f)
+            }
+        }
+    }
+
     private fun vectorIcon(
         name: String,
         block: ImageVector.Builder.() -> Unit

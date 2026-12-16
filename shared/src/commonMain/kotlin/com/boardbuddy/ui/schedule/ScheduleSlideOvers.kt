@@ -321,7 +321,7 @@ fun ScheduleDetailSlideOver(
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = BoardBuddyColors.BrandPrimary,
-                            contentColor = Color.White
+                            contentColor = BoardBuddyColors.OnBrandPrimary
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -369,7 +369,7 @@ fun ScheduleDetailSlideOver(
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = BoardBuddyColors.BrandPrimary,
-                            contentColor = Color.White
+                            contentColor = BoardBuddyColors.OnBrandPrimary
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -470,7 +470,7 @@ fun ScheduleDetailSlideOver(
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = BoardBuddyColors.Danger,
-                        contentColor = Color.White
+                        contentColor = BoardBuddyColors.OnDanger
                     )
                 ) {
                     Text("Delete")
@@ -962,7 +962,7 @@ fun ScheduleBlockFormSlideOver(
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = BoardBuddyColors.BrandPrimary,
-                    contentColor = Color.White
+                    contentColor = BoardBuddyColors.OnBrandPrimary
                 )
             ) {
                 Text(
@@ -1252,7 +1252,7 @@ fun ScheduleOverrideFormSlideOver(
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = BoardBuddyColors.BrandPrimary,
-                        contentColor = Color.White
+                        contentColor = BoardBuddyColors.OnBrandPrimary
                     )
                 ) {
                     Text(if (isSaving) "Saving..." else "Save Occurrence", fontWeight = FontWeight.SemiBold)
@@ -1495,8 +1495,8 @@ private fun NudgeControlBox(
 private fun OverlapWarningBanner(summary: String) {
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = Color(0xFFFEF3C7),
-        border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+        color = BoardBuddyColors.WarningSoft,
+        border = BorderStroke(1.dp, BoardBuddyColors.WarningBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -1507,19 +1507,19 @@ private fun OverlapWarningBanner(summary: String) {
             Icon(
                 imageVector = BoardBuddyIcons.Warning,
                 contentDescription = "Overlap warning",
-                tint = Color(0xFFB45309),
+                tint = BoardBuddyColors.Warning,
                 modifier = Modifier.size(18.dp)
             )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = "Schedule Overlap Detected",
-                    color = Color(0xFF92400E),
+                    color = BoardBuddyColors.Warning,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp
                 )
                 Text(
                     text = summary,
-                    color = Color(0xFF92400E),
+                    color = BoardBuddyColors.Warning,
                     fontSize = 12.sp
                 )
             }

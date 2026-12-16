@@ -29,18 +29,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.boardbuddy.model.NavDestination
+import com.boardbuddy.model.ThemeMode
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
 
 /**
- * Dark charcoal Blackboard Ultra left navigation rail with 5 primary workspaces,
- * a Ctrl+K quick-search hint, and bottom-pinned Settings.
+ * Left navigation rail with primary workspaces, quick-search hint,
+ * bottom-pinned Settings, and animated Sun/Moon dark-mode toggle.
  */
 @Composable
 fun BlackboardNavigationRail(
     selectedDestination: NavDestination,
     onSelectDestination: (NavDestination) -> Unit,
     onQuickSearchClick: () -> Unit,
+    themeMode: ThemeMode,
+    onToggleThemeMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -142,7 +145,8 @@ fun BlackboardNavigationRail(
             NavDestination.SUBJECTS to BoardBuddyIcons.Subjects,
             NavDestination.SCHEDULE to BoardBuddyIcons.Schedule,
             NavDestination.DEADLINES to BoardBuddyIcons.Deadlines,
-            NavDestination.NOTES to BoardBuddyIcons.Notes
+            NavDestination.NOTES to BoardBuddyIcons.Notes,
+            NavDestination.WHITEBOARD to BoardBuddyIcons.Whiteboard
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -161,12 +165,23 @@ fun BlackboardNavigationRail(
         HorizontalDivider(color = BoardBuddyColors.RailDivider)
         Spacer(modifier = Modifier.height(10.dp))
 
-        RailNavItem(
-            label = NavDestination.SETTINGS.label,
-            icon = BoardBuddyIcons.Settings,
-            selected = selectedDestination == NavDestination.SETTINGS,
-            onClick = { onSelectDestination(NavDestination.SETTINGS) }
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            RailNavItem(
+                label = NavDestination.SETTINGS.label,
+                icon = BoardBuddyIcons.Settings,
+                selected = selectedDestination == NavDestination.SETTINGS,
+                onClick = { onSelectDestination(NavDestination.SETTINGS) },
+                modifier = Modifier.weight(1f)
+            )
+            ThemeModeToggleButton(
+                themeMode = themeMode,
+                onToggle = onToggleThemeMode
+            )
+        }
     }
 }
 
@@ -175,13 +190,14 @@ private fun RailNavItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val bgColor = if (selected) BoardBuddyColors.RailActive else Color.Transparent
     val contentColor = if (selected) BoardBuddyColors.RailTextPrimary else BoardBuddyColors.RailTextMuted
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(bgColor)

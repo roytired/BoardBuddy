@@ -485,7 +485,7 @@ fun NoteEditorSlideOver(
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = BoardBuddyColors.BrandPrimary,
-                    contentColor = Color.White
+                    contentColor = BoardBuddyColors.OnBrandPrimary
                 )
             ) {
                 Text(
@@ -518,7 +518,7 @@ fun NoteEditorSlideOver(
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = BoardBuddyColors.Danger,
-                        contentColor = Color.White
+                        contentColor = BoardBuddyColors.OnDanger
                     )
                 ) {
                     Text("Delete")
@@ -612,7 +612,7 @@ private fun MarkdownPreviewCard(
                                         Icon(
                                             imageVector = BoardBuddyIcons.Check,
                                             contentDescription = "Checked",
-                                            tint = Color.White,
+                                            tint = BoardBuddyColors.OnSuccess,
                                             modifier = Modifier.size(13.dp)
                                         )
                                     }

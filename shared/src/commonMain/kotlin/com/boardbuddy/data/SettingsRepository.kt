@@ -7,6 +7,8 @@ import com.boardbuddy.db.BoardBuddyDatabase
 import com.boardbuddy.model.AppSettingKeys
 import com.boardbuddy.model.AppSettings
 import com.boardbuddy.model.AssignmentEngine
+import com.boardbuddy.model.ThemeMode
+import com.boardbuddy.model.ThemePreset
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -102,6 +104,8 @@ class SqlDelightSettingsRepository(
         if (settings.lastBackupEpochMillis != null) {
             queries.upsertSetting(AppSettingKeys.LAST_BACKUP_EPOCH_MILLIS, settings.lastBackupEpochMillis.toString())
         }
+        queries.upsertSetting(AppSettingKeys.THEME_MODE, settings.themeMode.storageKey)
+        queries.upsertSetting(AppSettingKeys.THEME_PRESET, settings.themePreset.storageKey)
     }
 
     private fun rowsToSettings(rows: List<App_setting>): AppSettings {
@@ -119,7 +123,9 @@ class SqlDelightSettingsRepository(
                 ?: defaults.minimizeToTrayOnClose,
             launchMinimizedOnStartup = map[AppSettingKeys.LAUNCH_MINIMIZED_ON_STARTUP]?.toBooleanStrictOrNull()
                 ?: defaults.launchMinimizedOnStartup,
-            lastBackupEpochMillis = map[AppSettingKeys.LAST_BACKUP_EPOCH_MILLIS]?.toLongOrNull()
+            lastBackupEpochMillis = map[AppSettingKeys.LAST_BACKUP_EPOCH_MILLIS]?.toLongOrNull(),
+            themeMode = ThemeMode.fromStorageKey(map[AppSettingKeys.THEME_MODE]),
+            themePreset = ThemePreset.fromStorageKey(map[AppSettingKeys.THEME_PRESET])
         )
     }
 

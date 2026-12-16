@@ -211,10 +211,10 @@ private fun QuickSearchResultRow(
 ) {
     val accent = SubjectColorPalette.parseHexColor(result.accentHex)
     val kindColor = when (result.kind) {
-        SearchResultKind.SUBJECT -> accent
+        SearchResultKind.SUBJECT -> SubjectColorPalette.readableOnSurface(accent, BoardBuddyColors.IsDark)
         SearchResultKind.ASSIGNMENT -> BoardBuddyColors.BrandPrimary
-        SearchResultKind.NOTE -> Color(0xFF00796B)
-        SearchResultKind.ATTACHMENT -> Color(0xFF455A64)
+        SearchResultKind.NOTE -> BoardBuddyColors.NoteTag
+        SearchResultKind.ATTACHMENT -> BoardBuddyColors.AttachmentTag
     }
 
     Row(

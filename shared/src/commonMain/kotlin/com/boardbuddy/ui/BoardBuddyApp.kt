@@ -18,8 +18,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import com.boardbuddy.data.AssignmentRepository
@@ -41,6 +44,8 @@ import com.boardbuddy.model.NavDestination
 import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.ScheduleInstance
 import com.boardbuddy.model.SearchResultKind
+import com.boardbuddy.model.WhiteboardReducer
+import com.boardbuddy.model.WhiteboardState
 import com.boardbuddy.platform.PlatformFiles
 import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.attachments.ImageLightboxDialog
@@ -64,6 +69,7 @@ import com.boardbuddy.ui.subjects.SubjectsScreen
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyTheme
 import com.boardbuddy.ui.today.TodayScreen
+import com.boardbuddy.ui.whiteboard.WhiteboardScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -115,7 +121,11 @@ fun BoardBuddyApp(
     desktopCapabilities: DesktopCapabilities = DesktopCapabilities(),
     initialBannerMessage: String? = null,
     onConsumeInitialBannerMessage: () -> Unit = {},
-    onRegisterShortcuts: (toggleQuickSearch: () -> Unit, handleEscape: () -> Boolean) -> Unit = { _, _ -> },
+    onRegisterShortcuts: (
+        toggleQuickSearch: () -> Unit,
+        handleEscape: () -> Boolean,
+        handleWhiteboardUndoRedo: (isRedo: Boolean) -> Boolean
+    ) -> Unit = { _, _, _ -> },
     onSendTestNotification: () -> Unit = {},
     onToggleWindowsStartup: suspend (Boolean) -> Result<Unit> = { Result.success(Unit) },
     onExportBackup: suspend (String) -> BackupExportResult = {
@@ -171,6 +181,31 @@ fun BoardBuddyApp(
     var slideOverStack by remember { mutableStateOf(SlideOverStack<BoardBuddySlideOver>()) }
     var showQuickSearch by remember { mutableStateOf(false) }
     var lightboxAttachment by remember { mutableStateOf<Attachment?>(null) }
+    var whiteboardState by remember { mutableStateOf(WhiteboardState()) }
+
+    fun handleWhiteboardUndoRedo(isRedo: Boolean): Boolean {
+        val isWhiteboardFocused = selectedDestination == NavDestination.WHITEBOARD &&
+            !showQuickSearch &&
+            lightboxAttachment == null &&
+            slideOverStack.isEmpty &&
+            whiteboardState.activeStroke == null
+        if (!isWhiteboardFocused) return false
+        return if (isRedo) {
+            if (whiteboardState.canRedo) {
+                whiteboardState = WhiteboardReducer.redo(whiteboardState)
+                true
+            } else {
+                false
+            }
+        } else {
+            if (whiteboardState.canUndo) {
+                whiteboardState = WhiteboardReducer.undo(whiteboardState)
+                true
+            } else {
+                false
+            }
+        }
+    }
 
     SideEffect {
         onRegisterShortcuts(
@@ -191,7 +226,8 @@ fun BoardBuddyApp(
                     }
                     else -> false
                 }
-            }
+            },
+            ::handleWhiteboardUndoRedo
         )
     }
 
@@ -235,7 +271,10 @@ fun BoardBuddyApp(
         }
     }
 
-    BoardBuddyTheme {
+    BoardBuddyTheme(
+        themeMode = appSettings.themeMode,
+        themePreset = appSettings.themePreset
+    ) {
         Scaffold(
             containerColor = BoardBuddyColors.WorkspaceBg,
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -266,6 +305,20 @@ fun BoardBuddyApp(
                         false
                     }
                 }
+                .onKeyEvent { keyEvent ->
+                    if (keyEvent.type == KeyEventType.KeyDown &&
+                        keyEvent.isCtrlPressed &&
+                        !keyEvent.isAltPressed
+                    ) {
+                        when {
+                            keyEvent.key == Key.Z -> handleWhiteboardUndoRedo(keyEvent.isShiftPressed)
+                            keyEvent.key == Key.Y && !keyEvent.isShiftPressed -> handleWhiteboardUndoRedo(true)
+                            else -> false
+                        }
+                    } else {
+                        false
+                    }
+                }
         ) { innerPadding ->
             Row(
                 modifier = Modifier
@@ -278,7 +331,15 @@ fun BoardBuddyApp(
                         selectedDestination = destination
                         slideOverStack = slideOverStack.clear()
                     },
-                    onQuickSearchClick = { showQuickSearch = true }
+                    onQuickSearchClick = { showQuickSearch = true },
+                    themeMode = appSettings.themeMode,
+                    onToggleThemeMode = {
+                        coroutineScope.launch {
+                            settingsRepository.updateSettings {
+                                it.copy(themeMode = it.themeMode.toggled())
+                            }
+                        }
+                    }
                 )
 
                 SlideOverHost(
@@ -434,6 +495,37 @@ fun BoardBuddyApp(
                                             BoardBuddySlideOver.NoteEditor(initialSubjectId = preselectedSubjectId)
                                         )
                                     )
+                                }
+                            )
+
+                            NavDestination.WHITEBOARD -> WhiteboardScreen(
+                                state = whiteboardState,
+                                onSelectTool = { tool ->
+                                    whiteboardState = WhiteboardReducer.selectTool(whiteboardState, tool)
+                                },
+                                onSelectInk = { ink ->
+                                    whiteboardState = WhiteboardReducer.selectInk(whiteboardState, ink)
+                                },
+                                onSelectBrushSize = { size ->
+                                    whiteboardState = WhiteboardReducer.selectBrushSize(whiteboardState, size)
+                                },
+                                onBeginStroke = { point ->
+                                    whiteboardState = WhiteboardReducer.beginStroke(whiteboardState, point)
+                                },
+                                onAppendPoint = { point ->
+                                    whiteboardState = WhiteboardReducer.appendPoint(whiteboardState, point)
+                                },
+                                onCommitStroke = {
+                                    whiteboardState = WhiteboardReducer.commitStroke(whiteboardState)
+                                },
+                                onUndo = {
+                                    whiteboardState = WhiteboardReducer.undo(whiteboardState)
+                                },
+                                onRedo = {
+                                    whiteboardState = WhiteboardReducer.redo(whiteboardState)
+                                },
+                                onClear = {
+                                    whiteboardState = WhiteboardReducer.clear(whiteboardState)
                                 }
                             )
 

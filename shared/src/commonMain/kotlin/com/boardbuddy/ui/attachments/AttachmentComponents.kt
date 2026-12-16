@@ -615,7 +615,7 @@ fun ImageLightboxDialog(
                                     },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = BoardBuddyColors.BrandPrimary,
-                                        contentColor = Color.White
+                                        contentColor = BoardBuddyColors.OnBrandPrimary
                                     )
                                 ) {
                                     Text("Open in Default App")

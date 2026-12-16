@@ -128,7 +128,7 @@ fun AssignmentDetailSlideOver(
     }
 
     val accentColor = subject?.let { SubjectColorPalette.parseHexColor(it.colorHex) }
-        ?: Color(0xFF455A64)
+        ?: BoardBuddyColors.AttachmentTag
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -396,7 +396,7 @@ fun AssignmentDetailSlideOver(
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = BoardBuddyColors.Danger,
-                        contentColor = Color.White
+                        contentColor = BoardBuddyColors.OnDanger
                     )
                 ) {
                     Text("Delete")
@@ -886,7 +886,7 @@ fun AssignmentFormSlideOver(
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = BoardBuddyColors.BrandPrimary,
-                    contentColor = Color.White
+                    contentColor = BoardBuddyColors.OnBrandPrimary
                 )
             ) {
                 Text(

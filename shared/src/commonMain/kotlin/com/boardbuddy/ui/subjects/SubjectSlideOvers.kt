@@ -302,7 +302,7 @@ fun SubjectDetailSlideOver(
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = BoardBuddyColors.Danger,
-                        contentColor = Color.White
+                        contentColor = BoardBuddyColors.OnDanger
                     )
                 ) {
                     Text("Delete")
@@ -461,7 +461,7 @@ private fun SubjectScheduleTab(
             shape = RoundedCornerShape(8.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = BoardBuddyColors.BrandPrimary,
-                contentColor = Color.White
+                contentColor = BoardBuddyColors.OnBrandPrimary
             )
         ) {
             Icon(
@@ -572,7 +572,7 @@ private fun SubjectDeadlinesTab(
             shape = RoundedCornerShape(8.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = BoardBuddyColors.BrandPrimary,
-                contentColor = Color.White
+                contentColor = BoardBuddyColors.OnBrandPrimary
             )
         ) {
             Icon(
@@ -632,7 +632,7 @@ private fun SubjectNotesTab(
             shape = RoundedCornerShape(8.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = BoardBuddyColors.BrandPrimary,
-                contentColor = Color.White
+                contentColor = BoardBuddyColors.OnBrandPrimary
             )
         ) {
             Icon(
@@ -970,7 +970,7 @@ fun SubjectFormSlideOver(
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = BoardBuddyColors.BrandPrimary,
-                    contentColor = Color.White
+                    contentColor = BoardBuddyColors.OnBrandPrimary
                 )
             ) {
                 Text(

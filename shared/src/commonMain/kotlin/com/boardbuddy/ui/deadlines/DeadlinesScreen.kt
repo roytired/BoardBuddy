@@ -217,7 +217,7 @@ fun DeadlinesScreen(
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = BoardBuddyColors.BrandPrimary,
-                        contentColor = Color.White
+                        contentColor = BoardBuddyColors.OnBrandPrimary
                     ),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
                 ) {
@@ -471,7 +471,7 @@ fun AssignmentRowCard(
     val isDone = assignment.status == AssignmentStatus.DONE
     val bucket = AssignmentEngine.classifyBucket(assignment, today, currentMinute)
     val accentColor = subject?.let { SubjectColorPalette.parseHexColor(it.colorHex) }
-        ?: Color(0xFF455A64)
+        ?: BoardBuddyColors.AttachmentTag
 
     Surface(
         modifier = modifier
@@ -530,7 +530,7 @@ fun AssignmentRowCard(
                         Icon(
                             imageVector = BoardBuddyIcons.Check,
                             contentDescription = "Completed",
-                            tint = Color.White,
+                            tint = BoardBuddyColors.OnSuccess,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -601,7 +601,7 @@ fun AssignmentRowCard(
 fun PriorityBadge(priority: AssignmentPriority) {
     val (bg, fg) = when (priority) {
         AssignmentPriority.HIGH -> BoardBuddyColors.DangerSoft to BoardBuddyColors.Danger
-        AssignmentPriority.MEDIUM -> Color(0xFFFEF3C7) to Color(0xFFB45309)
+        AssignmentPriority.MEDIUM -> BoardBuddyColors.WarningSoft to BoardBuddyColors.Warning
         AssignmentPriority.LOW -> BoardBuddyColors.SurfaceMuted to BoardBuddyColors.TextSecondary
     }
     Surface(
@@ -685,7 +685,7 @@ private fun EmptyDeadlinesState(
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = BoardBuddyColors.BrandPrimary,
-                        contentColor = Color.White
+                        contentColor = BoardBuddyColors.OnBrandPrimary
                     )
                 ) {
                     Icon(

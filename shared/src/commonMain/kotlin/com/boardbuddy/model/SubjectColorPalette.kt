@@ -67,4 +67,31 @@ object SubjectColorPalette {
         val darker = min(l1, l2)
         return (lighter + 0.05) / (darker + 0.05)
     }
+
+    /**
+     * Adjusts a subject accent color so text/badges remain legible against dark surfaces.
+     */
+    fun readableOnSurface(accent: Color, isDark: Boolean): Color {
+        if (!isDark) return accent
+        val darkCardReference = Color(0xFF181C24)
+        if (contrastRatio(accent, darkCardReference) >= 4.5) return accent
+        for (step in 1..15) {
+            val fraction = step * 0.05f
+            val candidate = Color(
+                red = accent.red + (1f - accent.red) * fraction,
+                green = accent.green + (1f - accent.green) * fraction,
+                blue = accent.blue + (1f - accent.blue) * fraction,
+                alpha = accent.alpha
+            )
+            if (contrastRatio(candidate, darkCardReference) >= 4.5) {
+                return candidate
+            }
+        }
+        return Color(
+            red = accent.red + (1f - accent.red) * 0.75f,
+            green = accent.green + (1f - accent.green) * 0.75f,
+            blue = accent.blue + (1f - accent.blue) * 0.75f,
+            alpha = accent.alpha
+        )
+    }
 }

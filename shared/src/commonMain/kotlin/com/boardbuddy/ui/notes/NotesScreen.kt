@@ -201,7 +201,7 @@ fun NotesScreen(
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = BoardBuddyColors.BrandPrimary,
-                        contentColor = Color.White
+                        contentColor = BoardBuddyColors.OnBrandPrimary
                     ),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
                 ) {
@@ -514,7 +514,7 @@ private fun EmptyNotesState(
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = BoardBuddyColors.BrandPrimary,
-                        contentColor = Color.White
+                        contentColor = BoardBuddyColors.OnBrandPrimary
                     )
                 ) {
                     Icon(

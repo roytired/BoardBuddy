@@ -216,7 +216,7 @@ fun ScheduleScreen(
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = BoardBuddyColors.BrandPrimary,
-                        contentColor = Color.White
+                        contentColor = BoardBuddyColors.OnBrandPrimary
                     ),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
                 ) {
@@ -539,7 +539,7 @@ private fun ScheduleGridCard(
         color = BoardBuddyColors.SurfaceCard,
         border = BorderStroke(
             width = if (hasOverlap) 1.5.dp else 1.dp,
-            color = if (hasOverlap) Color(0xFFD97706) else accent.copy(alpha = 0.35f)
+            color = if (hasOverlap) BoardBuddyColors.WarningBorder else accent.copy(alpha = 0.35f)
         ),
         shadowElevation = 1.dp
     ) {
@@ -570,7 +570,7 @@ private fun ScheduleGridCard(
                     val badgeText = inst.subjectCode ?: if (inst.isRecurring) "Class" else "One-off"
                     Text(
                         text = badgeText,
-                        color = accent,
+                        color = SubjectColorPalette.readableOnSurface(accent, BoardBuddyColors.IsDark),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,

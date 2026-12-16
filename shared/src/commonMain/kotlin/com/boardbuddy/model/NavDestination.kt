@@ -9,5 +9,6 @@ enum class NavDestination(val label: String) {
     SCHEDULE("Schedule"),
     DEADLINES("Deadlines"),
     NOTES("Notes"),
+    WHITEBOARD("Whiteboard"),
     SETTINGS("Settings")
 }

@@ -61,7 +61,7 @@
 
 ---
 
-## 4. 5-Milestone Roadmap
+## 4. Development Roadmap (Milestones 1–6)
 
 Each milestone ends with runnable compilation, automated unit tests, and a desktop smoke-test verification so it can be cleanly committed on `beta`.
 
@@ -93,6 +93,20 @@ Each milestone ends with runnable compilation, automated unit tests, and a deskt
 - Compose Desktop System Tray (`Open`, `Mute/Resume Reminders`, `Quit`) when closing the window, plus safe packaged-only Windows Startup toggle in `Settings`.
 - `.boardbuddy` ZIP export and Replace Restore (with validation + automatic pre-restore safety snapshot).
 
+### Milestone 6 — Theme Engine, Curated Color Presets & Lightweight Whiteboard
+- **Theme Engine & 6 Curated Color Presets:**
+  - `ThemeMode` (`LIGHT`, `DARK`) and 6 paired Light/Dark `ThemePreset` palettes (`Slate` default, `Ocean`, `Forest`, `Sunset`, `Lavender`, `Paper`) driving Material 3 `ColorScheme` and extended semantic tokens via `CompositionLocal` (`LocalBoardBuddyColors`).
+  - Persisted via `theme_mode` and `theme_preset` keys in `app_setting` with safe fallback defaults for missing/unknown keys and seamless `.boardbuddy` backup/restore compatibility.
+  - Full UI color audit replacing hardcoded light-only colors across screens, slide-overs, dialogs, badges, and overlap warnings, plus dark-mode readability adjustments for subject accents.
+- **Animated Sun/Moon Toggle & Appearance Picker:**
+  - Pure-vector animated Sun/Moon dark-mode toggle button pinned in the left navigation rail footer with hover tooltip.
+  - **Appearance & Theme** card in `Settings` with Light/Dark selector and visual preset swatch cards with instant live preview.
+- **Lightweight Whiteboard (Sketchpad):**
+  - New `Whiteboard` workspace destination in the left navigation rail with state hoisted in `BoardBuddyApp` so switching tabs preserves the active sketch.
+  - Pure-Kotlin stroke model and snapshot-based undo/redo/clear reducer (`WhiteboardState` / `WhiteboardReducer`) unit-tested in `:shared:jvmTest` without Skiko graphics dependencies.
+  - Freehand Pen (drag + single-click dot), offscreen-composited `BlendMode.Clear` Eraser (~2.5x brush width) over a theme-aware dot-grid surface with `clipToBounds()`, Auto-contrast default ink + 5 marker colors, 3 brush sizes (`S`/`M`/`L`), Undo, Redo, and undoable Clear.
+  - Scoped `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` shortcuts active only when Whiteboard is open with no modal, slide-over, or text input focused, preserving `Ctrl+K` and `Esc`.
+
 ---
 
 ## 5. Explicitly Deferred (Post-v1)
@@ -100,7 +114,7 @@ Each milestone ends with runnable compilation, automated unit tests, and a deskt
 - Cloud accounts / sync / smart-merge conflict resolution
 - Drag-to-move and edge drag-to-resize on the weekly schedule grid
 - Embedded in-app PDF viewer
-- Subject archiving, workspace dark mode toggle, and Windows `.msi` installer packaging
+- Subject archiving, persistent saved whiteboard pages, and Windows `.msi` installer packaging
 
 ---
 
