@@ -336,3 +336,104 @@ INSERT OR REPLACE INTO schedule_override (
 deleteScheduleOverride:
 DELETE FROM schedule_override
 WHERE block_id = ? AND occurrence_date = ?;
+
+-- Assignment queries (Milestone 3)
+
+selectAllAssignments:
+SELECT
+    id,
+    subject_id,
+    title,
+    description,
+    due_date,
+    due_minute,
+    status,
+    priority,
+    reminder_offsets_csv,
+    reminder_muted,
+    completed_at,
+    created_at,
+    updated_at
+FROM assignment
+ORDER BY due_date ASC, due_minute ASC, title COLLATE NOCASE ASC;
+
+selectAssignmentsBySubject:
+SELECT
+    id,
+    subject_id,
+    title,
+    description,
+    due_date,
+    due_minute,
+    status,
+    priority,
+    reminder_offsets_csv,
+    reminder_muted,
+    completed_at,
+    created_at,
+    updated_at
+FROM assignment
+WHERE subject_id = ?
+ORDER BY due_date ASC, due_minute ASC, title COLLATE NOCASE ASC;
+
+selectAssignmentById:
+SELECT
+    id,
+    subject_id,
+    title,
+    description,
+    due_date,
+    due_minute,
+    status,
+    priority,
+    reminder_offsets_csv,
+    reminder_muted,
+    completed_at,
+    created_at,
+    updated_at
+FROM assignment
+WHERE id = ?;
+
+insertAssignment:
+INSERT INTO assignment (
+    id,
+    subject_id,
+    title,
+    description,
+    due_date,
+    due_minute,
+    status,
+    priority,
+    reminder_offsets_csv,
+    reminder_muted,
+    completed_at,
+    created_at,
+    updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateAssignment:
+UPDATE assignment
+SET
+    subject_id = ?,
+    title = ?,
+    description = ?,
+    due_date = ?,
+    due_minute = ?,
+    status = ?,
+    priority = ?,
+    reminder_offsets_csv = ?,
+    reminder_muted = ?,
+    completed_at = ?,
+    updated_at = ?
+WHERE id = ?;
+
+updateAssignmentStatus:
+UPDATE assignment
+SET
+    status = ?,
+    completed_at = ?,
+    updated_at = ?
+WHERE id = ?;
+
+deleteAssignmentById:
+DELETE FROM assignment WHERE id = ?;

@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.boardbuddy.data.SqlDelightAssignmentRepository
 import com.boardbuddy.data.SqlDelightScheduleRepository
 import com.boardbuddy.data.SqlDelightSubjectRepository
 import com.boardbuddy.db.BoardBuddyDatabase
@@ -36,6 +37,9 @@ fun main(args: Array<String>) = application {
     val scheduleRepository = remember(database) {
         SqlDelightScheduleRepository(database)
     }
+    val assignmentRepository = remember(database) {
+        SqlDelightAssignmentRepository(database)
+    }
 
     Window(
         onCloseRequest = {
@@ -49,7 +53,8 @@ fun main(args: Array<String>) = application {
 
         BoardBuddyApp(
             subjectRepository = subjectRepository,
-            scheduleRepository = scheduleRepository
+            scheduleRepository = scheduleRepository,
+            assignmentRepository = assignmentRepository
         )
 
         if (isSmokeTest) {

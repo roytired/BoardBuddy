@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.boardbuddy.model.Assignment
+import com.boardbuddy.model.AssignmentEngine
 import com.boardbuddy.model.ScheduleBlock
 import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.Subject
@@ -53,6 +55,8 @@ import com.boardbuddy.model.SubjectDraft
 import com.boardbuddy.model.SubjectValidationErrors
 import com.boardbuddy.model.SubjectValidator
 import com.boardbuddy.model.SubjectWithStats
+import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.ui.deadlines.AssignmentRowCard
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
 
@@ -70,11 +74,15 @@ private enum class SubjectDetailTab(val label: String) {
 fun SubjectDetailSlideOver(
     subjectWithStats: SubjectWithStats?,
     blocksForSubject: List<ScheduleBlock>,
+    assignmentsForSubject: List<Assignment>,
     onClose: () -> Unit,
     onEdit: (String) -> Unit,
     onDeleteConfirmed: (String) -> Unit,
     onAddScheduleBlock: (subjectId: String) -> Unit,
-    onEditScheduleBlock: (blockId: String) -> Unit
+    onEditScheduleBlock: (blockId: String) -> Unit,
+    onAddAssignment: (subjectId: String) -> Unit,
+    onOpenAssignment: (assignmentId: String) -> Unit,
+    onToggleAssignmentDone: (Assignment) -> Unit
 ) {
     if (subjectWithStats == null) {
         Box(
@@ -208,9 +216,12 @@ fun SubjectDetailSlideOver(
                     onAddBlock = { onAddScheduleBlock(subject.id) },
                     onEditBlock = onEditScheduleBlock
                 )
-                SubjectDetailTab.DEADLINES -> DetailMilestonePlaceholder(
-                    title = "Assignments & Deadlines",
-                    description = "Due dates, priorities, and completion statuses for ${subject.code} will appear here in Milestone 3."
+                SubjectDetailTab.DEADLINES -> SubjectDeadlinesTab(
+                    subject = subject,
+                    assignments = assignmentsForSubject,
+                    onAddAssignment = { onAddAssignment(subject.id) },
+                    onOpenAssignment = onOpenAssignment,
+                    onToggleDone = onToggleAssignmentDone
                 )
                 SubjectDetailTab.NOTES_FILES -> DetailMilestonePlaceholder(
                     title = "Notes & Saved Files",
@@ -473,6 +484,70 @@ private fun SubjectScheduleTab(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubjectDeadlinesTab(
+    subject: Subject,
+    assignments: List<Assignment>,
+    onAddAssignment: () -> Unit,
+    onOpenAssignment: (String) -> Unit,
+    onToggleDone: (Assignment) -> Unit
+) {
+    val today = remember { PlatformUtil.todayLocalDate() }
+    val currentMinute = remember { PlatformUtil.currentMinuteOfDay() }
+    val sortedAssignments = remember(assignments, subject, today, currentMinute) {
+        AssignmentEngine.filterAndSort(
+            assignments = assignments,
+            subjectsById = mapOf(subject.id to subject),
+            today = today,
+            currentMinute = currentMinute
+        )
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Assignments & Deadlines", style = MaterialTheme.typography.titleMedium)
+        Button(
+            onClick = onAddAssignment,
+            shape = RoundedCornerShape(8.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = BoardBuddyColors.BrandPrimary,
+                contentColor = Color.White
+            )
+        ) {
+            Icon(
+                imageVector = BoardBuddyIcons.Add,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Add Assignment", fontWeight = FontWeight.SemiBold)
+        }
+    }
+
+    if (sortedAssignments.isEmpty()) {
+        DetailMilestonePlaceholder(
+            title = "No assignments yet",
+            description = "Add homework, labs, or exam deadlines for ${subject.code} to track them here and in Today's stream."
+        )
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            sortedAssignments.forEach { assignment ->
+                AssignmentRowCard(
+                    assignment = assignment,
+                    subject = subject,
+                    today = today,
+                    currentMinute = currentMinute,
+                    onClick = { onOpenAssignment(assignment.id) },
+                    onToggleDone = { onToggleDone(assignment) }
+                )
             }
         }
     }

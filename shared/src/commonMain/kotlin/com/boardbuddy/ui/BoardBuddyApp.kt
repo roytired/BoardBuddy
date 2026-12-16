@@ -23,12 +23,18 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import com.boardbuddy.data.AssignmentRepository
 import com.boardbuddy.data.ScheduleRepository
 import com.boardbuddy.data.SubjectRepository
+import com.boardbuddy.model.Assignment
+import com.boardbuddy.model.AssignmentEngine
 import com.boardbuddy.model.NavDestination
 import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.ScheduleInstance
 import com.boardbuddy.ui.components.BlackboardNavigationRail
+import com.boardbuddy.ui.deadlines.AssignmentDetailSlideOver
+import com.boardbuddy.ui.deadlines.AssignmentFormSlideOver
+import com.boardbuddy.ui.deadlines.DeadlinesScreen
 import com.boardbuddy.ui.navigation.SlideOverHost
 import com.boardbuddy.ui.navigation.SlideOverStack
 import com.boardbuddy.ui.schedule.ScheduleBlockFormSlideOver
@@ -41,6 +47,7 @@ import com.boardbuddy.ui.subjects.SubjectFormSlideOver
 import com.boardbuddy.ui.subjects.SubjectsScreen
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyTheme
+import com.boardbuddy.ui.today.TodayScreen
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
@@ -62,6 +69,12 @@ sealed interface BoardBuddySlideOver {
     data class ScheduleOverrideForm(
         val instance: ScheduleInstance
     ) : BoardBuddySlideOver
+    data class AssignmentDetail(val assignmentId: String) : BoardBuddySlideOver
+    data class AssignmentForm(
+        val editingAssignmentId: String? = null,
+        val initialSubjectId: String? = null,
+        val initialDueDate: LocalDate? = null
+    ) : BoardBuddySlideOver
 }
 
 /**
@@ -70,11 +83,13 @@ sealed interface BoardBuddySlideOver {
 @Composable
 fun BoardBuddyApp(
     subjectRepository: SubjectRepository,
-    scheduleRepository: ScheduleRepository
+    scheduleRepository: ScheduleRepository,
+    assignmentRepository: AssignmentRepository
 ) {
     val subjectsWithStats by subjectRepository.observeSubjectsWithStats().collectAsState(initial = emptyList())
     val scheduleBlocks by scheduleRepository.observeAllBlocks().collectAsState(initial = emptyList())
     val scheduleOverrides by scheduleRepository.observeAllOverrides().collectAsState(initial = emptyList())
+    val assignments by assignmentRepository.observeAllAssignments().collectAsState(initial = emptyList())
 
     val subjects = remember(subjectsWithStats) { subjectsWithStats.map { it.subject } }
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
@@ -82,9 +97,16 @@ fun BoardBuddyApp(
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var selectedDestination by remember { mutableStateOf(NavDestination.SUBJECTS) }
+    var selectedDestination by remember { mutableStateOf(NavDestination.TODAY) }
     var slideOverStack by remember { mutableStateOf(SlideOverStack<BoardBuddySlideOver>()) }
     var showQuickSearchPlaceholder by remember { mutableStateOf(false) }
+
+    fun toggleAssignmentDone(assignment: Assignment) {
+        coroutineScope.launch {
+            val nextStatus = AssignmentEngine.toggleDoneStatus(assignment.status)
+            assignmentRepository.updateAssignmentStatus(assignment.id, nextStatus)
+        }
+    }
 
     BoardBuddyTheme {
         Scaffold(
@@ -130,6 +152,61 @@ fun BoardBuddyApp(
                     modifier = Modifier.weight(1f),
                     mainContent = {
                         when (selectedDestination) {
+                            NavDestination.TODAY -> TodayScreen(
+                                blocks = scheduleBlocks,
+                                overrides = scheduleOverrides,
+                                assignments = assignments,
+                                subjects = subjects,
+                                onOpenScheduleInstance = { instance ->
+                                    slideOverStack = SlideOverStack(
+                                        layers = listOf(
+                                            BoardBuddySlideOver.ScheduleDetail(
+                                                blockId = instance.blockId,
+                                                originalOccurrenceDate = instance.originalOccurrenceDate
+                                            )
+                                        )
+                                    )
+                                },
+                                onOpenAssignment = { assignmentId ->
+                                    slideOverStack = SlideOverStack(
+                                        layers = listOf(BoardBuddySlideOver.AssignmentDetail(assignmentId))
+                                    )
+                                },
+                                onToggleAssignmentDone = ::toggleAssignmentDone,
+                                onQuickAddAssignment = { dueDate ->
+                                    slideOverStack = SlideOverStack(
+                                        layers = listOf(
+                                            BoardBuddySlideOver.AssignmentForm(initialDueDate = dueDate)
+                                        )
+                                    )
+                                },
+                                onQuickAddScheduleBlock = { date ->
+                                    slideOverStack = SlideOverStack(
+                                        layers = listOf(
+                                            BoardBuddySlideOver.ScheduleBlockForm(
+                                                initialDayOfWeek = ScheduleEngine.isoDayOfWeek(date),
+                                                initialDate = date,
+                                                initialStartMinute = 9 * 60,
+                                                initialEndMinute = 10 * 60
+                                            )
+                                        )
+                                    )
+                                },
+                                onQuickAddSubject = {
+                                    slideOverStack = SlideOverStack(
+                                        layers = listOf(BoardBuddySlideOver.SubjectForm(editingSubjectId = null))
+                                    )
+                                },
+                                onNavigateSchedule = {
+                                    selectedDestination = NavDestination.SCHEDULE
+                                    slideOverStack = slideOverStack.clear()
+                                },
+                                onNavigateDeadlines = {
+                                    selectedDestination = NavDestination.DEADLINES
+                                    slideOverStack = slideOverStack.clear()
+                                }
+                            )
+
                             NavDestination.SUBJECTS -> SubjectsScreen(
                                 subjects = subjectsWithStats,
                                 onOpenSubject = { subjectId ->
@@ -181,6 +258,24 @@ fun BoardBuddyApp(
                                 }
                             )
 
+                            NavDestination.DEADLINES -> DeadlinesScreen(
+                                assignments = assignments,
+                                subjects = subjects,
+                                onOpenAssignment = { assignmentId ->
+                                    slideOverStack = SlideOverStack(
+                                        layers = listOf(BoardBuddySlideOver.AssignmentDetail(assignmentId))
+                                    )
+                                },
+                                onCreateAssignment = { preselectedSubjectId ->
+                                    slideOverStack = SlideOverStack(
+                                        layers = listOf(
+                                            BoardBuddySlideOver.AssignmentForm(initialSubjectId = preselectedSubjectId)
+                                        )
+                                    )
+                                },
+                                onToggleDone = ::toggleAssignmentDone
+                            )
+
                             else -> MilestonePlaceholderScreen(
                                 destination = selectedDestination,
                                 onGoToSubjects = { selectedDestination = NavDestination.SUBJECTS }
@@ -192,9 +287,11 @@ fun BoardBuddyApp(
                             is BoardBuddySlideOver.SubjectDetail -> {
                                 val item = subjectsWithStats.firstOrNull { it.subject.id == layer.subjectId }
                                 val subjectBlocks = scheduleBlocks.filter { it.subjectId == layer.subjectId }
+                                val subjectAssignments = assignments.filter { it.subjectId == layer.subjectId }
                                 SubjectDetailSlideOver(
                                     subjectWithStats = item,
                                     blocksForSubject = subjectBlocks,
+                                    assignmentsForSubject = subjectAssignments,
                                     onClose = { slideOverStack = slideOverStack.pop() },
                                     onEdit = { subjectId ->
                                         slideOverStack = slideOverStack.push(
@@ -219,7 +316,18 @@ fun BoardBuddyApp(
                                         slideOverStack = slideOverStack.push(
                                             BoardBuddySlideOver.ScheduleBlockForm(editingBlockId = blockId)
                                         )
-                                    }
+                                    },
+                                    onAddAssignment = { subjectId ->
+                                        slideOverStack = slideOverStack.push(
+                                            BoardBuddySlideOver.AssignmentForm(initialSubjectId = subjectId)
+                                        )
+                                    },
+                                    onOpenAssignment = { assignmentId ->
+                                        slideOverStack = slideOverStack.push(
+                                            BoardBuddySlideOver.AssignmentDetail(assignmentId)
+                                        )
+                                    },
+                                    onToggleAssignmentDone = ::toggleAssignmentDone
                                 )
                             }
 
@@ -309,7 +417,9 @@ fun BoardBuddyApp(
                                         coroutineScope.launch {
                                             scheduleRepository.cancelOccurrence(blockId, occurrenceDate)
                                             slideOverStack = slideOverStack.clear()
-                                            snackbarHostState.showSnackbar("Canceled session on ${ScheduleEngine.formatShortDate(occurrenceDate)}")
+                                            snackbarHostState.showSnackbar(
+                                                "Canceled session on ${ScheduleEngine.formatShortDate(occurrenceDate)}"
+                                            )
                                         }
                                     },
                                     onRestoreOccurrence = { blockId, occurrenceDate ->
@@ -395,6 +505,68 @@ fun BoardBuddyApp(
                                             snackbarHostState.showSnackbar(
                                                 "Updated ${ScheduleEngine.formatShortDate(layer.instance.originalOccurrenceDate)} session"
                                             )
+                                        }
+                                    }
+                                )
+                            }
+
+                            is BoardBuddySlideOver.AssignmentDetail -> {
+                                val assignment = assignments.firstOrNull { it.id == layer.assignmentId }
+                                AssignmentDetailSlideOver(
+                                    assignment = assignment,
+                                    subject = assignment?.subjectId?.let { subjectsById[it] },
+                                    isStackedLayer = depthIndex > 0,
+                                    onClose = { slideOverStack = slideOverStack.pop() },
+                                    onEdit = { id ->
+                                        slideOverStack = slideOverStack.push(
+                                            BoardBuddySlideOver.AssignmentForm(editingAssignmentId = id)
+                                        )
+                                    },
+                                    onChangeStatus = { id, newStatus ->
+                                        coroutineScope.launch {
+                                            assignmentRepository.updateAssignmentStatus(id, newStatus)
+                                            snackbarHostState.showSnackbar("Marked ${newStatus.label}")
+                                        }
+                                    },
+                                    onDeleteConfirmed = { id ->
+                                        coroutineScope.launch {
+                                            val deleted = assignmentRepository.deleteAssignment(id)
+                                            slideOverStack = slideOverStack.pop()
+                                            if (deleted) {
+                                                snackbarHostState.showSnackbar("Assignment deleted")
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+
+                            is BoardBuddySlideOver.AssignmentForm -> {
+                                val editingAssignment = layer.editingAssignmentId?.let { id ->
+                                    assignments.firstOrNull { it.id == id }
+                                }
+                                AssignmentFormSlideOver(
+                                    existingAssignment = editingAssignment,
+                                    subjects = subjects,
+                                    initialSubjectId = layer.initialSubjectId,
+                                    initialDueDate = layer.initialDueDate,
+                                    isStackedLayer = depthIndex > 0,
+                                    onCancel = { slideOverStack = slideOverStack.pop() },
+                                    onSave = { draft ->
+                                        coroutineScope.launch {
+                                            if (layer.editingAssignmentId == null) {
+                                                val created = assignmentRepository.createAssignment(draft)
+                                                slideOverStack = slideOverStack.pop()
+                                                snackbarHostState.showSnackbar("Created ${created.title}")
+                                            } else {
+                                                val updated = assignmentRepository.updateAssignment(
+                                                    id = layer.editingAssignmentId,
+                                                    draft = draft
+                                                )
+                                                slideOverStack = slideOverStack.pop()
+                                                if (updated != null) {
+                                                    snackbarHostState.showSnackbar("Updated ${updated.title}")
+                                                }
+                                            }
                                         }
                                     }
                                 )
