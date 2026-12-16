@@ -82,10 +82,10 @@ fun ScheduleScreen(
     onOpenInstance: (ScheduleInstance) -> Unit,
     onCreateFromSlot: (date: LocalDate, startMinute: Int, preselectedSubjectId: String?) -> Unit,
     onRestoreOccurrence: (blockId: String, occurrenceDate: LocalDate) -> Unit,
+    today: LocalDate = PlatformUtil.todayLocalDate(),
+    currentMinute: Int = PlatformUtil.currentMinuteOfDay(),
     modifier: Modifier = Modifier
 ) {
-    val today = remember { PlatformUtil.todayLocalDate() }
-    val currentMinute = remember { PlatformUtil.currentMinuteOfDay() }
     var weekStart by remember { mutableStateOf(ScheduleEngine.weekStartMonday(today)) }
     var selectedSubjectId by remember { mutableStateOf<String?>(null) }
     var showCanceledPanel by remember { mutableStateOf(false) }
@@ -139,7 +139,7 @@ fun ScheduleScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -167,6 +167,8 @@ fun ScheduleScreen(
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
+
+            Spacer(modifier = Modifier.width(16.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,

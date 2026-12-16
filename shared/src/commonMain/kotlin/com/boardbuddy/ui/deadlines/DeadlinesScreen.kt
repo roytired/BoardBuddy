@@ -61,6 +61,7 @@ import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import kotlinx.datetime.LocalDate
 
 /**
  * Unified Deadlines & Assignments workspace with multi-facet filtering and urgency grouping.
@@ -73,10 +74,10 @@ fun DeadlinesScreen(
     onOpenAssignment: (String) -> Unit,
     onCreateAssignment: (preselectedSubjectId: String?) -> Unit,
     onToggleDone: (Assignment) -> Unit,
+    today: LocalDate = PlatformUtil.todayLocalDate(),
+    currentMinute: Int = PlatformUtil.currentMinuteOfDay(),
     modifier: Modifier = Modifier
 ) {
-    val today = remember { PlatformUtil.todayLocalDate() }
-    val currentMinute = remember { PlatformUtil.currentMinuteOfDay() }
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
 
     var searchQuery by remember { mutableStateOf("") }
@@ -134,7 +135,7 @@ fun DeadlinesScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -176,6 +177,8 @@ fun DeadlinesScreen(
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
+
+            Spacer(modifier = Modifier.width(16.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,

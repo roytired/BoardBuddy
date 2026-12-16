@@ -287,4 +287,70 @@ class ScheduleRepositoryTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun updatingRecurringDayOrDisablingRecurringClearsStaleOverrides() = runTest {
+        val driver = DatabaseDriverFactory().createDriver(dbPath = null)
+        try {
+            val database = BoardBuddyDatabase(driver)
+            val scheduleRepo = SqlDelightScheduleRepository(database)
+
+            // 1. Create Monday recurring block + override on Monday 2026-12-14
+            val block = scheduleRepo.createBlock(
+                ScheduleBlockDraft(
+                    title = "Math Seminar",
+                    isRecurring = true,
+                    dayOfWeek = 1,
+                    startMinute = 9 * 60,
+                    endMinute = 10 * 60,
+                    colorHex = "#1565C0"
+                )
+            )
+            scheduleRepo.saveOccurrenceOverride(
+                blockId = block.id,
+                occurrenceDate = LocalDate(2026, 12, 14),
+                draft = ScheduleOverrideDraft(
+                    overrideDate = LocalDate(2026, 12, 15),
+                    title = "Moved Seminar",
+                    location = "Room 2",
+                    startMinute = 10 * 60,
+                    endMinute = 11 * 60
+                )
+            )
+            assertEquals(1, scheduleRepo.observeAllOverrides().first().size)
+
+            // 2. Changing recurring dayOfWeek (Mon -> Wed) clears stale Monday overrides
+            scheduleRepo.updateBlock(
+                id = block.id,
+                draft = ScheduleBlockDraft(
+                    title = "Math Seminar",
+                    isRecurring = true,
+                    dayOfWeek = 3,
+                    startMinute = 9 * 60,
+                    endMinute = 10 * 60,
+                    colorHex = "#1565C0"
+                )
+            )
+            assertTrue(scheduleRepo.observeAllOverrides().first().isEmpty())
+
+            // 3. Create Wednesday override, then convert recurring -> one-off; clears overrides too
+            scheduleRepo.cancelOccurrence(block.id, LocalDate(2026, 12, 16))
+            assertEquals(1, scheduleRepo.observeAllOverrides().first().size)
+
+            scheduleRepo.updateBlock(
+                id = block.id,
+                draft = ScheduleBlockDraft(
+                    title = "One-off Seminar",
+                    isRecurring = false,
+                    specificDate = LocalDate(2026, 12, 18),
+                    startMinute = 9 * 60,
+                    endMinute = 10 * 60,
+                    colorHex = "#1565C0"
+                )
+            )
+            assertTrue(scheduleRepo.observeAllOverrides().first().isEmpty())
+        } finally {
+            driver.close()
+        }
+    }
 }

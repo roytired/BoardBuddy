@@ -7,6 +7,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +42,7 @@ import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.ScheduleInstance
 import com.boardbuddy.model.SearchResultKind
 import com.boardbuddy.platform.PlatformFiles
+import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.attachments.ImageLightboxDialog
 import com.boardbuddy.ui.components.BlackboardNavigationRail
 import com.boardbuddy.ui.deadlines.AssignmentDetailSlideOver
@@ -61,6 +64,8 @@ import com.boardbuddy.ui.subjects.SubjectsScreen
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyTheme
 import com.boardbuddy.ui.today.TodayScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
@@ -108,8 +113,11 @@ fun BoardBuddyApp(
     attachmentRepository: AttachmentRepository,
     settingsRepository: SettingsRepository,
     desktopCapabilities: DesktopCapabilities = DesktopCapabilities(),
+    initialBannerMessage: String? = null,
+    onConsumeInitialBannerMessage: () -> Unit = {},
+    onRegisterShortcuts: (toggleQuickSearch: () -> Unit, handleEscape: () -> Boolean) -> Unit = { _, _ -> },
     onSendTestNotification: () -> Unit = {},
-    onToggleWindowsStartup: (Boolean) -> Result<Unit> = { Result.success(Unit) },
+    onToggleWindowsStartup: suspend (Boolean) -> Result<Unit> = { Result.success(Unit) },
     onExportBackup: suspend (String) -> BackupExportResult = {
         BackupExportResult.Failure("Backup export is not supported on this platform.")
     },
@@ -133,10 +141,52 @@ fun BoardBuddyApp(
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    var today by remember { mutableStateOf(PlatformUtil.todayLocalDate()) }
+    var currentMinute by remember { mutableStateOf(PlatformUtil.currentMinuteOfDay()) }
+
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            delay(30_000L)
+            today = PlatformUtil.todayLocalDate()
+            currentMinute = PlatformUtil.currentMinuteOfDay()
+        }
+    }
+
+    LaunchedEffect(initialBannerMessage) {
+        val msg = initialBannerMessage
+        if (msg != null) {
+            onConsumeInitialBannerMessage()
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
     var selectedDestination by remember { mutableStateOf(NavDestination.TODAY) }
     var slideOverStack by remember { mutableStateOf(SlideOverStack<BoardBuddySlideOver>()) }
     var showQuickSearch by remember { mutableStateOf(false) }
     var lightboxAttachment by remember { mutableStateOf<Attachment?>(null) }
+
+    SideEffect {
+        onRegisterShortcuts(
+            { showQuickSearch = !showQuickSearch },
+            {
+                when {
+                    lightboxAttachment != null -> {
+                        lightboxAttachment = null
+                        true
+                    }
+                    showQuickSearch -> {
+                        showQuickSearch = false
+                        true
+                    }
+                    !slideOverStack.isEmpty -> {
+                        slideOverStack = slideOverStack.pop()
+                        true
+                    }
+                    else -> false
+                }
+            }
+        )
+    }
 
     fun toggleAssignmentDone(assignment: Assignment) {
         coroutineScope.launch {
@@ -235,6 +285,8 @@ fun BoardBuddyApp(
                                 overrides = scheduleOverrides,
                                 assignments = assignments,
                                 subjects = subjects,
+                                today = today,
+                                currentMinute = currentMinute,
                                 onOpenScheduleInstance = { instance ->
                                     slideOverStack = SlideOverStack(
                                         layers = listOf(
@@ -303,6 +355,8 @@ fun BoardBuddyApp(
                                 blocks = scheduleBlocks,
                                 overrides = scheduleOverrides,
                                 subjects = subjects,
+                                today = today,
+                                currentMinute = currentMinute,
                                 onOpenInstance = { instance ->
                                     slideOverStack = SlideOverStack(
                                         layers = listOf(
@@ -339,6 +393,8 @@ fun BoardBuddyApp(
                             NavDestination.DEADLINES -> DeadlinesScreen(
                                 assignments = assignments,
                                 subjects = subjects,
+                                today = today,
+                                currentMinute = currentMinute,
                                 onOpenAssignment = { assignmentId ->
                                     slideOverStack = SlideOverStack(
                                         layers = listOf(BoardBuddySlideOver.AssignmentDetail(assignmentId))
@@ -410,6 +466,8 @@ fun BoardBuddyApp(
                                     notesForSubject = subjectNotes,
                                     attachmentsForSubject = subjectAttachments,
                                     allAttachmentLinks = attachmentLinks,
+                                    today = today,
+                                    currentMinute = currentMinute,
                                     resolveAttachmentPath = attachmentRepository::resolveAttachmentPath,
                                     onClose = { slideOverStack = slideOverStack.pop() },
                                     onEdit = { subjectId ->
@@ -480,20 +538,22 @@ fun BoardBuddyApp(
                                     isStackedLayer = depthIndex > 0,
                                     onCancel = { slideOverStack = slideOverStack.pop() },
                                     onSave = { draft ->
-                                        coroutineScope.launch {
-                                            if (layer.editingSubjectId == null) {
-                                                val created = subjectRepository.createSubject(draft)
-                                                slideOverStack = SlideOverStack(
-                                                    layers = listOf(BoardBuddySlideOver.SubjectDetail(created.id))
-                                                )
+                                        if (layer.editingSubjectId == null) {
+                                            val created = subjectRepository.createSubject(draft)
+                                            slideOverStack = SlideOverStack(
+                                                layers = listOf(BoardBuddySlideOver.SubjectDetail(created.id))
+                                            )
+                                            coroutineScope.launch {
                                                 snackbarHostState.showSnackbar("Created ${created.code}")
-                                            } else {
-                                                val updated = subjectRepository.updateSubject(
-                                                    id = layer.editingSubjectId,
-                                                    draft = draft
-                                                )
-                                                slideOverStack = slideOverStack.pop()
-                                                if (updated != null) {
+                                            }
+                                        } else {
+                                            val updated = subjectRepository.updateSubject(
+                                                id = layer.editingSubjectId,
+                                                draft = draft
+                                            )
+                                            slideOverStack = slideOverStack.pop()
+                                            if (updated != null) {
+                                                coroutineScope.launch {
                                                     snackbarHostState.showSnackbar("Updated ${updated.code}")
                                                 }
                                             }
@@ -628,21 +688,43 @@ fun BoardBuddyApp(
                                     isStackedLayer = depthIndex > 0,
                                     onCancel = { slideOverStack = slideOverStack.pop() },
                                     onSave = { draft ->
-                                        coroutineScope.launch {
-                                            if (layer.editingBlockId == null) {
-                                                val created = scheduleRepository.createBlock(draft)
-                                                slideOverStack = slideOverStack.pop()
+                                        if (layer.editingBlockId == null) {
+                                            val created = scheduleRepository.createBlock(draft)
+                                            slideOverStack = slideOverStack.pop()
+                                            coroutineScope.launch {
                                                 snackbarHostState.showSnackbar("Added ${created.title}")
-                                            } else {
-                                                val updated = scheduleRepository.updateBlock(
-                                                    id = layer.editingBlockId,
-                                                    draft = draft
-                                                )
-                                                slideOverStack = slideOverStack.pop()
-                                                if (updated != null) {
+                                            }
+                                        } else {
+                                            val updated = scheduleRepository.updateBlock(
+                                                id = layer.editingBlockId,
+                                                draft = draft
+                                            )
+                                            var nextStack = slideOverStack.pop()
+                                            if (updated != null) {
+                                                val topDetail = nextStack.layers.lastOrNull() as? BoardBuddySlideOver.ScheduleDetail
+                                                if (topDetail != null && topDetail.blockId == updated.id) {
+                                                    val newOccurrenceDate = when {
+                                                        !updated.isRecurring && updated.specificDate != null ->
+                                                            updated.specificDate
+                                                        updated.isRecurring && updated.dayOfWeek != null -> {
+                                                            val weekDates = ScheduleEngine.weekDates(
+                                                                ScheduleEngine.weekStartMonday(topDetail.originalOccurrenceDate)
+                                                            )
+                                                            weekDates.firstOrNull {
+                                                                ScheduleEngine.isoDayOfWeek(it) == updated.dayOfWeek
+                                                            } ?: topDetail.originalOccurrenceDate
+                                                        }
+                                                        else -> topDetail.originalOccurrenceDate
+                                                    }
+                                                    nextStack = nextStack.replaceTop(
+                                                        topDetail.copy(originalOccurrenceDate = newOccurrenceDate)
+                                                    )
+                                                }
+                                                coroutineScope.launch {
                                                     snackbarHostState.showSnackbar("Updated ${updated.title}")
                                                 }
                                             }
+                                            slideOverStack = nextStack
                                         }
                                     }
                                 )
@@ -666,13 +748,13 @@ fun BoardBuddyApp(
                                         }
                                     },
                                     onSave = { draft ->
+                                        scheduleRepository.saveOccurrenceOverride(
+                                            blockId = layer.instance.blockId,
+                                            occurrenceDate = layer.instance.originalOccurrenceDate,
+                                            draft = draft
+                                        )
+                                        slideOverStack = slideOverStack.pop()
                                         coroutineScope.launch {
-                                            scheduleRepository.saveOccurrenceOverride(
-                                                blockId = layer.instance.blockId,
-                                                occurrenceDate = layer.instance.originalOccurrenceDate,
-                                                draft = draft
-                                            )
-                                            slideOverStack = slideOverStack.pop()
                                             snackbarHostState.showSnackbar(
                                                 "Updated ${ScheduleEngine.formatShortDate(layer.instance.originalOccurrenceDate)} session"
                                             )
@@ -692,6 +774,8 @@ fun BoardBuddyApp(
                                     attachedNotes = assignmentNotes,
                                     attachments = assignmentAttachments,
                                     allAttachmentLinks = attachmentLinks,
+                                    today = today,
+                                    currentMinute = currentMinute,
                                     resolveAttachmentPath = attachmentRepository::resolveAttachmentPath,
                                     isStackedLayer = depthIndex > 0,
                                     onClose = { slideOverStack = slideOverStack.pop() },
@@ -754,18 +838,20 @@ fun BoardBuddyApp(
                                     isStackedLayer = depthIndex > 0,
                                     onCancel = { slideOverStack = slideOverStack.pop() },
                                     onSave = { draft ->
-                                        coroutineScope.launch {
-                                            if (layer.editingAssignmentId == null) {
-                                                val created = assignmentRepository.createAssignment(draft)
-                                                slideOverStack = slideOverStack.pop()
+                                        if (layer.editingAssignmentId == null) {
+                                            val created = assignmentRepository.createAssignment(draft)
+                                            slideOverStack = slideOverStack.pop()
+                                            coroutineScope.launch {
                                                 snackbarHostState.showSnackbar("Created ${created.title}")
-                                            } else {
-                                                val updated = assignmentRepository.updateAssignment(
-                                                    id = layer.editingAssignmentId,
-                                                    draft = draft
-                                                )
-                                                slideOverStack = slideOverStack.pop()
-                                                if (updated != null) {
+                                            }
+                                        } else {
+                                            val updated = assignmentRepository.updateAssignment(
+                                                id = layer.editingAssignmentId,
+                                                draft = draft
+                                            )
+                                            slideOverStack = slideOverStack.pop()
+                                            if (updated != null) {
+                                                coroutineScope.launch {
                                                     snackbarHostState.showSnackbar("Updated ${updated.title}")
                                                 }
                                             }
@@ -801,23 +887,25 @@ fun BoardBuddyApp(
                                     isStackedLayer = depthIndex > 0,
                                     onClose = { slideOverStack = slideOverStack.pop() },
                                     onSave = { draft, closeAfterSave ->
-                                        coroutineScope.launch {
-                                            if (layer.noteId == null) {
-                                                val created = noteRepository.createNote(draft)
-                                                if (closeAfterSave) {
-                                                    slideOverStack = slideOverStack.pop()
-                                                } else {
-                                                    slideOverStack = slideOverStack.replaceTop(
-                                                        BoardBuddySlideOver.NoteEditor(noteId = created.id)
-                                                    )
-                                                }
-                                                snackbarHostState.showSnackbar("Saved ${created.title}")
+                                        if (layer.noteId == null) {
+                                            val created = noteRepository.createNote(draft)
+                                            if (closeAfterSave) {
+                                                slideOverStack = slideOverStack.pop()
                                             } else {
-                                                val updated = noteRepository.updateNote(layer.noteId, draft)
-                                                if (closeAfterSave) {
-                                                    slideOverStack = slideOverStack.pop()
-                                                }
-                                                if (updated != null) {
+                                                slideOverStack = slideOverStack.replaceTop(
+                                                    BoardBuddySlideOver.NoteEditor(noteId = created.id)
+                                                )
+                                            }
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar("Saved ${created.title}")
+                                            }
+                                        } else {
+                                            val updated = noteRepository.updateNote(layer.noteId, draft)
+                                            if (closeAfterSave) {
+                                                slideOverStack = slideOverStack.pop()
+                                            }
+                                            if (updated != null) {
+                                                coroutineScope.launch {
                                                     snackbarHostState.showSnackbar("Updated ${updated.title}")
                                                 }
                                             }
@@ -911,12 +999,33 @@ fun BoardBuddyApp(
                                     }
                                     AttachmentTargetType.SCHEDULE_BLOCK -> if (result.linkedTargetId != null) {
                                         selectedDestination = NavDestination.SCHEDULE
+                                        val blk = scheduleBlocks.firstOrNull { it.id == result.linkedTargetId }
+                                        val occDate = if (blk != null && !blk.isRecurring && blk.specificDate != null) {
+                                            blk.specificDate
+                                        } else if (blk != null && blk.dayOfWeek != null) {
+                                            val weekDates = ScheduleEngine.weekDates(ScheduleEngine.weekStartMonday(today))
+                                            weekDates.firstOrNull { ScheduleEngine.isoDayOfWeek(it) == blk.dayOfWeek } ?: today
+                                        } else {
+                                            today
+                                        }
                                         slideOverStack = SlideOverStack(
-                                            layers = listOf(BoardBuddySlideOver.ScheduleBlockForm(editingBlockId = result.linkedTargetId))
+                                            layers = listOf(
+                                                BoardBuddySlideOver.ScheduleDetail(
+                                                    blockId = result.linkedTargetId,
+                                                    originalOccurrenceDate = occDate
+                                                )
+                                            )
                                         )
                                     }
                                     null -> if (att != null) {
-                                        PlatformFiles.openInDefaultApp(attachmentRepository.resolveAttachmentPath(att))
+                                        val opened = PlatformFiles.openInDefaultApp(attachmentRepository.resolveAttachmentPath(att))
+                                        if (!opened) {
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    "Could not open ${att.originalName}. The file may have been moved or deleted."
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -13,6 +14,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Notification
 import androidx.compose.ui.window.Tray
@@ -39,6 +45,7 @@ import com.boardbuddy.platform.DatabaseDriverFactory
 import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.BoardBuddyApp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -100,6 +107,20 @@ fun main(args: Array<String>) = application {
     val traySupported = remember { !isSmokeTest && isTraySupported }
     val trayState = rememberTrayState()
     var isWindowVisible by remember { mutableStateOf(!startMinimized || !traySupported) }
+    var awtWindowRef by remember { mutableStateOf<java.awt.Window?>(null) }
+    var pendingPostRestoreMessage by remember { mutableStateOf<String?>(null) }
+    var toggleQuickSearchAction by remember { mutableStateOf<() -> Unit>({}) }
+    var handleEscapeAction by remember { mutableStateOf<() -> Boolean>({ false }) }
+
+    fun showAndFocusWindow() {
+        isWindowVisible = true
+        windowState.isMinimized = false
+        (awtWindowRef as? java.awt.Frame)?.let { frame ->
+            frame.extendedState = frame.extendedState and java.awt.Frame.ICONIFIED.inv()
+        }
+        awtWindowRef?.toFront()
+        awtWindowRef?.requestFocus()
+    }
 
     val desktopCapabilities = remember(traySupported) {
         DesktopCapabilities(
@@ -121,9 +142,9 @@ fun main(args: Array<String>) = application {
             state = trayState,
             icon = BoardBuddyTrayIconPainter,
             tooltip = "BoardBuddy — Offline Student Planner",
-            onAction = { isWindowVisible = true },
+            onAction = { showAndFocusWindow() },
             menu = {
-                Item("Open BoardBuddy", onClick = { isWindowVisible = true })
+                Item("Open BoardBuddy", onClick = { showAndFocusWindow() })
                 Item(
                     if (settings.remindersMuted) "Resume Reminders" else "Mute Reminders",
                     onClick = {
@@ -147,6 +168,7 @@ fun main(args: Array<String>) = application {
             val asgRepo = assignmentRepository ?: return@LaunchedEffect
             val setRepo = settingsRepository ?: return@LaunchedEffect
 
+            delay(500L)
             while (isActive) {
                 runCatching {
                     val currentSettings = setRepo.getSettings()
@@ -171,8 +193,9 @@ fun main(args: Array<String>) = application {
                         )
 
                         if (due.isNotEmpty()) {
-                            if (traySupported) {
-                                due.forEach { reminder ->
+                            val dispatchedKeys = if (traySupported) {
+                                val keys = mutableSetOf<String>()
+                                for (reminder in due) {
                                     trayState.sendNotification(
                                         Notification(
                                             title = reminder.title,
@@ -180,9 +203,16 @@ fun main(args: Array<String>) = application {
                                             type = Notification.Type.Info
                                         )
                                     )
+                                    keys += reminder.dedupKey
+                                    delay(250L)
                                 }
+                                keys
+                            } else {
+                                due.map { it.dedupKey }.toSet()
                             }
-                            setRepo.recordFiredReminderKeys(due.map { it.dedupKey }.toSet())
+                            if (dispatchedKeys.isNotEmpty()) {
+                                setRepo.recordFiredReminderKeys(dispatchedKeys)
+                            }
                         }
                     }
                 }
@@ -201,8 +231,29 @@ fun main(args: Array<String>) = application {
             }
         },
         title = "BoardBuddy",
-        state = windowState
+        state = windowState,
+        onPreviewKeyEvent = { keyEvent ->
+            if (keyEvent.type == KeyEventType.KeyDown &&
+                keyEvent.isCtrlPressed &&
+                keyEvent.key == Key.K
+            ) {
+                toggleQuickSearchAction()
+                true
+            } else {
+                false
+            }
+        },
+        onKeyEvent = { keyEvent ->
+            if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
+                handleEscapeAction()
+            } else {
+                false
+            }
+        }
     ) {
+        SideEffect {
+            awtWindowRef = window
+        }
         window.minimumSize = Dimension(960, 640)
 
         if (subjectRepository != null &&
@@ -232,8 +283,16 @@ fun main(args: Array<String>) = application {
                             )
                         }
                     },
+                    initialBannerMessage = pendingPostRestoreMessage,
+                    onConsumeInitialBannerMessage = { pendingPostRestoreMessage = null },
+                    onRegisterShortcuts = { toggleSearch, handleEsc ->
+                        toggleQuickSearchAction = toggleSearch
+                        handleEscapeAction = handleEsc
+                    },
                     onToggleWindowsStartup = { enabled ->
-                        WindowsStartupManager.setLaunchMinimizedOnStartup(enabled)
+                        withContext(Dispatchers.IO) {
+                            WindowsStartupManager.setLaunchMinimizedOnStartup(enabled)
+                        }
                     },
                     onExportBackup = { outputZipPath ->
                         if (isSmokeTest) {
@@ -254,24 +313,45 @@ fun main(args: Array<String>) = application {
                         if (isSmokeTest) {
                             com.boardbuddy.model.BackupRestoreResult.Failure("Restore is disabled in smoke-test mode.")
                         } else {
-                            BackupService.restoreBackup(
-                                zipPath = zipPath,
-                                dbPath = AppPaths.databasePath(),
-                                attachmentsDir = AppPaths.attachmentsDir,
-                                backupsDir = AppPaths.backupsDir,
-                                closeActiveDriver = {
-                                    withContext(Dispatchers.Main) {
-                                        activeDriver?.close()
-                                        activeDriver = null
+                            appScope.async {
+                                var driverWasClosed = false
+                                val result = BackupService.restoreBackup(
+                                    zipPath = zipPath,
+                                    dbPath = AppPaths.databasePath(),
+                                    attachmentsDir = AppPaths.attachmentsDir,
+                                    backupsDir = AppPaths.backupsDir,
+                                    closeActiveDriver = {
+                                        withContext(Dispatchers.Main) {
+                                            driverWasClosed = true
+                                            val old = activeDriver
+                                            activeDriver = null
+                                            delay(50L)
+                                            old?.close()
+                                        }
+                                    },
+                                    reopenDriver = {
+                                        withContext(Dispatchers.Main) {
+                                            activeDriver = DatabaseDriverFactory().createDriver(dbPath = AppPaths.databasePath())
+                                            databaseGeneration++
+                                        }
                                     }
-                                },
-                                reopenDriver = {
-                                    withContext(Dispatchers.Main) {
-                                        activeDriver = DatabaseDriverFactory().createDriver(dbPath = AppPaths.databasePath())
-                                        databaseGeneration++
+                                )
+                                withContext(Dispatchers.Main) {
+                                    when (result) {
+                                        is com.boardbuddy.model.BackupRestoreResult.Success -> {
+                                            pendingPostRestoreMessage =
+                                                "Backup restored cleanly (${result.restoredAttachmentCount} attachment(s))."
+                                        }
+                                        is com.boardbuddy.model.BackupRestoreResult.Failure -> {
+                                            if (driverWasClosed) {
+                                                pendingPostRestoreMessage =
+                                                    "Backup restore failed: ${result.reason}"
+                                            }
+                                        }
                                     }
                                 }
-                            )
+                                result
+                            }.await()
                         }
                     }
                 )

@@ -64,7 +64,7 @@ fun SettingsScreen(
     settings: AppSettings,
     desktopCapabilities: DesktopCapabilities,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
-    onToggleWindowsStartup: (Boolean) -> Result<Unit>,
+    onToggleWindowsStartup: suspend (Boolean) -> Result<Unit>,
     onSendTestNotification: () -> Unit,
     onExportBackup: suspend (String) -> BackupExportResult,
     onRestoreBackup: suspend (String) -> BackupRestoreResult,
@@ -74,6 +74,7 @@ fun SettingsScreen(
     var backupBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) } // isError to message
     var pendingRestorePath by remember { mutableStateOf<String?>(null) }
     var isBackupBusy by remember { mutableStateOf(false) }
+    var isStartupBusy by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -113,7 +114,8 @@ fun SettingsScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
                         Icon(
                             imageVector = BoardBuddyIcons.Bell,
@@ -129,6 +131,8 @@ fun SettingsScreen(
                             )
                         }
                     }
+
+                    Spacer(modifier = Modifier.width(12.dp))
 
                     OutlinedButton(
                         onClick = onSendTestNotification,
@@ -241,13 +245,21 @@ fun SettingsScreen(
                     subtitle = desktopCapabilities.startupToggleUnsupportedReason
                         ?: "Starts BoardBuddy quietly in the Windows System Tray when you sign in.",
                     checked = settings.launchMinimizedOnStartup && desktopCapabilities.isStartupToggleSupported,
-                    enabled = desktopCapabilities.isStartupToggleSupported,
+                    enabled = desktopCapabilities.isStartupToggleSupported && !isStartupBusy,
                     onCheckedChange = { enabled ->
-                        val result = onToggleWindowsStartup(enabled)
-                        result.onSuccess {
-                            onUpdateSettings { it.copy(launchMinimizedOnStartup = enabled) }
-                        }.onFailure { err ->
-                            backupBanner = true to (err.message ?: "Failed to update Windows startup preference.")
+                        if (isStartupBusy) return@SettingToggleRow
+                        isStartupBusy = true
+                        coroutineScope.launch {
+                            try {
+                                val result = onToggleWindowsStartup(enabled)
+                                result.onSuccess {
+                                    onUpdateSettings { it.copy(launchMinimizedOnStartup = enabled) }
+                                }.onFailure { err ->
+                                    backupBanner = true to (err.message ?: "Failed to update Windows startup preference.")
+                                }
+                            } finally {
+                                isStartupBusy = false
+                            }
                         }
                     }
                 )
@@ -279,7 +291,11 @@ fun SettingsScreen(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     OutlinedButton(
-                        onClick = { PlatformFiles.openDirectoryInExplorer(AppPaths.rootDir) },
+                        onClick = {
+                            if (!PlatformFiles.openDirectoryInExplorer(AppPaths.rootDir)) {
+                                backupBanner = true to "Could not open ${AppPaths.rootDir} in Explorer."
+                            }
+                        },
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Icon(

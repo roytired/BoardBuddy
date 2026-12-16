@@ -267,4 +267,35 @@ class ScheduleEngineTest {
         assertEquals("1:30 PM", ScheduleEngine.formatMinuteOfDay(810))
         assertEquals("12:00 AM", ScheduleEngine.formatMinuteOfDay(1440))
     }
+
+    @Test
+    fun expandRangeIgnoresStaleOverridesWhoseDayNoLongerMatchesRecurringBlock() {
+        val wednesdayBlock = recurringBlock(id = "blk-wed", dayOfWeek = 3, title = "Chem Lab")
+        // Stale moved override left over from when the block used to be on Monday 2026-12-14
+        val staleMondayOverride = ScheduleOverride(
+            id = "ov-stale",
+            blockId = wednesdayBlock.id,
+            occurrenceDate = LocalDate(2026, 12, 14), // Monday != Wednesday(3)
+            isCanceled = false,
+            overrideDate = LocalDate(2026, 12, 15), // Moved to Tuesday
+            overrideTitle = "Ghost Moved Lab",
+            overrideLocation = "Room 9",
+            overrideStartMinute = 13 * 60,
+            overrideEndMinute = 14 * 60,
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+
+        val instances = ScheduleEngine.expandRange(
+            blocks = listOf(wednesdayBlock),
+            overrides = listOf(staleMondayOverride),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            startDate = LocalDate(2026, 12, 14),
+            endDate = LocalDate(2026, 12, 20)
+        )
+
+        assertEquals(1, instances.size)
+        assertEquals(LocalDate(2026, 12, 16), instances.single().effectiveDate)
+        assertEquals("Chem Lab", instances.single().title)
+    }
 }

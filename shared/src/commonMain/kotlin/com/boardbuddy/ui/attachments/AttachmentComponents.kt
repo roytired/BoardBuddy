@@ -235,8 +235,16 @@ fun AttachmentSection(
                     val path = resolvePath(doc)
                     DocumentAttachmentRow(
                         attachment = doc,
-                        onOpen = { PlatformFiles.openInDefaultApp(path) },
-                        onReveal = { PlatformFiles.revealInExplorer(path) },
+                        onOpen = {
+                            if (!PlatformFiles.openInDefaultApp(path)) {
+                                statusMessage = true to "Could not open ${doc.originalName}. The file may have been moved or deleted."
+                            }
+                        },
+                        onReveal = {
+                            if (!PlatformFiles.revealInExplorer(path)) {
+                                statusMessage = true to "Could not reveal ${doc.originalName} in Explorer. The file may have been moved or deleted."
+                            }
+                        },
                         onRemove = { onRemoveAttachment(doc) }
                     )
                 }
@@ -430,6 +438,7 @@ fun ImageLightboxDialog(
     onDismiss: () -> Unit
 ) {
     var zoom by remember(attachment.id) { mutableStateOf(1f) }
+    var actionError by remember(attachment.id) { mutableStateOf<String?>(null) }
     val bitmap by produceState<ImageBitmap?>(initialValue = null, path) {
         value = withContext(Dispatchers.IO) {
             PlatformFiles.loadImageBitmapSafely(path)
@@ -495,13 +504,19 @@ fun ImageLightboxDialog(
                             )
                         }
                         OutlinedButton(
-                            onClick = { PlatformFiles.openInDefaultApp(path) },
+                            onClick = {
+                                actionError = if (PlatformFiles.openInDefaultApp(path)) null
+                                else "Could not open ${attachment.originalName} in your default app. The file may be missing."
+                            },
                             border = BorderStroke(1.dp, Color(0xFF4B5563))
                         ) {
                             Text("Open in Default App", color = Color.White, fontSize = 12.sp)
                         }
                         OutlinedButton(
-                            onClick = { PlatformFiles.revealInExplorer(path) },
+                            onClick = {
+                                actionError = if (PlatformFiles.revealInExplorer(path)) null
+                                else "Could not reveal ${attachment.originalName} in Explorer. The file may be missing."
+                            },
                             border = BorderStroke(1.dp, Color(0xFF4B5563))
                         ) {
                             Text("Reveal in Explorer", color = Color.White, fontSize = 12.sp)
@@ -512,6 +527,22 @@ fun ImageLightboxDialog(
                                 contentDescription = "Close lightbox",
                                 tint = Color.White
                             )
+                        }
+                    }
+                }
+
+                actionError?.let { msg ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(BoardBuddyColors.Danger)
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(text = msg, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { actionError = null }) {
+                            Text("Dismiss", color = Color.White, fontSize = 12.sp)
                         }
                     }
                 }
@@ -551,7 +582,10 @@ fun ImageLightboxDialog(
                                 fontSize = 15.sp
                             )
                             Button(
-                                onClick = { PlatformFiles.openInDefaultApp(path) },
+                                onClick = {
+                                    actionError = if (PlatformFiles.openInDefaultApp(path)) null
+                                    else "Could not open ${attachment.originalName} in your default app. The file may be missing."
+                                },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = BoardBuddyColors.BrandPrimary,
                                     contentColor = Color.White

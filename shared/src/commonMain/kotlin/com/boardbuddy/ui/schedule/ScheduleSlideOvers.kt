@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +68,7 @@ import com.boardbuddy.ui.attachments.AttachmentSection
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.notes.NoteSummaryCard
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
@@ -99,10 +101,28 @@ fun ScheduleDetailSlideOver(
 ) {
     if (instance == null) {
         Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
+            modifier = Modifier.fillMaxSize().padding(24.dp)
         ) {
-            Text("Schedule block not found.", style = MaterialTheme.typography.bodyMedium)
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.align(Alignment.TopEnd)
+            ) {
+                Icon(
+                    imageVector = BoardBuddyIcons.Close,
+                    contentDescription = "Close panel",
+                    tint = BoardBuddyColors.TextSecondary
+                )
+            }
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Schedule block not found.", style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(onClick = onClose, shape = RoundedCornerShape(8.dp)) {
+                    Text("Close")
+                }
+            }
         }
         return
     }
@@ -476,8 +496,9 @@ fun ScheduleBlockFormSlideOver(
     initialEndMinute: Int?,
     isStackedLayer: Boolean,
     onCancel: () -> Unit,
-    onSave: (ScheduleBlockDraft) -> Unit
+    onSave: suspend (ScheduleBlockDraft) -> Unit
 ) {
+    val coroutineScope = rememberCoroutineScope()
     val today = remember { PlatformUtil.todayLocalDate() }
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
 
@@ -528,18 +549,21 @@ fun ScheduleBlockFormSlideOver(
     }
     var errors by remember(existingBlock?.id) { mutableStateOf(ScheduleValidationErrors()) }
     var attemptedSubmit by remember(existingBlock?.id) { mutableStateOf(false) }
+    var isSaving by remember(existingBlock?.id) { mutableStateOf(false) }
+
+    fun parseDate(raw: String): LocalDate? = runCatching { LocalDate.parse(raw.trim()) }.getOrNull()
 
     val parsedDate = remember(dateText) {
-        runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
+        parseDate(dateText)
     }
 
-    fun currentDraft() = ScheduleBlockDraft(
+    fun currentDraft(specificDateRaw: String = dateText) = ScheduleBlockDraft(
         subjectId = subjectId,
         title = title,
         location = location,
         isRecurring = isRecurring,
         dayOfWeek = if (isRecurring) dayOfWeek else null,
-        specificDate = if (isRecurring) null else parsedDate,
+        specificDate = if (isRecurring) null else parseDate(specificDateRaw),
         startMinute = startMinute,
         endMinute = endMinute,
         colorHex = colorHex,
@@ -795,7 +819,7 @@ fun ScheduleBlockFormSlideOver(
                     today = today,
                     onDateTextChange = {
                         dateText = it
-                        revalidateIfNeeded()
+                        revalidateIfNeeded(currentDraft(specificDateRaw = it))
                     }
                 )
             }
@@ -909,13 +933,22 @@ fun ScheduleBlockFormSlideOver(
             }
             Spacer(modifier = Modifier.width(10.dp))
             Button(
+                enabled = !isSaving,
                 onClick = {
+                    if (isSaving) return@Button
                     attemptedSubmit = true
                     val draft = currentDraft()
                     val validation = ScheduleValidator.validateBlock(draft)
                     errors = validation
                     if (validation.isValid) {
-                        onSave(draft.normalized())
+                        isSaving = true
+                        coroutineScope.launch {
+                            try {
+                                onSave(draft.normalized())
+                            } finally {
+                                isSaving = false
+                            }
+                        }
                     }
                 },
                 shape = RoundedCornerShape(8.dp),
@@ -925,7 +958,11 @@ fun ScheduleBlockFormSlideOver(
                 )
             ) {
                 Text(
-                    text = if (existingBlock == null) "Save Block" else "Save Changes",
+                    text = when {
+                        isSaving -> "Saving..."
+                        existingBlock == null -> "Save Block"
+                        else -> "Save Changes"
+                    },
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -945,8 +982,9 @@ fun ScheduleOverrideFormSlideOver(
     subjects: List<Subject>,
     onCancel: () -> Unit,
     onRevertToSeries: () -> Unit,
-    onSave: (ScheduleOverrideDraft) -> Unit
+    onSave: suspend (ScheduleOverrideDraft) -> Unit
 ) {
+    val coroutineScope = rememberCoroutineScope()
     val today = remember { PlatformUtil.todayLocalDate() }
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
 
@@ -969,6 +1007,9 @@ fun ScheduleOverrideFormSlideOver(
         mutableStateOf(ScheduleValidationErrors())
     }
     var attemptedSubmit by remember(instance.blockId, instance.originalOccurrenceDate) {
+        mutableStateOf(false)
+    }
+    var isSaving by remember(instance.blockId, instance.originalOccurrenceDate) {
         mutableStateOf(false)
     }
 
@@ -1175,7 +1216,9 @@ fun ScheduleOverrideFormSlideOver(
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Button(
+                    enabled = !isSaving,
                     onClick = {
+                        if (isSaving) return@Button
                         attemptedSubmit = true
                         val targetDate = parsedDate ?: return@Button
                         val draft = ScheduleOverrideDraft(
@@ -1188,7 +1231,14 @@ fun ScheduleOverrideFormSlideOver(
                         val validation = ScheduleValidator.validateOverride(draft)
                         errors = validation
                         if (validation.isValid) {
-                            onSave(draft.normalized())
+                            isSaving = true
+                            coroutineScope.launch {
+                                try {
+                                    onSave(draft.normalized())
+                                } finally {
+                                    isSaving = false
+                                }
+                            }
                         }
                     },
                     shape = RoundedCornerShape(8.dp),
@@ -1197,7 +1247,7 @@ fun ScheduleOverrideFormSlideOver(
                         contentColor = Color.White
                     )
                 ) {
-                    Text("Save Occurrence", fontWeight = FontWeight.SemiBold)
+                    Text(if (isSaving) "Saving..." else "Save Occurrence", fontWeight = FontWeight.SemiBold)
                 }
             }
         }

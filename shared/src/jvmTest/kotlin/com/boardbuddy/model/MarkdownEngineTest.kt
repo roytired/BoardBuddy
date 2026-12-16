@@ -1,7 +1,10 @@
 package com.boardbuddy.model
 
+import com.boardbuddy.ui.notes.validatePreviewCheckboxToggle
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class MarkdownEngineTest {
@@ -93,5 +96,18 @@ class MarkdownEngineTest {
     fun plainPreviewSnippetStripsMarkdownPrefixes() {
         val snippet = MarkdownEngine.plainPreviewSnippet("# Header\n- [ ] Task one\n**Bold** detail")
         assertEquals("Header • Task one • Bold detail", snippet)
+    }
+
+    @Test
+    fun validatePreviewCheckboxToggleRejectsInvalidDraftWithBlankTitle() {
+        val toggledMarkdown = MarkdownEngine.toggleCheckboxAtLine("- [ ] Read Chapter 1", 0)
+        val invalidDraft = NoteDraft(title = "   ", contentMarkdown = toggledMarkdown)
+        val invalidResult = validatePreviewCheckboxToggle(invalidDraft)
+        assertFalse(invalidResult.isValid)
+        assertNotNull(invalidResult.titleError)
+
+        val validDraft = NoteDraft(title = "Reading List", contentMarkdown = toggledMarkdown)
+        val validResult = validatePreviewCheckboxToggle(validDraft)
+        assertTrue(validResult.isValid)
     }
 }

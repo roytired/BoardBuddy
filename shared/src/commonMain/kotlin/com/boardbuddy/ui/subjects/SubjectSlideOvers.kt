@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +67,8 @@ import com.boardbuddy.ui.deadlines.AssignmentRowCard
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.notes.NoteSummaryCard
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 
 private enum class SubjectDetailTab(val label: String) {
     OVERVIEW("Overview"),
@@ -86,6 +89,8 @@ fun SubjectDetailSlideOver(
     notesForSubject: List<Note>,
     attachmentsForSubject: List<Attachment>,
     allAttachmentLinks: List<AttachmentLink>,
+    today: LocalDate = PlatformUtil.todayLocalDate(),
+    currentMinute: Int = PlatformUtil.currentMinuteOfDay(),
     resolveAttachmentPath: (Attachment) -> String,
     onClose: () -> Unit,
     onEdit: (String) -> Unit,
@@ -103,10 +108,28 @@ fun SubjectDetailSlideOver(
 ) {
     if (subjectWithStats == null) {
         Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
+            modifier = Modifier.fillMaxSize().padding(24.dp)
         ) {
-            Text("Subject not found.", style = MaterialTheme.typography.bodyMedium)
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.align(Alignment.TopEnd)
+            ) {
+                Icon(
+                    imageVector = BoardBuddyIcons.Close,
+                    contentDescription = "Close panel",
+                    tint = BoardBuddyColors.TextSecondary
+                )
+            }
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Subject not found.", style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(onClick = onClose, shape = RoundedCornerShape(8.dp)) {
+                    Text("Close")
+                }
+            }
         }
         return
     }
@@ -236,6 +259,8 @@ fun SubjectDetailSlideOver(
                 SubjectDetailTab.DEADLINES -> SubjectDeadlinesTab(
                     subject = subject,
                     assignments = assignmentsForSubject,
+                    today = today,
+                    currentMinute = currentMinute,
                     onAddAssignment = { onAddAssignment(subject.id) },
                     onOpenAssignment = onOpenAssignment,
                     onToggleDone = onToggleAssignmentDone
@@ -521,12 +546,12 @@ private fun SubjectScheduleTab(
 private fun SubjectDeadlinesTab(
     subject: Subject,
     assignments: List<Assignment>,
+    today: LocalDate,
+    currentMinute: Int,
     onAddAssignment: () -> Unit,
     onOpenAssignment: (String) -> Unit,
     onToggleDone: (Assignment) -> Unit
 ) {
-    val today = remember { PlatformUtil.todayLocalDate() }
-    val currentMinute = remember { PlatformUtil.currentMinuteOfDay() }
     val sortedAssignments = remember(assignments, subject, today, currentMinute) {
         AssignmentEngine.filterAndSort(
             assignments = assignments,
@@ -693,8 +718,9 @@ fun SubjectFormSlideOver(
     existingSubject: Subject?,
     isStackedLayer: Boolean,
     onCancel: () -> Unit,
-    onSave: (SubjectDraft) -> Unit
+    onSave: suspend (SubjectDraft) -> Unit
 ) {
+    val coroutineScope = rememberCoroutineScope()
     val initialDraft = remember(existingSubject?.id) {
         if (existingSubject != null) {
             SubjectDraft(
@@ -718,6 +744,7 @@ fun SubjectFormSlideOver(
     var description by remember(existingSubject?.id) { mutableStateOf(initialDraft.description) }
     var errors by remember(existingSubject?.id) { mutableStateOf(SubjectValidationErrors()) }
     var attemptedSubmit by remember(existingSubject?.id) { mutableStateOf(false) }
+    var isSaving by remember(existingSubject?.id) { mutableStateOf(false) }
 
     fun currentDraft() = SubjectDraft(
         code = code,
@@ -753,7 +780,8 @@ fun SubjectFormSlideOver(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
             ) {
                 if (isStackedLayer) {
                     IconButton(onClick = onCancel) {
@@ -921,13 +949,22 @@ fun SubjectFormSlideOver(
             }
             Spacer(modifier = Modifier.width(10.dp))
             Button(
+                enabled = !isSaving,
                 onClick = {
+                    if (isSaving) return@Button
                     attemptedSubmit = true
                     val draft = currentDraft()
                     val validation = SubjectValidator.validate(draft)
                     errors = validation
                     if (validation.isValid) {
-                        onSave(draft.normalized())
+                        isSaving = true
+                        coroutineScope.launch {
+                            try {
+                                onSave(draft.normalized())
+                            } finally {
+                                isSaving = false
+                            }
+                        }
                     }
                 },
                 shape = RoundedCornerShape(8.dp),
@@ -937,7 +974,11 @@ fun SubjectFormSlideOver(
                 )
             ) {
                 Text(
-                    text = if (existingSubject == null) "Save Subject" else "Save Changes",
+                    text = when {
+                        isSaving -> "Saving..."
+                        existingSubject == null -> "Save Subject"
+                        else -> "Save Changes"
+                    },
                     fontWeight = FontWeight.SemiBold
                 )
             }

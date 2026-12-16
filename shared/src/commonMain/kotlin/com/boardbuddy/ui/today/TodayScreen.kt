@@ -75,10 +75,10 @@ fun TodayScreen(
     onQuickAddSubject: () -> Unit,
     onNavigateSchedule: () -> Unit,
     onNavigateDeadlines: () -> Unit,
+    today: LocalDate = PlatformUtil.todayLocalDate(),
+    currentMinute: Int = PlatformUtil.currentMinuteOfDay(),
     modifier: Modifier = Modifier
 ) {
-    val today = remember { PlatformUtil.todayLocalDate() }
-    val currentMinute = remember { PlatformUtil.currentMinuteOfDay() }
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
 
     val summary = remember(blocks, overrides, assignments, subjectsById, today, currentMinute) {
@@ -108,7 +108,7 @@ fun TodayScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Today",
                     style = MaterialTheme.typography.headlineMedium
@@ -119,6 +119,8 @@ fun TodayScreen(
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
+
+            Spacer(modifier = Modifier.width(16.dp))
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

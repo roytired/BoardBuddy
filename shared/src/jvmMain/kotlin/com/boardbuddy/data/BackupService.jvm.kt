@@ -4,7 +4,9 @@ import com.boardbuddy.db.BoardBuddyDatabase
 import com.boardbuddy.model.BackupExportResult
 import com.boardbuddy.model.BackupManifest
 import com.boardbuddy.model.BackupRestoreResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -179,7 +181,12 @@ actual object BackupService {
                     "Unsupported backup format version ${manifest.formatVersion}."
                 )
             }
-            if (manifest.schemaVersion < 1L || manifest.schemaVersion > BoardBuddyDatabase.Schema.version) {
+            if (manifest.schemaVersion < 1L) {
+                return@withContext BackupRestoreResult.Failure(
+                    "Invalid backup schema version (${manifest.schemaVersion})."
+                )
+            }
+            if (manifest.schemaVersion > BoardBuddyDatabase.Schema.version) {
                 return@withContext BackupRestoreResult.Failure(
                     "Backup schema version (${manifest.schemaVersion}) is newer than this version of BoardBuddy (${BoardBuddyDatabase.Schema.version})."
                 )
@@ -223,77 +230,93 @@ actual object BackupService {
                 }
             }
 
-            // 5. Close active SQLite driver so Windows releases file locks on boardbuddy.db
-            closeActiveDriver()
+            // 5. Close active SQLite driver and swap files atomically inside NonCancellable so coroutine cancellation
+            //    cannot leave the desktop app with a closed driver or half-restored state.
+            withContext(NonCancellable) {
+                closeActiveDriver()
 
-            var swapped = false
-            try {
-                // Keep temporary rollback copies until swap succeeds
-                val rollbackDb = File(rollbackDir, "boardbuddy.db")
-                if (liveDb.exists()) {
-                    Files.copy(liveDb.toPath(), rollbackDb.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                }
+                var swapped = false
+                val hadExistingDb = liveDb.exists()
                 val liveAttachments = File(attachmentsDir)
-                val rollbackAttachments = File(rollbackDir, "attachments")
-                if (liveAttachments.exists()) {
-                    liveAttachments.copyRecursively(rollbackAttachments, overwrite = true)
-                }
-
-                // Clear stale SQLite WAL/SHM/Journal sidecars
-                listOf("-wal", "-shm", "-journal").forEach { suffix ->
-                    File(liveDb.absolutePath + suffix).delete()
-                }
-
-                liveDb.parentFile?.mkdirs()
-                Files.copy(stagedDb.toPath(), liveDb.toPath(), StandardCopyOption.REPLACE_EXISTING)
-
-                if (liveAttachments.exists()) {
-                    liveAttachments.deleteRecursively()
-                }
-                liveAttachments.mkdirs()
-
-                val stagedAttachments = File(stagingDir, "attachments")
-                val restoredFiles = stagedAttachments
-                    .takeIf { it.exists() && it.isDirectory }
-                    ?.listFiles()
-                    ?.filter { it.isFile }
-                    .orEmpty()
-
-                for (attFile in restoredFiles) {
-                    Files.copy(
-                        attFile.toPath(),
-                        File(liveAttachments, attFile.name).toPath(),
-                        StandardCopyOption.REPLACE_EXISTING
-                    )
-                }
-                swapped = true
-
-                // 6. Reopen fresh SQLite driver so app reloads live state and runs any needed migrations
-                reopenDriver()
-
-                BackupRestoreResult.Success(
-                    manifest = manifest,
-                    safetyBackupPath = safetyBackupPath,
-                    restoredAttachmentCount = restoredFiles.size
-                )
-            } catch (t: Throwable) {
-                if (!swapped) {
-                    // Best-effort rollback of live DB & attachments
-                    runCatching {
-                        val rollbackDb = File(rollbackDir, "boardbuddy.db")
-                        if (rollbackDb.exists()) {
-                            Files.copy(rollbackDb.toPath(), liveDb.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                        }
-                        val rollbackAtt = File(rollbackDir, "attachments")
-                        val liveAtt = File(attachmentsDir)
-                        if (rollbackAtt.exists()) {
-                            liveAtt.deleteRecursively()
-                            rollbackAtt.copyRecursively(liveAtt, overwrite = true)
-                        }
-                        reopenDriver()
+                val hadExistingAttachments = liveAttachments.exists()
+                try {
+                    // Keep temporary rollback copies until swap and reopen succeed
+                    val rollbackDb = File(rollbackDir, "boardbuddy.db")
+                    if (hadExistingDb) {
+                        Files.copy(liveDb.toPath(), rollbackDb.toPath(), StandardCopyOption.REPLACE_EXISTING)
                     }
+                    val rollbackAttachments = File(rollbackDir, "attachments")
+                    if (hadExistingAttachments) {
+                        liveAttachments.copyRecursively(rollbackAttachments, overwrite = true)
+                    }
+
+                    // Clear stale SQLite WAL/SHM/Journal sidecars
+                    listOf("-wal", "-shm", "-journal").forEach { suffix ->
+                        val sidecar = File(liveDb.absolutePath + suffix)
+                        if (sidecar.exists() && !sidecar.delete()) {
+                            error("Could not delete stale SQLite sidecar ${sidecar.name}.")
+                        }
+                    }
+
+                    liveDb.parentFile?.mkdirs()
+                    Files.copy(stagedDb.toPath(), liveDb.toPath(), StandardCopyOption.REPLACE_EXISTING)
+
+                    if (liveAttachments.exists() && !liveAttachments.deleteRecursively()) {
+                        error("Could not clear existing attachments directory before restore.")
+                    }
+                    liveAttachments.mkdirs()
+
+                    val stagedAttachments = File(stagingDir, "attachments")
+                    val restoredFiles = stagedAttachments
+                        .takeIf { it.exists() && it.isDirectory }
+                        ?.listFiles()
+                        ?.filter { it.isFile }
+                        .orEmpty()
+
+                    for (attFile in restoredFiles) {
+                        Files.copy(
+                            attFile.toPath(),
+                            File(liveAttachments, attFile.name).toPath(),
+                            StandardCopyOption.REPLACE_EXISTING
+                        )
+                    }
+
+                    // 6. Reopen fresh SQLite driver so app reloads live state and runs any needed migrations
+                    reopenDriver()
+                    swapped = true
+
+                    BackupRestoreResult.Success(
+                        manifest = manifest,
+                        safetyBackupPath = safetyBackupPath,
+                        restoredAttachmentCount = restoredFiles.size
+                    )
+                } catch (t: Throwable) {
+                    if (!swapped) {
+                        // Best-effort rollback of live DB & attachments
+                        runCatching {
+                            listOf("-wal", "-shm", "-journal").forEach { suffix ->
+                                File(liveDb.absolutePath + suffix).delete()
+                            }
+                            val rollbackDb = File(rollbackDir, "boardbuddy.db")
+                            if (hadExistingDb && rollbackDb.exists()) {
+                                Files.copy(rollbackDb.toPath(), liveDb.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                            } else if (!hadExistingDb) {
+                                liveDb.delete()
+                            }
+                            val rollbackAtt = File(rollbackDir, "attachments")
+                            val liveAtt = File(attachmentsDir)
+                            if (hadExistingAttachments && rollbackAtt.exists()) {
+                                liveAtt.deleteRecursively()
+                                rollbackAtt.copyRecursively(liveAtt, overwrite = true)
+                            } else if (!hadExistingAttachments) {
+                                liveAtt.deleteRecursively()
+                            }
+                            reopenDriver()
+                        }
+                    }
+                    if (t is CancellationException) throw t
+                    BackupRestoreResult.Failure(t.message ?: "Failed while restoring backup files.")
                 }
-                BackupRestoreResult.Failure(t.message ?: "Failed while restoring backup files.")
             }
         } catch (t: Throwable) {
             BackupRestoreResult.Failure(t.message ?: "Failed to read backup archive.")
@@ -310,6 +333,15 @@ actual object BackupService {
                     val integrity = if (rs.next()) rs.getString(1) else null
                     if (!integrity.equals("ok", ignoreCase = true)) {
                         return "Backup database failed integrity check ($integrity)."
+                    }
+                }
+                stmt.executeQuery("PRAGMA user_version").use { rs ->
+                    val dbVersion = if (rs.next()) rs.getLong(1) else 0L
+                    if (dbVersion < 1L) {
+                        return "Backup database has an invalid schema version ($dbVersion)."
+                    }
+                    if (dbVersion > BoardBuddyDatabase.Schema.version) {
+                        return "Backup database schema version ($dbVersion) is newer than this version of BoardBuddy (${BoardBuddyDatabase.Schema.version})."
                     }
                 }
                 val tables = HashSet<String>()

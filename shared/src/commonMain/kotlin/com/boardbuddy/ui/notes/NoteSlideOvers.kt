@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +71,10 @@ import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.ui.attachments.AttachmentSection
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import kotlinx.coroutines.launch
+
+internal fun validatePreviewCheckboxToggle(draft: NoteDraft): NoteValidationErrors =
+    NoteValidator.validate(draft)
 
 /**
  * Simple Markdown Note Editor + Preview slide-over (Guardrail #2) with formatting toolbar,
@@ -89,7 +94,7 @@ fun NoteEditorSlideOver(
     initialAssignmentId: String?,
     isStackedLayer: Boolean,
     onClose: () -> Unit,
-    onSave: (NoteDraft, closeAfterSave: Boolean) -> Unit,
+    onSave: suspend (NoteDraft, closeAfterSave: Boolean) -> Unit,
     onTogglePreviewCheckboxPersist: (noteId: String, updatedMarkdown: String, draft: NoteDraft) -> Unit,
     onDeleteConfirmed: (String) -> Unit,
     onImportFilesForNote: suspend (noteId: String, paths: List<String>) -> List<AttachmentImportOutcome>,
@@ -109,9 +114,11 @@ fun NoteEditorSlideOver(
     val scheduleBlockId = existingNote?.scheduleBlockId ?: initialScheduleBlockId
     val assignmentId = existingNote?.assignmentId ?: initialAssignmentId
 
+    val coroutineScope = rememberCoroutineScope()
     var isPreviewMode by remember(existingNote?.id) { mutableStateOf(false) }
     var errors by remember(existingNote?.id) { mutableStateOf(NoteValidationErrors()) }
     var attemptedSubmit by remember(existingNote?.id) { mutableStateOf(false) }
+    var isSaving by remember(existingNote?.id) { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     fun currentDraft() = NoteDraft(
@@ -361,12 +368,22 @@ fun NoteEditorSlideOver(
                             text = updatedMarkdown,
                             selection = TextRange(updatedMarkdown.length)
                         )
-                        if (existingNote != null && title.trim().isNotEmpty()) {
-                            onTogglePreviewCheckboxPersist(
-                                existingNote.id,
-                                updatedMarkdown,
-                                currentDraft().copy(contentMarkdown = updatedMarkdown)
-                            )
+                        val updatedDraft = currentDraft().copy(contentMarkdown = updatedMarkdown)
+                        val validation = validatePreviewCheckboxToggle(updatedDraft)
+                        if (existingNote != null) {
+                            if (validation.isValid) {
+                                errors = validation
+                                onTogglePreviewCheckboxPersist(
+                                    existingNote.id,
+                                    updatedMarkdown,
+                                    updatedDraft
+                                )
+                            } else {
+                                attemptedSubmit = true
+                                errors = validation
+                            }
+                        } else {
+                            revalidateIfNeeded(updatedDraft)
                         }
                     }
                 )
@@ -405,18 +422,27 @@ fun NoteEditorSlideOver(
                         if (title.trim().isNotEmpty()) {
                             Spacer(modifier = Modifier.width(12.dp))
                             OutlinedButton(
+                                enabled = !isSaving,
                                 onClick = {
+                                    if (isSaving) return@OutlinedButton
                                     attemptedSubmit = true
                                     val draft = currentDraft()
                                     val validation = NoteValidator.validate(draft)
                                     errors = validation
                                     if (validation.isValid) {
-                                        onSave(draft.normalized(), false)
+                                        isSaving = true
+                                        coroutineScope.launch {
+                                            try {
+                                                onSave(draft.normalized(), false)
+                                            } finally {
+                                                isSaving = false
+                                            }
+                                        }
                                     }
                                 },
                                 shape = RoundedCornerShape(8.dp)
                             ) {
-                                Text("Save & Attach")
+                                Text(if (isSaving) "Saving..." else "Save & Attach")
                             }
                         }
                     }
@@ -438,13 +464,22 @@ fun NoteEditorSlideOver(
             }
             Spacer(modifier = Modifier.width(10.dp))
             Button(
+                enabled = !isSaving,
                 onClick = {
+                    if (isSaving) return@Button
                     attemptedSubmit = true
                     val draft = currentDraft()
                     val validation = NoteValidator.validate(draft)
                     errors = validation
                     if (validation.isValid) {
-                        onSave(draft.normalized(), true)
+                        isSaving = true
+                        coroutineScope.launch {
+                            try {
+                                onSave(draft.normalized(), true)
+                            } finally {
+                                isSaving = false
+                            }
+                        }
                     }
                 },
                 shape = RoundedCornerShape(8.dp),
@@ -454,7 +489,11 @@ fun NoteEditorSlideOver(
                 )
             ) {
                 Text(
-                    text = if (existingNote == null) "Save Note" else "Save Changes",
+                    text = when {
+                        isSaving -> "Saving..."
+                        existingNote == null -> "Save Note"
+                        else -> "Save Changes"
+                    },
                     fontWeight = FontWeight.SemiBold
                 )
             }

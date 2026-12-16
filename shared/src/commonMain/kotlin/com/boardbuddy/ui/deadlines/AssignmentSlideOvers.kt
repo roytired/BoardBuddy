@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +66,7 @@ import com.boardbuddy.ui.attachments.AttachmentSection
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.notes.NoteSummaryCard
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
@@ -82,6 +84,8 @@ fun AssignmentDetailSlideOver(
     attachedNotes: List<Note>,
     attachments: List<Attachment>,
     allAttachmentLinks: List<AttachmentLink>,
+    today: LocalDate = PlatformUtil.todayLocalDate(),
+    currentMinute: Int = PlatformUtil.currentMinuteOfDay(),
     resolveAttachmentPath: (Attachment) -> String,
     isStackedLayer: Boolean,
     onClose: () -> Unit,
@@ -96,16 +100,32 @@ fun AssignmentDetailSlideOver(
 ) {
     if (assignment == null) {
         Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
+            modifier = Modifier.fillMaxSize().padding(24.dp)
         ) {
-            Text("Assignment not found.", style = MaterialTheme.typography.bodyMedium)
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.align(Alignment.TopEnd)
+            ) {
+                Icon(
+                    imageVector = BoardBuddyIcons.Close,
+                    contentDescription = "Close panel",
+                    tint = BoardBuddyColors.TextSecondary
+                )
+            }
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Assignment not found.", style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(onClick = onClose, shape = RoundedCornerShape(8.dp)) {
+                    Text("Close")
+                }
+            }
         }
         return
     }
 
-    val today = remember { PlatformUtil.todayLocalDate() }
-    val currentMinute = remember { PlatformUtil.currentMinuteOfDay() }
     val accentColor = subject?.let { SubjectColorPalette.parseHexColor(it.colorHex) }
         ?: Color(0xFF455A64)
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -402,8 +422,9 @@ fun AssignmentFormSlideOver(
     initialDueDate: LocalDate?,
     isStackedLayer: Boolean,
     onCancel: () -> Unit,
-    onSave: (AssignmentDraft) -> Unit
+    onSave: suspend (AssignmentDraft) -> Unit
 ) {
+    val coroutineScope = rememberCoroutineScope()
     val today = remember { PlatformUtil.todayLocalDate() }
 
     var subjectId by remember(existingAssignment?.id, initialSubjectId) {
@@ -435,16 +456,19 @@ fun AssignmentFormSlideOver(
     }
     var errors by remember(existingAssignment?.id) { mutableStateOf(AssignmentValidationErrors()) }
     var attemptedSubmit by remember(existingAssignment?.id) { mutableStateOf(false) }
+    var isSaving by remember(existingAssignment?.id) { mutableStateOf(false) }
+
+    fun parseDueDate(raw: String): LocalDate? = runCatching { LocalDate.parse(raw.trim()) }.getOrNull()
 
     val parsedDueDate = remember(dueDateText) {
-        runCatching { LocalDate.parse(dueDateText.trim()) }.getOrNull()
+        parseDueDate(dueDateText)
     }
 
-    fun currentDraft() = AssignmentDraft(
+    fun currentDraft(dueDateRaw: String = dueDateText) = AssignmentDraft(
         subjectId = subjectId,
         title = title,
         description = description,
-        dueDate = parsedDueDate,
+        dueDate = parseDueDate(dueDateRaw),
         dueMinute = dueMinute,
         status = status,
         priority = priority,
@@ -479,7 +503,8 @@ fun AssignmentFormSlideOver(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
             ) {
                 if (isStackedLayer) {
                     IconButton(onClick = onCancel) {
@@ -584,8 +609,9 @@ fun AssignmentFormSlideOver(
                     OutlinedButton(
                         onClick = {
                             val base = parsedDueDate ?: today
-                            dueDateText = base.minus(1, DateTimeUnit.DAY).toString()
-                            revalidateIfNeeded()
+                            val next = base.minus(1, DateTimeUnit.DAY).toString()
+                            dueDateText = next
+                            revalidateIfNeeded(currentDraft(dueDateRaw = next))
                         },
                         shape = RoundedCornerShape(8.dp)
                     ) {
@@ -595,7 +621,7 @@ fun AssignmentFormSlideOver(
                         value = dueDateText,
                         onValueChange = {
                             dueDateText = it
-                            revalidateIfNeeded()
+                            revalidateIfNeeded(currentDraft(dueDateRaw = it))
                         },
                         singleLine = true,
                         isError = errors.dueDateError != null,
@@ -605,8 +631,9 @@ fun AssignmentFormSlideOver(
                     OutlinedButton(
                         onClick = {
                             val base = parsedDueDate ?: today
-                            dueDateText = base.plus(1, DateTimeUnit.DAY).toString()
-                            revalidateIfNeeded()
+                            val next = base.plus(1, DateTimeUnit.DAY).toString()
+                            dueDateText = next
+                            revalidateIfNeeded(currentDraft(dueDateRaw = next))
                         },
                         shape = RoundedCornerShape(8.dp)
                     ) {
@@ -615,16 +642,19 @@ fun AssignmentFormSlideOver(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = {
-                        dueDateText = today.toString()
-                        revalidateIfNeeded()
+                        val next = today.toString()
+                        dueDateText = next
+                        revalidateIfNeeded(currentDraft(dueDateRaw = next))
                     }) { Text("Today") }
                     TextButton(onClick = {
-                        dueDateText = today.plus(1, DateTimeUnit.DAY).toString()
-                        revalidateIfNeeded()
+                        val next = today.plus(1, DateTimeUnit.DAY).toString()
+                        dueDateText = next
+                        revalidateIfNeeded(currentDraft(dueDateRaw = next))
                     }) { Text("Tomorrow") }
                     TextButton(onClick = {
-                        dueDateText = today.plus(7, DateTimeUnit.DAY).toString()
-                        revalidateIfNeeded()
+                        val next = today.plus(7, DateTimeUnit.DAY).toString()
+                        dueDateText = next
+                        revalidateIfNeeded(currentDraft(dueDateRaw = next))
                     }) { Text("+7 Days") }
                 }
                 if (errors.dueDateError != null) {
@@ -832,13 +862,22 @@ fun AssignmentFormSlideOver(
             }
             Spacer(modifier = Modifier.width(10.dp))
             Button(
+                enabled = !isSaving,
                 onClick = {
+                    if (isSaving) return@Button
                     attemptedSubmit = true
                     val draft = currentDraft()
                     val validation = AssignmentValidator.validate(draft)
                     errors = validation
                     if (validation.isValid) {
-                        onSave(draft.normalized())
+                        isSaving = true
+                        coroutineScope.launch {
+                            try {
+                                onSave(draft.normalized())
+                            } finally {
+                                isSaving = false
+                            }
+                        }
                     }
                 },
                 shape = RoundedCornerShape(8.dp),
@@ -848,7 +887,11 @@ fun AssignmentFormSlideOver(
                 )
             ) {
                 Text(
-                    text = if (existingAssignment == null) "Save Assignment" else "Save Changes",
+                    text = when {
+                        isSaving -> "Saving..."
+                        existingAssignment == null -> "Save Assignment"
+                        else -> "Save Changes"
+                    },
                     fontWeight = FontWeight.SemiBold
                 )
             }

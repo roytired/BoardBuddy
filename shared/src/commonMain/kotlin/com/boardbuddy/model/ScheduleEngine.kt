@@ -160,6 +160,7 @@ object ScheduleEngine {
             if (!seenKeys.add(key)) continue
             val block = blocksById[ov.blockId] ?: continue
             if (!block.isRecurring) continue
+            if (isoDayOfWeek(ov.occurrenceDate) != block.dayOfWeek) continue
             val subject = block.subjectId?.let { subjectsById[it] }
             val instance = resolveInstance(block, subject, ov.occurrenceDate, ov)
             if (includeCanceled || !instance.isCanceled) {

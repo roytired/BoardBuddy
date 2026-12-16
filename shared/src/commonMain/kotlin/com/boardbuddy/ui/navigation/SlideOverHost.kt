@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,7 +79,9 @@ fun <T> SlideOverHost(
                     color = BoardBuddyColors.SurfaceCard,
                     shadowElevation = 16.dp
                 ) {
-                    panelContent(layer0, 0)
+                    key(layer0) {
+                        panelContent(layer0, 0)
+                    }
                 }
             }
         }
@@ -117,7 +120,9 @@ fun <T> SlideOverHost(
                     color = BoardBuddyColors.SurfaceCard,
                     shadowElevation = 24.dp
                 ) {
-                    panelContent(layer1, 1)
+                    key(layer1) {
+                        panelContent(layer1, 1)
+                    }
                 }
             }
         }

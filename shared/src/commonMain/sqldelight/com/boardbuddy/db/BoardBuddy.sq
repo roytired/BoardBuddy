@@ -343,6 +343,10 @@ deleteScheduleOverride:
 DELETE FROM schedule_override
 WHERE block_id = ? AND occurrence_date = ?;
 
+deleteScheduleOverridesForBlock:
+DELETE FROM schedule_override
+WHERE block_id = ?;
+
 -- Assignment queries (Milestone 3)
 
 selectAllAssignments:

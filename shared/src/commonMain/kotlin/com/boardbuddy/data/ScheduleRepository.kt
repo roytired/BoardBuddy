@@ -124,22 +124,32 @@ class SqlDelightScheduleRepository(
 
         val existing = queries.selectScheduleBlockById(id).executeAsOneOrNull() ?: return@withContext null
         val updatedAt = clockProvider()
+        val wasRecurring = existing.is_recurring != 0L
+        val existingDayOfWeek = existing.day_of_week?.toInt()
+        val shouldClearOverrides =
+            (wasRecurring && !normalized.isRecurring) ||
+                (wasRecurring && normalized.isRecurring && existingDayOfWeek != normalized.dayOfWeek)
 
-        queries.updateScheduleBlock(
-            subject_id = normalized.subjectId,
-            title = normalized.title,
-            location = normalized.location,
-            day_of_week = normalized.dayOfWeek?.toLong(),
-            specific_date = normalized.specificDate?.toString(),
-            start_minute = normalized.startMinute.toLong(),
-            end_minute = normalized.endMinute.toLong(),
-            is_recurring = if (normalized.isRecurring) 1L else 0L,
-            color_hex = normalized.colorHex,
-            reminder_minutes_before = normalized.reminderMinutesBefore?.toLong(),
-            reminder_muted = if (normalized.reminderMuted) 1L else 0L,
-            updated_at = updatedAt,
-            id = id
-        )
+        database.transaction {
+            queries.updateScheduleBlock(
+                subject_id = normalized.subjectId,
+                title = normalized.title,
+                location = normalized.location,
+                day_of_week = normalized.dayOfWeek?.toLong(),
+                specific_date = normalized.specificDate?.toString(),
+                start_minute = normalized.startMinute.toLong(),
+                end_minute = normalized.endMinute.toLong(),
+                is_recurring = if (normalized.isRecurring) 1L else 0L,
+                color_hex = normalized.colorHex,
+                reminder_minutes_before = normalized.reminderMinutesBefore?.toLong(),
+                reminder_muted = if (normalized.reminderMuted) 1L else 0L,
+                updated_at = updatedAt,
+                id = id
+            )
+            if (shouldClearOverrides) {
+                queries.deleteScheduleOverridesForBlock(id)
+            }
+        }
 
         ScheduleBlock(
             id = existing.id,

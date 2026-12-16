@@ -14,6 +14,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.sql.DriverManager
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -178,6 +184,155 @@ class BackupServiceTest {
         } finally {
             driver.close()
             tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun restoreRollbackOnReopenFailureRestoresOriginalDatabaseAndAttachments() = runTest {
+        val tempRoot = createTempDirectory("boardbuddy-rollback-test").toFile()
+        val dataDir = File(tempRoot, "data").apply { mkdirs() }
+        val attachmentsDir = File(tempRoot, "attachments").apply { mkdirs() }
+        val backupsDir = File(tempRoot, "backups").apply { mkdirs() }
+        val dbFile = File(dataDir, "boardbuddy.db")
+        val backupZip = File(tempRoot, "initial.boardbuddy")
+
+        var driver = DatabaseDriverFactory().createDriver(dbFile.absolutePath)
+        try {
+            // 1. Seed initial state & export backupZip
+            val db1 = BoardBuddyDatabase(driver)
+            SqlDelightSubjectRepository(db1).createSubject(SubjectDraft(code = "OLD 100", name = "Old Course"))
+            val exportRes = BackupService.exportBackup(
+                dbPath = dbFile.absolutePath,
+                attachmentsDir = attachmentsDir.absolutePath,
+                outputZipPath = backupZip.absolutePath,
+                nowMillis = 1000L
+            )
+            assertTrue(exportRes is BackupExportResult.Success)
+
+            // 2. Replace live state with NEW data & attachment before attempting restore
+            val subRepo = SqlDelightSubjectRepository(db1)
+            val createdLive = subRepo.createSubject(SubjectDraft(code = "LIVE 99", name = "Active Course"))
+            val liveAttFile = File(attachmentsDir, "live-marker.txt").apply { writeText("keep-me") }
+            assertTrue(liveAttFile.exists())
+
+            // 3. Simulate failure on first reopenDriver() (swap failure); rollback will reopen second time
+            var reopenCalls = 0
+            val restoreRes = BackupService.restoreBackup(
+                zipPath = backupZip.absolutePath,
+                dbPath = dbFile.absolutePath,
+                attachmentsDir = attachmentsDir.absolutePath,
+                backupsDir = backupsDir.absolutePath,
+                closeActiveDriver = {
+                    driver.close()
+                },
+                reopenDriver = {
+                    reopenCalls++
+                    if (reopenCalls == 1) {
+                        error("Simulated driver open failure")
+                    }
+                    driver = DatabaseDriverFactory().createDriver(dbFile.absolutePath)
+                },
+                nowMillis = 2000L
+            )
+
+            assertTrue(restoreRes is BackupRestoreResult.Failure)
+            assertEquals(2, reopenCalls)
+
+            // Live data & attachment must still be intact after rollback
+            val dbAfterRollback = BoardBuddyDatabase(driver)
+            val subjects = SqlDelightSubjectRepository(dbAfterRollback).observeSubjectsWithStats().first()
+            assertTrue(subjects.any { it.subject.id == createdLive.id && it.subject.code == "LIVE 99" })
+            assertTrue(liveAttFile.exists())
+            assertEquals("keep-me", liveAttFile.readText())
+        } finally {
+            runCatching { driver.close() }
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun backupRejectsDatabaseWithInvalidOrNewerPragmaUserVersion() = runTest {
+        val tempRoot = createTempDirectory("boardbuddy-version-test").toFile()
+        val dataDir = File(tempRoot, "data").apply { mkdirs() }
+        val attachmentsDir = File(tempRoot, "attachments").apply { mkdirs() }
+        val backupsDir = File(tempRoot, "backups").apply { mkdirs() }
+        val dbFile = File(dataDir, "boardbuddy.db")
+        val baseZip = File(tempRoot, "base.boardbuddy")
+        val zeroVersionZip = File(tempRoot, "zero-ver.boardbuddy")
+        val futureVersionZip = File(tempRoot, "future-ver.boardbuddy")
+
+        val driver = DatabaseDriverFactory().createDriver(dbFile.absolutePath)
+        try {
+            SqlDelightSubjectRepository(BoardBuddyDatabase(driver))
+                .createSubject(SubjectDraft(code = "CS 101", name = "Intro"))
+            val exportRes = BackupService.exportBackup(
+                dbPath = dbFile.absolutePath,
+                attachmentsDir = attachmentsDir.absolutePath,
+                outputZipPath = baseZip.absolutePath,
+                nowMillis = 1000L
+            )
+            assertTrue(exportRes is BackupExportResult.Success)
+
+            rewriteDbPragmaVersionInZip(baseZip, zeroVersionZip, userVersion = 0, tempRoot)
+            rewriteDbPragmaVersionInZip(baseZip, futureVersionZip, userVersion = 99, tempRoot)
+
+            var closedCalled = false
+            val zeroRes = BackupService.restoreBackup(
+                zipPath = zeroVersionZip.absolutePath,
+                dbPath = dbFile.absolutePath,
+                attachmentsDir = attachmentsDir.absolutePath,
+                backupsDir = backupsDir.absolutePath,
+                closeActiveDriver = { closedCalled = true },
+                reopenDriver = {}
+            )
+            assertTrue(zeroRes is BackupRestoreResult.Failure)
+            assertFalse(closedCalled)
+
+            val futureRes = BackupService.restoreBackup(
+                zipPath = futureVersionZip.absolutePath,
+                dbPath = dbFile.absolutePath,
+                attachmentsDir = attachmentsDir.absolutePath,
+                backupsDir = backupsDir.absolutePath,
+                closeActiveDriver = { closedCalled = true },
+                reopenDriver = {}
+            )
+            assertTrue(futureRes is BackupRestoreResult.Failure)
+            assertFalse(closedCalled)
+        } finally {
+            driver.close()
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    private fun rewriteDbPragmaVersionInZip(
+        sourceZip: File,
+        targetZip: File,
+        userVersion: Int,
+        tempRoot: File
+    ) {
+        val scratch = File(tempRoot, "rewrite-$userVersion").apply { mkdirs() }
+        val extractedDb = File(scratch, "boardbuddy.db")
+        ZipInputStream(FileInputStream(sourceZip)).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                if (entry.name == "boardbuddy.db") {
+                    FileOutputStream(extractedDb).use { out -> zis.copyTo(out) }
+                }
+                entry = zis.nextEntry
+            }
+        }
+        DriverManager.getConnection("jdbc:sqlite:${extractedDb.absolutePath}").use { conn ->
+            conn.createStatement().use { stmt ->
+                stmt.execute("PRAGMA user_version = $userVersion")
+            }
+        }
+        ZipOutputStream(FileOutputStream(targetZip)).use { zos ->
+            zos.putNextEntry(ZipEntry("manifest.json"))
+            zos.write("""{"formatVersion":1,"schemaVersion":1,"createdAtMillis":1000}""".toByteArray())
+            zos.closeEntry()
+            zos.putNextEntry(ZipEntry("boardbuddy.db"))
+            FileInputStream(extractedDb).use { it.copyTo(zos) }
+            zos.closeEntry()
         }
     }
 }

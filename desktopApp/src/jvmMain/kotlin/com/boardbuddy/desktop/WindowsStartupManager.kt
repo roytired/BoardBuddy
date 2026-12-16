@@ -39,7 +39,7 @@ object WindowsStartupManager {
                 "reg", "add", RUN_KEY,
                 "/v", VALUE_NAME,
                 "/t", "REG_SZ",
-                "/d", "\"${exe.absolutePath}\" --start-minimized",
+                "/d", "\\\"${exe.absolutePath}\\\" --start-minimized",
                 "/f"
             )
         } else {
@@ -52,10 +52,10 @@ object WindowsStartupManager {
         val process = ProcessBuilder(args)
             .redirectErrorStream(true)
             .start()
+        val output = process.inputStream.bufferedReader().readText().trim()
         val exit = process.waitFor()
         // `reg delete` returns exit 1 when the key wasn't present, which is safe when disabling
         if (exit != 0 && enabled) {
-            val output = process.inputStream.bufferedReader().readText().trim()
             error("Windows registry update failed ($exit): $output")
         }
     }
