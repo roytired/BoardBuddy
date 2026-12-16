@@ -86,6 +86,7 @@ fun AssignmentDetailSlideOver(
     allAttachmentLinks: List<AttachmentLink>,
     today: LocalDate = PlatformUtil.todayLocalDate(),
     currentMinute: Int = PlatformUtil.currentMinuteOfDay(),
+    defaultAssignmentReminderOffsets: List<Int> = listOf(1440, 60),
     resolveAttachmentPath: (Attachment) -> String,
     isStackedLayer: Boolean,
     onClose: () -> Unit,
@@ -293,7 +294,7 @@ fun AssignmentDetailSlideOver(
                     HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
                     AssignmentMetaRow(
                         label = "Reminders",
-                        value = formatReminderSummary(assignment)
+                        value = formatReminderSummary(assignment, defaultAssignmentReminderOffsets)
                     )
                 }
             }
@@ -420,6 +421,7 @@ fun AssignmentFormSlideOver(
     subjects: List<Subject>,
     initialSubjectId: String?,
     initialDueDate: LocalDate?,
+    defaultAssignmentReminderOffsets: List<Int> = listOf(1440, 60),
     isStackedLayer: Boolean,
     onCancel: () -> Unit,
     onSave: suspend (AssignmentDraft) -> Unit
@@ -798,8 +800,9 @@ fun AssignmentFormSlideOver(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    val defaultLabel = "Default (${formatOffsetsShort(defaultAssignmentReminderOffsets)})"
                     val presets = listOf<Pair<String, List<Int>?>>(
-                        "Default (1d + 1h)" to null,
+                        defaultLabel to null,
                         "1h before" to listOf(60),
                         "1d before" to listOf(1440),
                         "3d + 1d" to listOf(4320, 1440),
@@ -911,15 +914,37 @@ private fun AssignmentMetaRow(label: String, value: String) {
     }
 }
 
-private fun formatReminderSummary(assignment: Assignment): String {
+private fun formatReminderSummary(
+    assignment: Assignment,
+    defaultOffsets: List<Int>
+): String {
     if (assignment.reminderMuted) return "Muted"
-    val offsets = assignment.reminderOffsetsMinutes ?: return "Global default (1 day & 1 hour before)"
-    return offsets.joinToString(", ") { mins ->
+    val offsets = assignment.reminderOffsetsMinutes
+    if (offsets == null) {
+        return if (defaultOffsets.isEmpty()) {
+            "Global default (none)"
+        } else {
+            "Global default (${defaultOffsets.joinToString(", ") { formatOffsetLead(it) }})"
+        }
+    }
+    return offsets.joinToString(", ") { formatOffsetLead(it) }
+}
+
+private fun formatOffsetLead(mins: Int): String = when {
+    mins == 0 -> "At due time"
+    mins % 1440 == 0 -> "${mins / 1440}d before"
+    mins % 60 == 0 -> "${mins / 60}h before"
+    else -> "${mins}m before"
+}
+
+private fun formatOffsetsShort(offsets: List<Int>): String {
+    if (offsets.isEmpty()) return "none"
+    return offsets.joinToString(" + ") { mins ->
         when {
-            mins == 0 -> "At due time"
-            mins % 1440 == 0 -> "${mins / 1440}d before"
-            mins % 60 == 0 -> "${mins / 60}h before"
-            else -> "${mins}m before"
+            mins == 0 -> "due"
+            mins % 1440 == 0 -> "${mins / 1440}d"
+            mins % 60 == 0 -> "${mins / 60}h"
+            else -> "${mins}m"
         }
     }
 }

@@ -86,6 +86,7 @@ fun ScheduleDetailSlideOver(
     attachedNotes: List<Note>,
     attachments: List<Attachment>,
     allAttachmentLinks: List<AttachmentLink>,
+    defaultClassReminderMinutes: Int = 15,
     resolveAttachmentPath: (Attachment) -> String,
     onClose: () -> Unit,
     onEditOccurrence: (ScheduleInstance) -> Unit,
@@ -296,10 +297,15 @@ fun ScheduleDetailSlideOver(
                         value = subject?.let { "${it.code} — ${it.name}" } ?: "Standalone / Custom"
                     )
                     HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
+                    val defaultClassLabel = if (defaultClassReminderMinutes == 60) {
+                        "Global default (1 hour before)"
+                    } else {
+                        "Global default ($defaultClassReminderMinutes min before)"
+                    }
                     val reminderLabel = when {
                         instance.reminderMuted -> "Muted"
                         instance.reminderMinutesBefore != null -> "${instance.reminderMinutesBefore} min before"
-                        else -> "Global default (15 min before)"
+                        else -> defaultClassLabel
                     }
                     DetailPairRow(label = "Reminder", value = reminderLabel)
                 }
@@ -494,6 +500,7 @@ fun ScheduleBlockFormSlideOver(
     initialDate: LocalDate?,
     initialStartMinute: Int?,
     initialEndMinute: Int?,
+    defaultClassReminderMinutes: Int = 15,
     isStackedLayer: Boolean,
     onCancel: () -> Unit,
     onSave: suspend (ScheduleBlockDraft) -> Unit
@@ -884,8 +891,9 @@ fun ScheduleBlockFormSlideOver(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    val defaultShort = if (defaultClassReminderMinutes == 60) "1h" else "${defaultClassReminderMinutes}m"
                     val options = listOf<Pair<String, Int?>>(
-                        "Default (15m)" to null,
+                        "Default ($defaultShort)" to null,
                         "5m before" to 5,
                         "10m before" to 10,
                         "30m before" to 30,

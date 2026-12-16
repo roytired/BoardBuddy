@@ -4,8 +4,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -41,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -428,6 +429,12 @@ private fun DocumentAttachmentRow(
     }
 }
 
+private sealed interface LightboxImageState {
+    data object Loading : LightboxImageState
+    data class Loaded(val bitmap: ImageBitmap) : LightboxImageState
+    data object Failed : LightboxImageState
+}
+
 /**
  * Full-screen zoomable lightbox for viewing saved image attachments offline.
  */
@@ -439,10 +446,11 @@ fun ImageLightboxDialog(
 ) {
     var zoom by remember(attachment.id) { mutableStateOf(1f) }
     var actionError by remember(attachment.id) { mutableStateOf<String?>(null) }
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, path) {
-        value = withContext(Dispatchers.IO) {
+    val imageState by produceState<LightboxImageState>(initialValue = LightboxImageState.Loading, path) {
+        val loaded = withContext(Dispatchers.IO) {
             PlatformFiles.loadImageBitmapSafely(path)
         }
+        value = loaded?.let(LightboxImageState::Loaded) ?: LightboxImageState.Failed
     }
 
     Dialog(
@@ -548,50 +556,70 @@ fun ImageLightboxDialog(
                 }
 
                 // Image Canvas
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (bitmap != null) {
-                        Image(
-                            bitmap = bitmap!!,
-                            contentDescription = attachment.originalName,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .graphicsLayer(scaleX = zoom, scaleY = zoom)
-                        )
-                    } else {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = BoardBuddyIcons.Image,
-                                contentDescription = null,
-                                tint = Color(0xFF9CA3AF),
-                                modifier = Modifier.size(48.dp)
-                            )
+                    when (val state = imageState) {
+                        LightboxImageState.Loading -> {
                             Text(
-                                text = "Could not render image preview in-app.",
-                                color = Color.White,
-                                fontSize = 15.sp
+                                text = "Loading preview...",
+                                color = Color(0xFFD1D5DB),
+                                fontSize = 14.sp
                             )
-                            Button(
-                                onClick = {
-                                    actionError = if (PlatformFiles.openInDefaultApp(path)) null
-                                    else "Could not open ${attachment.originalName} in your default app. The file may be missing."
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = BoardBuddyColors.BrandPrimary,
-                                    contentColor = Color.White
-                                )
+                        }
+                        is LightboxImageState.Loaded -> {
+                            val baseWidth = (maxWidth - 16.dp).coerceAtLeast(240.dp)
+                            val baseHeight = (maxHeight - 16.dp).coerceAtLeast(200.dp)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .horizontalScroll(rememberScrollState()),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text("Open in Default App")
+                                Image(
+                                    bitmap = state.bitmap,
+                                    contentDescription = attachment.originalName,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(
+                                        width = baseWidth * zoom,
+                                        height = baseHeight * zoom
+                                    )
+                                )
+                            }
+                        }
+                        LightboxImageState.Failed -> {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = BoardBuddyIcons.Image,
+                                    contentDescription = null,
+                                    tint = Color(0xFF9CA3AF),
+                                    modifier = Modifier.size(48.dp)
+                                )
+                                Text(
+                                    text = "Could not render image preview in-app.",
+                                    color = Color.White,
+                                    fontSize = 15.sp
+                                )
+                                Button(
+                                    onClick = {
+                                        actionError = if (PlatformFiles.openInDefaultApp(path)) null
+                                        else "Could not open ${attachment.originalName} in your default app. The file may be missing."
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = BoardBuddyColors.BrandPrimary,
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Text("Open in Default App")
+                                }
                             }
                         }
                     }

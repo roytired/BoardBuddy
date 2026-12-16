@@ -111,9 +111,30 @@ class SqlDelightAttachmentRepository(
             )
         }
 
-        // Remove stale DB row if the underlying physical file vanished before re-importing.
         if (existingByHash != null) {
-            queries.deleteAttachmentById(existingByHash.id)
+            // Physical file vanished externally; restore it to the existing path without cascading links off other targets.
+            val restored = PlatformFiles.copyIntoAttachments(
+                sourcePath = sourcePath,
+                attachmentsDir = attachmentsDir,
+                storedFilename = existingByHash.storedFilename
+            )
+            if (!restored) {
+                return@withContext AttachmentImportOutcome.Failure(
+                    fileName = probe.name,
+                    reason = "Failed to restore file into BoardBuddy local storage."
+                )
+            }
+            queries.insertAttachmentLink(
+                id = idProvider(),
+                attachment_id = existingByHash.id,
+                target_type = targetType.dbValue,
+                target_id = targetId,
+                created_at = now
+            )
+            return@withContext AttachmentImportOutcome.Success(
+                attachment = existingByHash,
+                deduplicated = true
+            )
         }
 
         val attachmentId = idProvider()

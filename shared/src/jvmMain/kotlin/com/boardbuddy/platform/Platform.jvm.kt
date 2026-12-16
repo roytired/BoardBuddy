@@ -6,6 +6,7 @@ import com.boardbuddy.db.BoardBuddyDatabase
 import kotlinx.datetime.LocalDate
 import java.io.File
 import java.time.LocalDate as JavaLocalDate
+import java.time.LocalDateTime as JavaLocalDateTime
 import java.time.LocalTime as JavaLocalTime
 import java.util.Properties
 import java.util.UUID
@@ -52,6 +53,7 @@ actual class DatabaseDriverFactory actual constructor() {
         }
         val properties = Properties().apply {
             put("foreign_keys", "true")
+            put("busy_timeout", "5000")
         }
         return JdbcSqliteDriver(
             url = url,
@@ -74,5 +76,10 @@ actual object PlatformUtil {
     actual fun currentMinuteOfDay(): Int {
         val now = JavaLocalTime.now()
         return now.hour * 60 + now.minute
+    }
+
+    actual fun currentDateAndMinute(): Pair<LocalDate, Int> {
+        val now = JavaLocalDateTime.now()
+        return LocalDate(now.year, now.monthValue, now.dayOfMonth) to (now.hour * 60 + now.minute)
     }
 }

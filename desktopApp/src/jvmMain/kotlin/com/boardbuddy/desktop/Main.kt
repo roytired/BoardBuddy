@@ -169,8 +169,17 @@ fun main(args: Array<String>) = application {
             val setRepo = settingsRepository ?: return@LaunchedEffect
 
             delay(500L)
+            var previousAbsMinute: Long? = null
             while (isActive) {
                 runCatching {
+                    val (nowDate, nowMinute) = PlatformUtil.currentDateAndMinute()
+                    val nowAbs = ReminderEngine.epochDayMinute(nowDate, nowMinute)
+                    val dynamicLookback = previousAbsMinute?.let { prev ->
+                        val delta = (nowAbs - prev).toInt()
+                        if (delta in 6..65) (delta + 2).coerceAtMost(65) else 5
+                    } ?: 5
+                    previousAbsMinute = nowAbs
+
                     val currentSettings = setRepo.getSettings()
                     if (!currentSettings.remindersMuted) {
                         val subjectsById = subjRepo.observeSubjectsWithStats().first()
@@ -187,9 +196,10 @@ fun main(args: Array<String>) = application {
                             assignments = assignments,
                             subjectsById = subjectsById,
                             settings = currentSettings,
-                            today = PlatformUtil.todayLocalDate(),
-                            currentMinute = PlatformUtil.currentMinuteOfDay(),
-                            firedKeys = fired
+                            today = nowDate,
+                            currentMinute = nowMinute,
+                            firedKeys = fired,
+                            lookbackMinutes = dynamicLookback
                         )
 
                         if (due.isNotEmpty()) {

@@ -138,4 +138,50 @@ class ReminderEngineTest {
         assertTrue(dueAt502.first().title.contains("CS 101"))
         assertTrue(dueAt502.first().message.contains("1 hour"))
     }
+
+    @Test
+    fun widenedLookbackCatchesDstSpringForwardReminders() {
+        val skippedHourTask = Assignment(
+            id = "asg-dst",
+            subjectId = subjectCs.id,
+            title = "DST Deadline",
+            description = "",
+            dueDate = today,
+            dueMinute = 3 * 60 + 30, // 3:30 AM -> 60m offset triggers at 2:30 AM
+            status = AssignmentStatus.TODO,
+            priority = AssignmentPriority.MEDIUM,
+            reminderOffsetsMinutes = listOf(60),
+            reminderMuted = false,
+            completedAt = null,
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+
+        val missedDefaultLookback = ReminderEngine.evaluateDueReminders(
+            blocks = emptyList(),
+            overrides = emptyList(),
+            assignments = listOf(skippedHourTask),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = AppSettings(),
+            today = today,
+            currentMinute = 3 * 60, // 3:00 AM right after 01:59 -> 03:00 jump
+            firedKeys = emptySet(),
+            lookbackMinutes = 5
+        )
+        assertTrue(missedDefaultLookback.isEmpty())
+
+        val caughtWithDstLookback = ReminderEngine.evaluateDueReminders(
+            blocks = emptyList(),
+            overrides = emptyList(),
+            assignments = listOf(skippedHourTask),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = AppSettings(),
+            today = today,
+            currentMinute = 3 * 60,
+            firedKeys = emptySet(),
+            lookbackMinutes = 63
+        )
+        assertEquals(1, caughtWithDstLookback.size)
+        assertTrue(caughtWithDstLookback.first().title.contains("DST Deadline"))
+    }
 }

@@ -141,14 +141,19 @@ fun BoardBuddyApp(
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var today by remember { mutableStateOf(PlatformUtil.todayLocalDate()) }
-    var currentMinute by remember { mutableStateOf(PlatformUtil.currentMinuteOfDay()) }
+    var today by remember {
+        mutableStateOf(PlatformUtil.currentDateAndMinute().first)
+    }
+    var currentMinute by remember {
+        mutableStateOf(PlatformUtil.currentDateAndMinute().second)
+    }
 
     LaunchedEffect(Unit) {
         while (isActive) {
             delay(30_000L)
-            today = PlatformUtil.todayLocalDate()
-            currentMinute = PlatformUtil.currentMinuteOfDay()
+            val (nowDate, nowMinute) = PlatformUtil.currentDateAndMinute()
+            today = nowDate
+            currentMinute = nowMinute
         }
     }
 
@@ -608,6 +613,7 @@ fun BoardBuddyApp(
                                     attachedNotes = blockNotes,
                                     attachments = blockAttachments,
                                     allAttachmentLinks = attachmentLinks,
+                                    defaultClassReminderMinutes = appSettings.defaultClassReminderMinutes,
                                     resolveAttachmentPath = attachmentRepository::resolveAttachmentPath,
                                     onClose = { slideOverStack = slideOverStack.pop() },
                                     onEditOccurrence = { inst ->
@@ -685,6 +691,7 @@ fun BoardBuddyApp(
                                     initialDate = layer.initialDate,
                                     initialStartMinute = layer.initialStartMinute,
                                     initialEndMinute = layer.initialEndMinute,
+                                    defaultClassReminderMinutes = appSettings.defaultClassReminderMinutes,
                                     isStackedLayer = depthIndex > 0,
                                     onCancel = { slideOverStack = slideOverStack.pop() },
                                     onSave = { draft ->
@@ -776,6 +783,7 @@ fun BoardBuddyApp(
                                     allAttachmentLinks = attachmentLinks,
                                     today = today,
                                     currentMinute = currentMinute,
+                                    defaultAssignmentReminderOffsets = appSettings.defaultAssignmentReminderOffsets,
                                     resolveAttachmentPath = attachmentRepository::resolveAttachmentPath,
                                     isStackedLayer = depthIndex > 0,
                                     onClose = { slideOverStack = slideOverStack.pop() },
@@ -835,6 +843,7 @@ fun BoardBuddyApp(
                                     subjects = subjects,
                                     initialSubjectId = layer.initialSubjectId,
                                     initialDueDate = layer.initialDueDate,
+                                    defaultAssignmentReminderOffsets = appSettings.defaultAssignmentReminderOffsets,
                                     isStackedLayer = depthIndex > 0,
                                     onCancel = { slideOverStack = slideOverStack.pop() },
                                     onSave = { draft ->

@@ -30,4 +30,5 @@ expect object PlatformUtil {
     fun currentTimeMillis(): Long
     fun todayLocalDate(): LocalDate
     fun currentMinuteOfDay(): Int
+    fun currentDateAndMinute(): Pair<LocalDate, Int>
 }

@@ -72,6 +72,7 @@ fun SettingsScreen(
 ) {
     val coroutineScope = rememberCoroutineScope()
     var backupBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) } // isError to message
+    var startupError by remember { mutableStateOf<String?>(null) }
     var pendingRestorePath by remember { mutableStateOf<String?>(null) }
     var isBackupBusy by remember { mutableStateOf(false) }
     var isStartupBusy by remember { mutableStateOf(false) }
@@ -253,9 +254,10 @@ fun SettingsScreen(
                             try {
                                 val result = onToggleWindowsStartup(enabled)
                                 result.onSuccess {
+                                    startupError = null
                                     onUpdateSettings { it.copy(launchMinimizedOnStartup = enabled) }
                                 }.onFailure { err ->
-                                    backupBanner = true to (err.message ?: "Failed to update Windows startup preference.")
+                                    startupError = err.message ?: "Failed to update Windows startup preference."
                                 }
                             } finally {
                                 isStartupBusy = false
@@ -263,6 +265,31 @@ fun SettingsScreen(
                         }
                     }
                 )
+
+                startupError?.let { msg ->
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = BoardBuddyColors.DangerSoft,
+                        border = BorderStroke(1.dp, BoardBuddyColors.Danger.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = msg,
+                                color = BoardBuddyColors.Danger,
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { startupError = null }) {
+                                Text("Dismiss")
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -339,17 +366,21 @@ fun SettingsScreen(
                     Button(
                         enabled = !isBackupBusy,
                         onClick = {
+                            if (isBackupBusy) return@Button
+                            isBackupBusy = true
                             coroutineScope.launch {
-                                val today = PlatformUtil.todayLocalDate()
-                                val targetPath = PlatformFiles.pickBackupExportPath("BoardBuddy-$today.boardbuddy")
-                                    ?: return@launch
-                                isBackupBusy = true
-                                val res = onExportBackup(targetPath)
-                                isBackupBusy = false
-                                backupBanner = when (res) {
-                                    is BackupExportResult.Success -> false to
-                                        "Exported backup (${AttachmentConstants.formatFileSize(res.sizeBytes)}, ${res.attachmentCount} file(s)) to ${res.outputPath}"
-                                    is BackupExportResult.Failure -> true to "Export failed: ${res.reason}"
+                                try {
+                                    val today = PlatformUtil.todayLocalDate()
+                                    val targetPath = PlatformFiles.pickBackupExportPath("BoardBuddy-$today.boardbuddy")
+                                        ?: return@launch
+                                    val res = onExportBackup(targetPath)
+                                    backupBanner = when (res) {
+                                        is BackupExportResult.Success -> false to
+                                            "Exported backup (${AttachmentConstants.formatFileSize(res.sizeBytes)}, ${res.attachmentCount} file(s)) to ${res.outputPath}"
+                                        is BackupExportResult.Failure -> true to "Export failed: ${res.reason}"
+                                    }
+                                } finally {
+                                    isBackupBusy = false
                                 }
                             }
                         },
@@ -365,9 +396,15 @@ fun SettingsScreen(
                     OutlinedButton(
                         enabled = !isBackupBusy,
                         onClick = {
+                            if (isBackupBusy) return@OutlinedButton
+                            isBackupBusy = true
                             coroutineScope.launch {
-                                val selected = PlatformFiles.pickBackupImportPath() ?: return@launch
-                                pendingRestorePath = selected
+                                try {
+                                    val selected = PlatformFiles.pickBackupImportPath() ?: return@launch
+                                    pendingRestorePath = selected
+                                } finally {
+                                    isBackupBusy = false
+                                }
                             }
                         },
                         shape = RoundedCornerShape(8.dp)
@@ -421,15 +458,19 @@ fun SettingsScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        if (isBackupBusy) return@Button
                         pendingRestorePath = null
+                        isBackupBusy = true
                         coroutineScope.launch {
-                            isBackupBusy = true
-                            val res = onRestoreBackup(zipPath)
-                            isBackupBusy = false
-                            backupBanner = when (res) {
-                                is BackupRestoreResult.Success -> false to
-                                    "Restore complete (${res.restoredAttachmentCount} file(s) restored). Safety snapshot saved at ${res.safetyBackupPath ?: AppPaths.backupsDir}."
-                                is BackupRestoreResult.Failure -> true to "Restore failed: ${res.reason}"
+                            try {
+                                val res = onRestoreBackup(zipPath)
+                                backupBanner = when (res) {
+                                    is BackupRestoreResult.Success -> false to
+                                        "Restore complete (${res.restoredAttachmentCount} file(s) restored). Safety snapshot saved at ${res.safetyBackupPath ?: AppPaths.backupsDir}."
+                                    is BackupRestoreResult.Failure -> true to "Restore failed: ${res.reason}"
+                                }
+                            } finally {
+                                isBackupBusy = false
                             }
                         }
                     },

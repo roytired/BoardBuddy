@@ -141,4 +141,58 @@ class NoteAndAttachmentRepositoryTest {
             tempRoot.deleteRecursively()
         }
     }
+
+    @Test
+    fun reimportingVanishedFileRestoresDiskCopyWithoutUnlinkingExistingTargets() = runTest {
+        val tempRoot = createTempDirectory("boardbuddy-att-restore-test").toFile()
+        val sourceDir = File(tempRoot, "source").apply { mkdirs() }
+        val attachmentsDir = File(tempRoot, "attachments").apply { mkdirs() }
+        val driver = DatabaseDriverFactory().createDriver(dbPath = null)
+
+        try {
+            val database = BoardBuddyDatabase(driver)
+            var nextId = 1
+            val attachmentRepo = SqlDelightAttachmentRepository(
+                database = database,
+                attachmentsDir = attachmentsDir.absolutePath,
+                idProvider = { "att-${nextId++}" },
+                clockProvider = { 1_000L }
+            )
+
+            val rawBytes = byteArrayOf(9, 8, 7, 6, 5, 4)
+            val sourceFile = File(sourceDir, "notes.pdf").apply { writeBytes(rawBytes) }
+
+            val first = attachmentRepo.importAndLinkFile(
+                sourcePath = sourceFile.absolutePath,
+                targetType = AttachmentTargetType.NOTE,
+                targetId = "note-A"
+            )
+            assertTrue(first is AttachmentImportOutcome.Success)
+            val storedFile = File(attachmentsDir, first.attachment.storedFilename)
+            assertTrue(storedFile.exists())
+
+            // Simulate the physical file disappearing externally while Note A still links to it
+            assertTrue(storedFile.delete())
+            assertFalse(storedFile.exists())
+
+            // Re-importing onto Note B must restore the file on disk AND keep Note A's link intact
+            val second = attachmentRepo.importAndLinkFile(
+                sourcePath = sourceFile.absolutePath,
+                targetType = AttachmentTargetType.NOTE,
+                targetId = "note-B"
+            )
+            assertTrue(second is AttachmentImportOutcome.Success)
+            assertTrue(second.deduplicated)
+            assertEquals(first.attachment.id, second.attachment.id)
+            assertTrue(storedFile.exists())
+            assertEquals(rawBytes.toList(), storedFile.readBytes().toList())
+
+            val links = attachmentRepo.observeAllLinks().first()
+            assertTrue(links.any { it.targetType == AttachmentTargetType.NOTE && it.targetId == "note-A" })
+            assertTrue(links.any { it.targetType == AttachmentTargetType.NOTE && it.targetId == "note-B" })
+        } finally {
+            driver.close()
+            tempRoot.deleteRecursively()
+        }
+    }
 }

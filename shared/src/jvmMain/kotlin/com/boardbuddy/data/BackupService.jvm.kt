@@ -59,6 +59,7 @@ actual object BackupService {
             val escapedSnapshotPath = snapshotDb.absolutePath.replace("'", "''")
             DriverManager.getConnection("jdbc:sqlite:${sourceDb.absolutePath}").use { conn ->
                 conn.createStatement().use { stmt ->
+                    stmt.execute("PRAGMA busy_timeout = 5000")
                     stmt.execute("VACUUM INTO '$escapedSnapshotPath'")
                 }
             }

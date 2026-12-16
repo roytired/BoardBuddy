@@ -27,10 +27,14 @@ import kotlin.coroutines.resume
 
 actual object PlatformFiles {
 
+    private fun activeOwnerFrame(): Frame? =
+        Frame.getFrames().firstOrNull { it.isShowing && it.isActive }
+            ?: Frame.getFrames().firstOrNull { it.isShowing }
+
     actual suspend fun pickFilesForImport(): List<String> = suspendCancellableCoroutine { cont ->
         EventQueue.invokeLater {
             val result = runCatching {
-                val dialog = FileDialog(null as Frame?, "Import Files into BoardBuddy", FileDialog.LOAD).apply {
+                val dialog = FileDialog(activeOwnerFrame(), "Import Files into BoardBuddy", FileDialog.LOAD).apply {
                     isMultipleMode = true
                     isVisible = true
                 }
@@ -51,7 +55,7 @@ actual object PlatformFiles {
         suspendCancellableCoroutine { cont ->
             EventQueue.invokeLater {
                 val result = runCatching {
-                    val dialog = FileDialog(null as Frame?, "Export BoardBuddy Backup", FileDialog.SAVE).apply {
+                    val dialog = FileDialog(activeOwnerFrame(), "Export BoardBuddy Backup", FileDialog.SAVE).apply {
                         file = suggestedFileName
                         isVisible = true
                     }
@@ -79,7 +83,8 @@ actual object PlatformFiles {
         suspendCancellableCoroutine { cont ->
             EventQueue.invokeLater {
                 val result = runCatching {
-                    val dialog = FileDialog(null as Frame?, "Import BoardBuddy Backup", FileDialog.LOAD).apply {
+                    val dialog = FileDialog(activeOwnerFrame(), "Import BoardBuddy Backup", FileDialog.LOAD).apply {
+                        file = "*.boardbuddy;*.zip"
                         setFilenameFilter { _, name ->
                             name.endsWith(".boardbuddy", ignoreCase = true) ||
                                 name.endsWith(".zip", ignoreCase = true)
@@ -223,14 +228,16 @@ actual fun Modifier.fileDropTarget(
 
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 currentDragging(false)
-                val transferable = event.awtTransferable
-                if (!transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) return false
-                @Suppress("UNCHECKED_CAST")
-                val files = transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<File>
-                val paths = files?.mapNotNull { it.takeIf(File::isFile)?.absolutePath }.orEmpty()
-                if (paths.isEmpty()) return false
-                currentDropped(paths)
-                return true
+                return runCatching {
+                    val transferable = event.awtTransferable
+                    if (!transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) return@runCatching false
+                    @Suppress("UNCHECKED_CAST")
+                    val files = transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<File>
+                    val paths = files?.mapNotNull { it.takeIf(File::isFile)?.absolutePath }.orEmpty()
+                    if (paths.isEmpty()) return@runCatching false
+                    currentDropped(paths)
+                    true
+                }.getOrDefault(false)
             }
         }
     }
