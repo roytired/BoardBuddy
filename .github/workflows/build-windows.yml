@@ -1,0 +1,133 @@
+name: Build Windows Executables
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure WiX Toolset v3 is on PATH
+        shell: pwsh
+        run: |
+          if (Get-Command candle.exe -ErrorAction SilentlyContinue) {
+            Write-Host "candle.exe already on PATH."
+            exit 0
+          }
+
+          $wixBin = $null
+          if ($env:WIX) {
+            $candidate = Join-Path $env:WIX "bin"
+            if (Test-Path (Join-Path $candidate "candle.exe")) {
+              $wixBin = $candidate
+            }
+          }
+
+          if (-not $wixBin) {
+            $candle = Get-ChildItem -Path "C:\Program Files (x86)" -Filter "candle.exe" -Recurse -Depth 3 -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -like "*WiX Toolset v*" } |
+              Select-Object -First 1
+            if ($candle) {
+              $wixBin = $candle.DirectoryName
+            }
+          }
+
+          if (-not $wixBin) {
+            Write-Error "WiX Toolset v3 (candle.exe) was not found on the runner."
+            exit 1
+          }
+
+          Write-Host "Adding WiX Toolset to PATH: $wixBin"
+          $wixBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Resolve Windows MSI package version
+        shell: pwsh
+        run: |
+          $pkgVersion = "1.0.0"
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            if ($env:GITHUB_REF_NAME -match '^v?([1-9]\d*\.\d+\.\d+)') {
+              $pkgVersion = $Matches[1]
+            } else {
+              Write-Warning "Tag '$env:GITHUB_REF_NAME' does not have major version >= 1 required by Windows MSI; falling back to $pkgVersion."
+            }
+          }
+          Write-Host "Using packageVersion=$pkgVersion"
+          "PACKAGE_VERSION=$pkgVersion" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Run shared JVM tests
+        shell: pwsh
+        run: .\gradlew.bat :shared:jvmTest --rerun-tasks --no-daemon
+
+      - name: Build Windows MSI and portable distributable
+        shell: pwsh
+        run: .\gradlew.bat :desktopApp:packageMsi :desktopApp:createDistributable "-PpackageVersion=$env:PACKAGE_VERSION" --no-daemon
+
+      - name: Stage MSI and create portable ZIP
+        shell: pwsh
+        run: |
+          $artifactsDir = "dist-artifacts"
+          New-Item -ItemType Directory -Path $artifactsDir -Force | Out-Null
+
+          $msiFiles = Get-ChildItem -Path "desktopApp\build\compose\binaries\main\msi" -Filter "*.msi" -ErrorAction SilentlyContinue
+          if (-not $msiFiles) {
+            Write-Error "No .msi installer found under desktopApp\build\compose\binaries\main\msi."
+            exit 1
+          }
+          foreach ($msi in $msiFiles) {
+            Copy-Item -Path $msi.FullName -Destination $artifactsDir -Force
+          }
+
+          $portableDir = "desktopApp\build\compose\binaries\main\app\BoardBuddy"
+          $portableExe = Join-Path $portableDir "BoardBuddy.exe"
+          if (-not (Test-Path $portableExe)) {
+            Write-Error "Portable executable not found at $portableExe."
+            exit 1
+          }
+
+          $zipPath = Join-Path $artifactsDir "BoardBuddy-windows-portable.zip"
+          Compress-Archive -Path $portableDir -DestinationPath $zipPath -Force
+
+          Write-Host "Staged release artifacts:"
+          Get-ChildItem -Path $artifactsDir | Select-Object Name, Length
+
+      - name: Upload Windows MSI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BoardBuddy-windows-msi
+          path: dist-artifacts/*.msi
+          if-no-files-found: error
+
+      - name: Upload Windows portable ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BoardBuddy-windows-portable
+          path: dist-artifacts/BoardBuddy-windows-portable.zip
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist-artifacts/*.msi
+            dist-artifacts/BoardBuddy-windows-portable.zip

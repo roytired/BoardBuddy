@@ -20,6 +20,15 @@ An offline-first student companion app for **Windows Desktop** (with **Android**
 - **Animated Dark Mode & 6 Curated Color Presets:** Pure-vector animated Sun/Moon toggle pinned in the navigation rail plus 6 paired Light/Dark palettes (`Slate`, `Ocean`, `Forest`, `Sunset`, `Lavender`, `Paper`) persisted locally in SQLite.
 - **Lightweight Whiteboard (Sketchpad):** Session-preserved freehand canvas with Pen (drag and click dot), offscreen `BlendMode.Clear` Eraser, Auto-contrast + 5 marker inks, `S`/`M`/`L` brushes, dot-grid canvas, undoable Clear, and scoped `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` shortcuts.
 
+## Download (Windows)
+
+Pre-built Windows executables (no JDK required) are published on [GitHub Releases](https://github.com/roytired/BoardBuddy/releases):
+
+- **Installer (`.msi`):** Installs BoardBuddy with Start Menu and Desktop shortcuts.
+- **Portable (`BoardBuddy-windows-portable.zip`):** Extract anywhere and run `BoardBuddy.exe` directly.
+
+> **Note:** Releases are currently unsigned, so Windows Defender SmartScreen may show a warning on first launch. Click **More info → Run anyway** to proceed.
+
 ## Run & Build (Windows)
 
 ### Prerequisites
