@@ -464,6 +464,20 @@ fun SettingsScreen(
                 }
             }
         }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "99% vibecoded - roy",
+                style = MaterialTheme.typography.labelMedium,
+                fontSize = 11.sp,
+                color = BoardBuddyColors.TextMuted.copy(alpha = 0.32f)
+            )
+        }
     }
 
     pendingRestorePath?.let { zipPath ->
