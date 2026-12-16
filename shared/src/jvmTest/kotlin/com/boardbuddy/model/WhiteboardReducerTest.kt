@@ -27,9 +27,9 @@ class WhiteboardReducerTest {
         assertNull(state.activeStroke)
         assertTrue(state.canUndo)
 
-        // Multi-point drag stroke with jitter filtering (< 0.5px skipped)
+        // Multi-point drag stroke with jitter filtering (< 1.5dp skipped)
         state = WhiteboardReducer.beginStroke(state, StrokePoint(100f, 100f))
-        state = WhiteboardReducer.appendPoint(state, StrokePoint(100.2f, 100.2f))
+        state = WhiteboardReducer.appendPoint(state, StrokePoint(100.8f, 100.8f))
         state = WhiteboardReducer.appendPoint(state, StrokePoint(110f, 120f))
         state = WhiteboardReducer.commitStroke(state)
 
@@ -126,5 +126,40 @@ class WhiteboardReducerTest {
         }
         assertEquals(WhiteboardReducer.MAX_HISTORY + 15, state.strokes.size)
         assertEquals(WhiteboardReducer.MAX_HISTORY, state.undoStack.size)
+    }
+
+    @Test
+    fun eraserOnEmptyBoardIsDiscardedWhileEraserOnNonEmptyBoardCommits() {
+        var state = WhiteboardState()
+        state = WhiteboardReducer.selectTool(state, WhiteboardTool.ERASER)
+        state = WhiteboardReducer.beginStroke(state, StrokePoint(20f, 20f))
+        state = WhiteboardReducer.appendPoint(state, StrokePoint(30f, 30f))
+        state = WhiteboardReducer.commitStroke(state)
+
+        assertTrue(state.strokes.isEmpty())
+        assertNull(state.activeStroke)
+        assertFalse(state.canUndo)
+        assertFalse(state.canClear)
+
+        // Draw a pen stroke first, then erase -> eraser stroke commits normally
+        state = WhiteboardReducer.selectTool(state, WhiteboardTool.PEN)
+        state = WhiteboardReducer.beginStroke(state, StrokePoint(10f, 10f))
+        state = WhiteboardReducer.commitStroke(state)
+        assertEquals(1, state.strokes.size)
+
+        state = WhiteboardReducer.selectTool(state, WhiteboardTool.ERASER)
+        state = WhiteboardReducer.beginStroke(state, StrokePoint(10f, 10f))
+        state = WhiteboardReducer.commitStroke(state)
+        assertEquals(2, state.strokes.size)
+        assertEquals(WhiteboardTool.ERASER, state.strokes[1].tool)
+    }
+
+    @Test
+    fun appendPointEnforcesMaxPointsPerStrokeCap() {
+        var state = WhiteboardReducer.beginStroke(WhiteboardState(), StrokePoint(0f, 0f))
+        for (i in 1..(WhiteboardReducer.MAX_POINTS_PER_STROKE + 50)) {
+            state = WhiteboardReducer.appendPoint(state, StrokePoint(i * 5f, 0f))
+        }
+        assertEquals(WhiteboardReducer.MAX_POINTS_PER_STROKE, state.activeStroke?.points?.size)
     }
 }

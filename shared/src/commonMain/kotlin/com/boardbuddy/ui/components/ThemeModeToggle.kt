@@ -129,8 +129,8 @@ fun ThemeModeToggleButton(
                     val rayVisibility = (1f - darkProgress * 1.25f).coerceIn(0f, 1f)
                     if (rayVisibility > 0.01f) {
                         val rayStroke = max(1.3f, dim * 0.085f)
-                        val innerRadius = dim * 0.35f
-                        val outerRadius = dim * (0.35f + 0.13f * rayVisibility)
+                        val innerRadius = dim * 0.33f
+                        val outerRadius = dim * (0.33f + 0.11f * rayVisibility)
                         val angleOffset = darkProgress * (PI / 4.0)
                         for (i in 0 until 8) {
                             val angle = angleOffset + (i * PI / 4.0)

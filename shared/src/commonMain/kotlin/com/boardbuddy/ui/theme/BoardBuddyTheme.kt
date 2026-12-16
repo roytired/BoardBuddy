@@ -511,7 +511,7 @@ object BoardBuddyColors {
     val WhiteboardDefaultInk: Color @Composable get() = LocalBoardBuddyColors.current.whiteboardDefaultInk
 }
 
-private fun toMaterialColorScheme(palette: BoardBuddyPalette): ColorScheme {
+internal fun toMaterialColorScheme(palette: BoardBuddyPalette): ColorScheme {
     return if (palette.isDark) {
         darkColorScheme(
             primary = palette.brandPrimary,
@@ -533,8 +533,11 @@ private fun toMaterialColorScheme(palette: BoardBuddyPalette): ColorScheme {
             surfaceContainer = palette.surfaceCard,
             surfaceContainerHigh = palette.surfaceCard,
             surfaceContainerHighest = palette.surfaceMuted,
-            outline = palette.borderSubtle,
-            outlineVariant = palette.borderStrong,
+            inverseSurface = palette.railActive,
+            inverseOnSurface = palette.railTextPrimary,
+            inversePrimary = palette.railAccent,
+            outline = palette.borderStrong,
+            outlineVariant = palette.borderSubtle,
             error = palette.danger,
             onError = palette.onDanger,
             errorContainer = palette.dangerSoft,
@@ -561,8 +564,11 @@ private fun toMaterialColorScheme(palette: BoardBuddyPalette): ColorScheme {
             surfaceContainer = palette.surfaceCard,
             surfaceContainerHigh = palette.surfaceCard,
             surfaceContainerHighest = palette.surfaceMuted,
-            outline = palette.borderSubtle,
-            outlineVariant = palette.borderStrong,
+            inverseSurface = palette.railActive,
+            inverseOnSurface = palette.railTextPrimary,
+            inversePrimary = palette.railAccent,
+            outline = palette.borderStrong,
+            outlineVariant = palette.borderSubtle,
             error = palette.danger,
             onError = palette.onDanger,
             errorContainer = palette.dangerSoft,
@@ -571,7 +577,7 @@ private fun toMaterialColorScheme(palette: BoardBuddyPalette): ColorScheme {
     }
 }
 
-private fun boardBuddyTypography(palette: BoardBuddyPalette): Typography = Typography(
+internal fun boardBuddyTypography(palette: BoardBuddyPalette): Typography = Typography(
     headlineMedium = TextStyle(
         fontSize = 24.sp,
         lineHeight = 30.sp,
@@ -593,8 +599,7 @@ private fun boardBuddyTypography(palette: BoardBuddyPalette): Typography = Typog
     bodyLarge = TextStyle(
         fontSize = 15.sp,
         lineHeight = 22.sp,
-        fontWeight = FontWeight.Normal,
-        color = palette.textPrimary
+        fontWeight = FontWeight.Normal
     ),
     bodyMedium = TextStyle(
         fontSize = 14.sp,

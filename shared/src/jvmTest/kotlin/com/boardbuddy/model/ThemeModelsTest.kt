@@ -1,7 +1,9 @@
 package com.boardbuddy.model
 
 import androidx.compose.ui.graphics.Color
+import com.boardbuddy.ui.theme.boardBuddyTypography
 import com.boardbuddy.ui.theme.resolveBoardBuddyPalette
+import com.boardbuddy.ui.theme.toMaterialColorScheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -96,22 +98,56 @@ class ThemeModelsTest {
                     SubjectColorPalette.contrastRatio(p.whiteboardDefaultInk, p.whiteboardCanvasBg) >= 10.0,
                     "$label whiteboardDefaultInk on whiteboardCanvasBg"
                 )
+
+                // Material3 Snackbar / Tooltip / Outline / Switch / Placeholder invariants
+                val scheme = toMaterialColorScheme(p)
+                assertEquals(p.borderStrong, scheme.outline, "$label scheme.outline")
+                assertEquals(p.borderSubtle, scheme.outlineVariant, "$label scheme.outlineVariant")
+                assertTrue(
+                    SubjectColorPalette.contrastRatio(scheme.inverseOnSurface, scheme.inverseSurface) >= 7.0,
+                    "$label inverseOnSurface on inverseSurface"
+                )
+                assertTrue(
+                    SubjectColorPalette.contrastRatio(p.textSecondary, p.surfaceMuted) >= 4.5,
+                    "$label unchecked Switch thumb (textSecondary on surfaceMuted)"
+                )
+                assertEquals(
+                    Color.Unspecified,
+                    boardBuddyTypography(p).bodyLarge.color,
+                    "$label bodyLarge must not hardcode color (preserves OutlinedTextField placeholder contrast)"
+                )
             }
         }
     }
 
     @Test
     fun subjectReadableOnSurfaceAdaptsForDarkCards() {
-        val darkCard = Color(0xFF181C24)
-        SubjectColorPalette.swatches.forEach { swatch ->
-            val raw = SubjectColorPalette.parseHexColor(swatch.hex)
-            assertEquals(raw, SubjectColorPalette.readableOnSurface(raw, isDark = false))
+        ThemePreset.entries.forEach { preset ->
+            val darkPalette = resolveBoardBuddyPalette(preset, ThemeMode.DARK)
+            SubjectColorPalette.swatches.forEach { swatch ->
+                val raw = SubjectColorPalette.parseHexColor(swatch.hex)
+                assertEquals(raw, SubjectColorPalette.readableOnSurface(raw, isDark = false))
 
-            val adapted = SubjectColorPalette.readableOnSurface(raw, isDark = true)
-            assertTrue(
-                SubjectColorPalette.contrastRatio(adapted, darkCard) >= 4.5,
-                "Expected adapted ${swatch.name} to be readable on dark cards"
-            )
+                val adapted = SubjectColorPalette.readableOnSurface(raw, isDark = true)
+                assertTrue(
+                    SubjectColorPalette.contrastRatio(adapted, darkPalette.surfaceCard) >= 4.5,
+                    "Expected adapted ${swatch.name} to be readable on ${preset.name} dark surfaceCard"
+                )
+                assertTrue(
+                    SubjectColorPalette.contrastRatio(adapted, darkPalette.surfaceMuted) >= 4.5,
+                    "Expected adapted ${swatch.name} to be readable on ${preset.name} dark surfaceMuted"
+                )
+                val tintedCard = Color(
+                    red = raw.red * 0.10f + darkPalette.surfaceCard.red * 0.90f,
+                    green = raw.green * 0.10f + darkPalette.surfaceCard.green * 0.90f,
+                    blue = raw.blue * 0.10f + darkPalette.surfaceCard.blue * 0.90f,
+                    alpha = 1f
+                )
+                assertTrue(
+                    SubjectColorPalette.contrastRatio(adapted, tintedCard) >= 4.5,
+                    "Expected adapted ${swatch.name} to be readable on ${preset.name} dark 10%-tinted card"
+                )
+            }
         }
     }
 }

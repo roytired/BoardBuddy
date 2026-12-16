@@ -391,6 +391,7 @@ private fun TodayClassCard(
     onClick: () -> Unit
 ) {
     val accent = SubjectColorPalette.parseHexColor(instance.colorHex)
+    val readableAccent = SubjectColorPalette.readableOnSurface(accent, BoardBuddyColors.IsDark)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -400,7 +401,7 @@ private fun TodayClassCard(
         color = if (isHappeningNow) accent.copy(alpha = 0.08f) else BoardBuddyColors.SurfaceMuted,
         border = BorderStroke(
             width = if (isHappeningNow) 1.5.dp else 1.dp,
-            color = if (isHappeningNow) accent else BoardBuddyColors.BorderSubtle
+            color = if (isHappeningNow) readableAccent else BoardBuddyColors.BorderSubtle
         )
     ) {
         Row(
@@ -428,7 +429,7 @@ private fun TodayClassCard(
                 ) {
                     Text(
                         text = ScheduleEngine.formatTimeRange(instance.startMinute, instance.endMinute),
-                        color = accent,
+                        color = readableAccent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )

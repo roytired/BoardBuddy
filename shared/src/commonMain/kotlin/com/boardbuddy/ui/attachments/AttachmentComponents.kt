@@ -548,9 +548,9 @@ fun ImageLightboxDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(text = msg, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text(text = msg, color = BoardBuddyColors.OnDanger, fontSize = 12.sp, modifier = Modifier.weight(1f))
                         TextButton(onClick = { actionError = null }) {
-                            Text("Dismiss", color = Color.White, fontSize = 12.sp)
+                            Text("Dismiss", color = BoardBuddyColors.OnDanger, fontSize = 12.sp)
                         }
                     }
                 }

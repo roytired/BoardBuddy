@@ -42,7 +42,7 @@ enum class WhiteboardInk(
 }
 
 /**
- * Pure-Kotlin canvas coordinate for a stroke vertex.
+ * Pure-Kotlin density-independent (`dp`) canvas coordinate for a stroke vertex.
  */
 data class StrokePoint(
     val x: Float,
@@ -89,7 +89,8 @@ data class WhiteboardState(
  */
 object WhiteboardReducer {
     const val MAX_HISTORY = 100
-    const val MIN_POINT_DISTANCE_PX = 0.5f
+    const val MIN_POINT_DISTANCE_DP = 1.5f
+    const val MAX_POINTS_PER_STROKE = 4_000
 
     fun selectTool(state: WhiteboardState, tool: WhiteboardTool): WhiteboardState {
         val settled = if (state.activeStroke != null) commitStroke(state) else state
@@ -123,8 +124,9 @@ object WhiteboardReducer {
 
     fun appendPoint(state: WhiteboardState, point: StrokePoint): WhiteboardState {
         val active = state.activeStroke ?: return state
+        if (active.points.size >= MAX_POINTS_PER_STROKE) return state
         val last = active.points.lastOrNull()
-        if (last != null && hypot(point.x - last.x, point.y - last.y) < MIN_POINT_DISTANCE_PX) {
+        if (last != null && hypot(point.x - last.x, point.y - last.y) < MIN_POINT_DISTANCE_DP) {
             return state
         }
         return state.copy(
@@ -134,7 +136,7 @@ object WhiteboardReducer {
 
     fun commitStroke(state: WhiteboardState): WhiteboardState {
         val active = state.activeStroke ?: return state
-        if (active.points.isEmpty()) {
+        if (active.points.isEmpty() || (active.tool == WhiteboardTool.ERASER && state.strokes.isEmpty())) {
             return state.copy(activeStroke = null)
         }
         return state.copy(

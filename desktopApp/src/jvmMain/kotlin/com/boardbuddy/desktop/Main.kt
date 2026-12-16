@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.awt.Dimension
 import java.nio.file.Files
@@ -85,29 +86,37 @@ fun main(args: Array<String>) = application {
     val database = remember(activeDriver) {
         activeDriver?.let { BoardBuddyDatabase(it) }
     }
-    val subjectRepository = remember(database) {
-        database?.let(::SqlDelightSubjectRepository)
+    val dbWriteMutex = remember(database) { Mutex() }
+    val subjectRepository = remember(database, dbWriteMutex) {
+        database?.let { SqlDelightSubjectRepository(it, writeMutex = dbWriteMutex) }
     }
-    val scheduleRepository = remember(database) {
-        database?.let(::SqlDelightScheduleRepository)
+    val scheduleRepository = remember(database, dbWriteMutex) {
+        database?.let { SqlDelightScheduleRepository(it, writeMutex = dbWriteMutex) }
     }
-    val assignmentRepository = remember(database) {
-        database?.let(::SqlDelightAssignmentRepository)
+    val assignmentRepository = remember(database, dbWriteMutex) {
+        database?.let { SqlDelightAssignmentRepository(it, writeMutex = dbWriteMutex) }
     }
-    val noteRepository = remember(database) {
-        database?.let(::SqlDelightNoteRepository)
+    val noteRepository = remember(database, dbWriteMutex) {
+        database?.let { SqlDelightNoteRepository(it, writeMutex = dbWriteMutex) }
     }
-    val attachmentRepository = remember(database) {
+    val attachmentRepository = remember(database, dbWriteMutex) {
         val attachmentsDir = smokeTestAttachmentsDir?.absolutePath ?: AppPaths.attachmentsDir
-        database?.let { SqlDelightAttachmentRepository(it, attachmentsDir) }
+        database?.let { SqlDelightAttachmentRepository(it, attachmentsDir, writeMutex = dbWriteMutex) }
     }
-    val settingsRepository = remember(database) {
-        database?.let(::SqlDelightSettingsRepository)
+    val settingsRepository = remember(database, dbWriteMutex) {
+        database?.let { SqlDelightSettingsRepository(it, writeMutex = dbWriteMutex) }
     }
 
-    val settings by remember(settingsRepository) {
-        settingsRepository?.observeSettings() ?: flowOf(AppSettings())
-    }.collectAsState(initial = AppSettings())
+    var lastKnownSettings by remember { mutableStateOf(AppSettings()) }
+    val observedSettings by remember(settingsRepository) {
+        settingsRepository?.observeSettings() ?: flowOf(lastKnownSettings)
+    }.collectAsState(initial = lastKnownSettings)
+    LaunchedEffect(settingsRepository, observedSettings) {
+        if (settingsRepository != null) {
+            lastKnownSettings = observedSettings
+        }
+    }
+    val settings = if (settingsRepository != null) observedSettings else lastKnownSettings
 
     val traySupported = remember { !isSmokeTest && isTraySupported }
     val trayState = rememberTrayState()
@@ -156,7 +165,7 @@ fun main(args: Array<String>) = application {
                     onClick = {
                         val repo = settingsRepository ?: return@Item
                         appScope.launch {
-                            repo.setRemindersMuted(!settings.remindersMuted)
+                            repo.updateSettings { it.copy(remindersMuted = !it.remindersMuted) }
                         }
                     }
                 )
@@ -296,6 +305,7 @@ fun main(args: Array<String>) = application {
                     attachmentRepository = attachmentRepository,
                     settingsRepository = settingsRepository,
                     desktopCapabilities = desktopCapabilities,
+                    initialSettings = lastKnownSettings,
                     onSendTestNotification = {
                         if (traySupported) {
                             trayState.sendNotification(

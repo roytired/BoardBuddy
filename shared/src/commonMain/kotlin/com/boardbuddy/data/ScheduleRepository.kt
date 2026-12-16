@@ -15,6 +15,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 
@@ -45,7 +47,8 @@ class SqlDelightScheduleRepository(
     private val database: BoardBuddyDatabase,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val idProvider: () -> String = PlatformUtil::generateUuid,
-    private val clockProvider: () -> Long = PlatformUtil::currentTimeMillis
+    private val clockProvider: () -> Long = PlatformUtil::currentTimeMillis,
+    private val writeMutex: Mutex = Mutex()
 ) : ScheduleRepository {
 
     private val queries = database.boardBuddyQueries
@@ -98,22 +101,24 @@ class SqlDelightScheduleRepository(
             updatedAt = now
         )
 
-        queries.insertScheduleBlock(
-            id = block.id,
-            subject_id = block.subjectId,
-            title = block.title,
-            location = block.location,
-            day_of_week = block.dayOfWeek?.toLong(),
-            specific_date = block.specificDate?.toString(),
-            start_minute = block.startMinute.toLong(),
-            end_minute = block.endMinute.toLong(),
-            is_recurring = if (block.isRecurring) 1L else 0L,
-            color_hex = block.colorHex,
-            reminder_minutes_before = block.reminderMinutesBefore?.toLong(),
-            reminder_muted = if (block.reminderMuted) 1L else 0L,
-            created_at = block.createdAt,
-            updated_at = block.updatedAt
-        )
+        writeMutex.withLock {
+            queries.insertScheduleBlock(
+                id = block.id,
+                subject_id = block.subjectId,
+                title = block.title,
+                location = block.location,
+                day_of_week = block.dayOfWeek?.toLong(),
+                specific_date = block.specificDate?.toString(),
+                start_minute = block.startMinute.toLong(),
+                end_minute = block.endMinute.toLong(),
+                is_recurring = if (block.isRecurring) 1L else 0L,
+                color_hex = block.colorHex,
+                reminder_minutes_before = block.reminderMinutesBefore?.toLong(),
+                reminder_muted = if (block.reminderMuted) 1L else 0L,
+                created_at = block.createdAt,
+                updated_at = block.updatedAt
+            )
+        }
         block
     }
 
@@ -122,60 +127,64 @@ class SqlDelightScheduleRepository(
         val validation = ScheduleValidator.validateBlock(normalized)
         require(validation.isValid) { "Invalid schedule block draft: $validation" }
 
-        val existing = queries.selectScheduleBlockById(id).executeAsOneOrNull() ?: return@withContext null
-        val updatedAt = clockProvider()
-        val wasRecurring = existing.is_recurring != 0L
-        val existingDayOfWeek = existing.day_of_week?.toInt()
-        val shouldClearOverrides =
-            (wasRecurring && !normalized.isRecurring) ||
-                (wasRecurring && normalized.isRecurring && existingDayOfWeek != normalized.dayOfWeek)
+        writeMutex.withLock {
+            val existing = queries.selectScheduleBlockById(id).executeAsOneOrNull() ?: return@withLock null
+            val updatedAt = clockProvider()
+            val wasRecurring = existing.is_recurring != 0L
+            val existingDayOfWeek = existing.day_of_week?.toInt()
+            val shouldClearOverrides =
+                (wasRecurring && !normalized.isRecurring) ||
+                    (wasRecurring && normalized.isRecurring && existingDayOfWeek != normalized.dayOfWeek)
 
-        database.transaction {
-            queries.updateScheduleBlock(
-                subject_id = normalized.subjectId,
+            database.transaction {
+                queries.updateScheduleBlock(
+                    subject_id = normalized.subjectId,
+                    title = normalized.title,
+                    location = normalized.location,
+                    day_of_week = normalized.dayOfWeek?.toLong(),
+                    specific_date = normalized.specificDate?.toString(),
+                    start_minute = normalized.startMinute.toLong(),
+                    end_minute = normalized.endMinute.toLong(),
+                    is_recurring = if (normalized.isRecurring) 1L else 0L,
+                    color_hex = normalized.colorHex,
+                    reminder_minutes_before = normalized.reminderMinutesBefore?.toLong(),
+                    reminder_muted = if (normalized.reminderMuted) 1L else 0L,
+                    updated_at = updatedAt,
+                    id = id
+                )
+                if (shouldClearOverrides) {
+                    queries.deleteScheduleOverridesForBlock(id)
+                }
+            }
+
+            ScheduleBlock(
+                id = existing.id,
+                subjectId = normalized.subjectId,
                 title = normalized.title,
                 location = normalized.location,
-                day_of_week = normalized.dayOfWeek?.toLong(),
-                specific_date = normalized.specificDate?.toString(),
-                start_minute = normalized.startMinute.toLong(),
-                end_minute = normalized.endMinute.toLong(),
-                is_recurring = if (normalized.isRecurring) 1L else 0L,
-                color_hex = normalized.colorHex,
-                reminder_minutes_before = normalized.reminderMinutesBefore?.toLong(),
-                reminder_muted = if (normalized.reminderMuted) 1L else 0L,
-                updated_at = updatedAt,
-                id = id
+                isRecurring = normalized.isRecurring,
+                dayOfWeek = normalized.dayOfWeek,
+                specificDate = normalized.specificDate,
+                startMinute = normalized.startMinute,
+                endMinute = normalized.endMinute,
+                colorHex = normalized.colorHex,
+                reminderMinutesBefore = normalized.reminderMinutesBefore,
+                reminderMuted = normalized.reminderMuted,
+                createdAt = existing.created_at,
+                updatedAt = updatedAt
             )
-            if (shouldClearOverrides) {
-                queries.deleteScheduleOverridesForBlock(id)
-            }
         }
-
-        ScheduleBlock(
-            id = existing.id,
-            subjectId = normalized.subjectId,
-            title = normalized.title,
-            location = normalized.location,
-            isRecurring = normalized.isRecurring,
-            dayOfWeek = normalized.dayOfWeek,
-            specificDate = normalized.specificDate,
-            startMinute = normalized.startMinute,
-            endMinute = normalized.endMinute,
-            colorHex = normalized.colorHex,
-            reminderMinutesBefore = normalized.reminderMinutesBefore,
-            reminderMuted = normalized.reminderMuted,
-            createdAt = existing.created_at,
-            updatedAt = updatedAt
-        )
     }
 
     override suspend fun deleteBlock(id: String): Boolean = withContext(ioDispatcher) {
-        database.transactionWithResult {
-            val exists = queries.selectScheduleBlockById(id).executeAsOneOrNull() != null
-            if (exists) {
-                queries.deleteScheduleBlockById(id)
+        writeMutex.withLock {
+            database.transactionWithResult {
+                val exists = queries.selectScheduleBlockById(id).executeAsOneOrNull() != null
+                if (exists) {
+                    queries.deleteScheduleBlockById(id)
+                }
+                exists
             }
-            exists
         }
     }
 
@@ -189,38 +198,40 @@ class SqlDelightScheduleRepository(
         require(validation.isValid) { "Invalid schedule override draft: $validation" }
 
         val occurrenceText = occurrenceDate.toString()
-        val existing = queries.selectOverrideForBlockAndDate(blockId, occurrenceText).executeAsOneOrNull()
-        val now = clockProvider()
-        val id = existing?.id ?: idProvider()
-        val createdAt = existing?.created_at ?: now
+        writeMutex.withLock {
+            val existing = queries.selectOverrideForBlockAndDate(blockId, occurrenceText).executeAsOneOrNull()
+            val now = clockProvider()
+            val id = existing?.id ?: idProvider()
+            val createdAt = existing?.created_at ?: now
 
-        queries.upsertScheduleOverride(
-            id = id,
-            block_id = blockId,
-            occurrence_date = occurrenceText,
-            is_canceled = 0L,
-            override_date = normalized.overrideDate.toString(),
-            override_title = normalized.title,
-            override_location = normalized.location,
-            override_start_minute = normalized.startMinute.toLong(),
-            override_end_minute = normalized.endMinute.toLong(),
-            created_at = createdAt,
-            updated_at = now
-        )
+            queries.upsertScheduleOverride(
+                id = id,
+                block_id = blockId,
+                occurrence_date = occurrenceText,
+                is_canceled = 0L,
+                override_date = normalized.overrideDate.toString(),
+                override_title = normalized.title,
+                override_location = normalized.location,
+                override_start_minute = normalized.startMinute.toLong(),
+                override_end_minute = normalized.endMinute.toLong(),
+                created_at = createdAt,
+                updated_at = now
+            )
 
-        ScheduleOverride(
-            id = id,
-            blockId = blockId,
-            occurrenceDate = occurrenceDate,
-            isCanceled = false,
-            overrideDate = normalized.overrideDate,
-            overrideTitle = normalized.title,
-            overrideLocation = normalized.location,
-            overrideStartMinute = normalized.startMinute,
-            overrideEndMinute = normalized.endMinute,
-            createdAt = createdAt,
-            updatedAt = now
-        )
+            ScheduleOverride(
+                id = id,
+                blockId = blockId,
+                occurrenceDate = occurrenceDate,
+                isCanceled = false,
+                overrideDate = normalized.overrideDate,
+                overrideTitle = normalized.title,
+                overrideLocation = normalized.location,
+                overrideStartMinute = normalized.startMinute,
+                overrideEndMinute = normalized.endMinute,
+                createdAt = createdAt,
+                updatedAt = now
+            )
+        }
     }
 
     override suspend fun cancelOccurrence(
@@ -228,38 +239,40 @@ class SqlDelightScheduleRepository(
         occurrenceDate: LocalDate
     ): ScheduleOverride = withContext(ioDispatcher) {
         val occurrenceText = occurrenceDate.toString()
-        val existing = queries.selectOverrideForBlockAndDate(blockId, occurrenceText).executeAsOneOrNull()
-        val now = clockProvider()
-        val id = existing?.id ?: idProvider()
-        val createdAt = existing?.created_at ?: now
+        writeMutex.withLock {
+            val existing = queries.selectOverrideForBlockAndDate(blockId, occurrenceText).executeAsOneOrNull()
+            val now = clockProvider()
+            val id = existing?.id ?: idProvider()
+            val createdAt = existing?.created_at ?: now
 
-        queries.upsertScheduleOverride(
-            id = id,
-            block_id = blockId,
-            occurrence_date = occurrenceText,
-            is_canceled = 1L,
-            override_date = existing?.override_date,
-            override_title = existing?.override_title,
-            override_location = existing?.override_location,
-            override_start_minute = existing?.override_start_minute,
-            override_end_minute = existing?.override_end_minute,
-            created_at = createdAt,
-            updated_at = now
-        )
+            queries.upsertScheduleOverride(
+                id = id,
+                block_id = blockId,
+                occurrence_date = occurrenceText,
+                is_canceled = 1L,
+                override_date = existing?.override_date,
+                override_title = existing?.override_title,
+                override_location = existing?.override_location,
+                override_start_minute = existing?.override_start_minute,
+                override_end_minute = existing?.override_end_minute,
+                created_at = createdAt,
+                updated_at = now
+            )
 
-        ScheduleOverride(
-            id = id,
-            blockId = blockId,
-            occurrenceDate = occurrenceDate,
-            isCanceled = true,
-            overrideDate = existing?.override_date?.let(LocalDate::parse),
-            overrideTitle = existing?.override_title,
-            overrideLocation = existing?.override_location,
-            overrideStartMinute = existing?.override_start_minute?.toInt(),
-            overrideEndMinute = existing?.override_end_minute?.toInt(),
-            createdAt = createdAt,
-            updatedAt = now
-        )
+            ScheduleOverride(
+                id = id,
+                blockId = blockId,
+                occurrenceDate = occurrenceDate,
+                isCanceled = true,
+                overrideDate = existing?.override_date?.let(LocalDate::parse),
+                overrideTitle = existing?.override_title,
+                overrideLocation = existing?.override_location,
+                overrideStartMinute = existing?.override_start_minute?.toInt(),
+                overrideEndMinute = existing?.override_end_minute?.toInt(),
+                createdAt = createdAt,
+                updatedAt = now
+            )
+        }
     }
 
     override suspend fun restoreOccurrence(
@@ -267,12 +280,14 @@ class SqlDelightScheduleRepository(
         occurrenceDate: LocalDate
     ): Boolean = withContext(ioDispatcher) {
         val occurrenceText = occurrenceDate.toString()
-        database.transactionWithResult {
-            val exists = queries.selectOverrideForBlockAndDate(blockId, occurrenceText).executeAsOneOrNull() != null
-            if (exists) {
-                queries.deleteScheduleOverride(blockId, occurrenceText)
+        writeMutex.withLock {
+            database.transactionWithResult {
+                val exists = queries.selectOverrideForBlockAndDate(blockId, occurrenceText).executeAsOneOrNull() != null
+                if (exists) {
+                    queries.deleteScheduleOverride(blockId, occurrenceText)
+                }
+                exists
             }
-            exists
         }
     }
 

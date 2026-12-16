@@ -15,6 +15,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 
@@ -38,7 +40,8 @@ class SqlDelightAssignmentRepository(
     private val database: BoardBuddyDatabase,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val idProvider: () -> String = PlatformUtil::generateUuid,
-    private val clockProvider: () -> Long = PlatformUtil::currentTimeMillis
+    private val clockProvider: () -> Long = PlatformUtil::currentTimeMillis,
+    private val writeMutex: Mutex = Mutex()
 ) : AssignmentRepository {
 
     private val queries = database.boardBuddyQueries
@@ -87,21 +90,23 @@ class SqlDelightAssignmentRepository(
             updatedAt = now
         )
 
-        queries.insertAssignment(
-            id = assignment.id,
-            subject_id = assignment.subjectId,
-            title = assignment.title,
-            description = assignment.description,
-            due_date = assignment.dueDate.toString(),
-            due_minute = assignment.dueMinute.toLong(),
-            status = assignment.status.dbValue,
-            priority = assignment.priority.dbValue,
-            reminder_offsets_csv = offsetsCsv,
-            reminder_muted = if (assignment.reminderMuted) 1L else 0L,
-            completed_at = assignment.completedAt,
-            created_at = assignment.createdAt,
-            updated_at = assignment.updatedAt
-        )
+        writeMutex.withLock {
+            queries.insertAssignment(
+                id = assignment.id,
+                subject_id = assignment.subjectId,
+                title = assignment.title,
+                description = assignment.description,
+                due_date = assignment.dueDate.toString(),
+                due_minute = assignment.dueMinute.toLong(),
+                status = assignment.status.dbValue,
+                priority = assignment.priority.dbValue,
+                reminder_offsets_csv = offsetsCsv,
+                reminder_muted = if (assignment.reminderMuted) 1L else 0L,
+                completed_at = assignment.completedAt,
+                created_at = assignment.createdAt,
+                updated_at = assignment.updatedAt
+            )
+        }
 
         assignment
     }
@@ -111,75 +116,81 @@ class SqlDelightAssignmentRepository(
         val validation = AssignmentValidator.validate(normalized)
         require(validation.isValid) { "Invalid assignment draft: $validation" }
 
-        val existing = queries.selectAssignmentById(id).executeAsOneOrNull() ?: return@withContext null
-        val now = clockProvider()
-        val dueDate = normalized.dueDate ?: error("dueDate validated non-null")
-        val completedAt = when (normalized.status) {
-            AssignmentStatus.DONE -> existing.completed_at ?: now
-            AssignmentStatus.TODO, AssignmentStatus.IN_PROGRESS -> null
-        }
-        val offsetsCsv = AssignmentEngine.formatReminderOffsetsCsv(normalized.reminderOffsetsMinutes)
-
-        queries.updateAssignment(
-            subject_id = normalized.subjectId,
-            title = normalized.title,
-            description = normalized.description,
-            due_date = dueDate.toString(),
-            due_minute = normalized.dueMinute.toLong(),
-            status = normalized.status.dbValue,
-            priority = normalized.priority.dbValue,
-            reminder_offsets_csv = offsetsCsv,
-            reminder_muted = if (normalized.reminderMuted) 1L else 0L,
-            completed_at = completedAt,
-            updated_at = now,
-            id = id
-        )
-
-        Assignment(
-            id = existing.id,
-            subjectId = normalized.subjectId,
-            title = normalized.title,
-            description = normalized.description,
-            dueDate = dueDate,
-            dueMinute = normalized.dueMinute,
-            status = normalized.status,
-            priority = normalized.priority,
-            reminderOffsetsMinutes = AssignmentEngine.parseReminderOffsetsCsv(offsetsCsv),
-            reminderMuted = normalized.reminderMuted,
-            completedAt = completedAt,
-            createdAt = existing.created_at,
-            updatedAt = now
-        )
-    }
-
-    override suspend fun updateAssignmentStatus(id: String, status: AssignmentStatus): Assignment? =
-        withContext(ioDispatcher) {
-            val existing = queries.selectAssignmentById(id).executeAsOneOrNull() ?: return@withContext null
+        writeMutex.withLock {
+            val existing = queries.selectAssignmentById(id).executeAsOneOrNull() ?: return@withLock null
             val now = clockProvider()
-            val completedAt = when (status) {
+            val dueDate = normalized.dueDate ?: error("dueDate validated non-null")
+            val completedAt = when (normalized.status) {
                 AssignmentStatus.DONE -> existing.completed_at ?: now
                 AssignmentStatus.TODO, AssignmentStatus.IN_PROGRESS -> null
             }
-            queries.updateAssignmentStatus(
-                status = status.dbValue,
+            val offsetsCsv = AssignmentEngine.formatReminderOffsetsCsv(normalized.reminderOffsetsMinutes)
+
+            queries.updateAssignment(
+                subject_id = normalized.subjectId,
+                title = normalized.title,
+                description = normalized.description,
+                due_date = dueDate.toString(),
+                due_minute = normalized.dueMinute.toLong(),
+                status = normalized.status.dbValue,
+                priority = normalized.priority.dbValue,
+                reminder_offsets_csv = offsetsCsv,
+                reminder_muted = if (normalized.reminderMuted) 1L else 0L,
                 completed_at = completedAt,
                 updated_at = now,
                 id = id
             )
-            mapAssignment(existing).copy(
-                status = status,
+
+            Assignment(
+                id = existing.id,
+                subjectId = normalized.subjectId,
+                title = normalized.title,
+                description = normalized.description,
+                dueDate = dueDate,
+                dueMinute = normalized.dueMinute,
+                status = normalized.status,
+                priority = normalized.priority,
+                reminderOffsetsMinutes = AssignmentEngine.parseReminderOffsetsCsv(offsetsCsv),
+                reminderMuted = normalized.reminderMuted,
                 completedAt = completedAt,
+                createdAt = existing.created_at,
                 updatedAt = now
             )
         }
+    }
+
+    override suspend fun updateAssignmentStatus(id: String, status: AssignmentStatus): Assignment? =
+        withContext(ioDispatcher) {
+            writeMutex.withLock {
+                val existing = queries.selectAssignmentById(id).executeAsOneOrNull() ?: return@withLock null
+                val now = clockProvider()
+                val completedAt = when (status) {
+                    AssignmentStatus.DONE -> existing.completed_at ?: now
+                    AssignmentStatus.TODO, AssignmentStatus.IN_PROGRESS -> null
+                }
+                queries.updateAssignmentStatus(
+                    status = status.dbValue,
+                    completed_at = completedAt,
+                    updated_at = now,
+                    id = id
+                )
+                mapAssignment(existing).copy(
+                    status = status,
+                    completedAt = completedAt,
+                    updatedAt = now
+                )
+            }
+        }
 
     override suspend fun deleteAssignment(id: String): Boolean = withContext(ioDispatcher) {
-        database.transactionWithResult {
-            val exists = queries.selectAssignmentById(id).executeAsOneOrNull() != null
-            if (exists) {
-                queries.deleteAssignmentById(id)
+        writeMutex.withLock {
+            database.transactionWithResult {
+                val exists = queries.selectAssignmentById(id).executeAsOneOrNull() != null
+                if (exists) {
+                    queries.deleteAssignmentById(id)
+                }
+                exists
             }
-            exists
         }
     }
 

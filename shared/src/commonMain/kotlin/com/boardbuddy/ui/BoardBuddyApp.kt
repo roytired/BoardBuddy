@@ -3,9 +3,13 @@ package com.boardbuddy.ui
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -25,6 +29,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.dp
 import com.boardbuddy.data.AssignmentRepository
 import com.boardbuddy.data.AttachmentRepository
 import com.boardbuddy.data.NoteRepository
@@ -119,6 +124,7 @@ fun BoardBuddyApp(
     attachmentRepository: AttachmentRepository,
     settingsRepository: SettingsRepository,
     desktopCapabilities: DesktopCapabilities = DesktopCapabilities(),
+    initialSettings: AppSettings = AppSettings(),
     initialBannerMessage: String? = null,
     onConsumeInitialBannerMessage: () -> Unit = {},
     onRegisterShortcuts: (
@@ -142,7 +148,7 @@ fun BoardBuddyApp(
     val notes by noteRepository.observeAllNotes().collectAsState(initial = emptyList())
     val attachments by attachmentRepository.observeAllAttachments().collectAsState(initial = emptyList())
     val attachmentLinks by attachmentRepository.observeAllLinks().collectAsState(initial = emptyList())
-    val appSettings by settingsRepository.observeSettings().collectAsState(initial = AppSettings())
+    val appSettings by settingsRepository.observeSettings().collectAsState(initial = initialSettings)
 
     val subjects = remember(subjectsWithStats) { subjectsWithStats.map { it.subject } }
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
@@ -277,7 +283,32 @@ fun BoardBuddyApp(
     ) {
         Scaffold(
             containerColor = BoardBuddyColors.WorkspaceBg,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(snackbarHostState) { data ->
+                    Snackbar(
+                        modifier = Modifier.padding(12.dp),
+                        containerColor = MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                        actionContentColor = MaterialTheme.colorScheme.inversePrimary,
+                        action = data.visuals.actionLabel?.let { actionLabel ->
+                            {
+                                TextButton(onClick = { data.performAction() }) {
+                                    Text(
+                                        text = actionLabel,
+                                        color = MaterialTheme.colorScheme.inversePrimary
+                                    )
+                                }
+                            }
+                        }
+                    ) {
+                        Text(
+                            text = data.visuals.message,
+                            color = MaterialTheme.colorScheme.inverseOnSurface,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .onPreviewKeyEvent { keyEvent ->
@@ -500,6 +531,7 @@ fun BoardBuddyApp(
 
                             NavDestination.WHITEBOARD -> WhiteboardScreen(
                                 state = whiteboardState,
+                                isOverlayOpen = showQuickSearch || lightboxAttachment != null || !slideOverStack.isEmpty,
                                 onSelectTool = { tool ->
                                     whiteboardState = WhiteboardReducer.selectTool(whiteboardState, tool)
                                 },

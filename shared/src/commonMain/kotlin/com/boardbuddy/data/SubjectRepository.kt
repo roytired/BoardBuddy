@@ -12,6 +12,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -32,7 +34,8 @@ class SqlDelightSubjectRepository(
     private val database: BoardBuddyDatabase,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val idProvider: () -> String = PlatformUtil::generateUuid,
-    private val clockProvider: () -> Long = PlatformUtil::currentTimeMillis
+    private val clockProvider: () -> Long = PlatformUtil::currentTimeMillis,
+    private val writeMutex: Mutex = Mutex()
 ) : SubjectRepository {
 
     private val queries = database.boardBuddyQueries
@@ -96,17 +99,19 @@ class SqlDelightSubjectRepository(
             createdAt = now,
             updatedAt = now
         )
-        queries.insertSubject(
-            id = subject.id,
-            code = subject.code,
-            name = subject.name,
-            instructor = subject.instructor,
-            room = subject.room,
-            color_hex = subject.colorHex,
-            description = subject.description,
-            created_at = subject.createdAt,
-            updated_at = subject.updatedAt
-        )
+        writeMutex.withLock {
+            queries.insertSubject(
+                id = subject.id,
+                code = subject.code,
+                name = subject.name,
+                instructor = subject.instructor,
+                room = subject.room,
+                color_hex = subject.colorHex,
+                description = subject.description,
+                created_at = subject.createdAt,
+                updated_at = subject.updatedAt
+            )
+        }
         subject
     }
 
@@ -115,40 +120,44 @@ class SqlDelightSubjectRepository(
         val validation = SubjectValidator.validate(normalized)
         require(validation.isValid) { "Invalid subject draft: $validation" }
 
-        val existing = queries.selectSubjectById(id).executeAsOneOrNull() ?: return@withContext null
-        val updatedAt = clockProvider()
+        writeMutex.withLock {
+            val existing = queries.selectSubjectById(id).executeAsOneOrNull() ?: return@withLock null
+            val updatedAt = clockProvider()
 
-        queries.updateSubject(
-            code = normalized.code,
-            name = normalized.name,
-            instructor = normalized.instructor,
-            room = normalized.room,
-            color_hex = normalized.colorHex,
-            description = normalized.description,
-            updated_at = updatedAt,
-            id = id
-        )
+            queries.updateSubject(
+                code = normalized.code,
+                name = normalized.name,
+                instructor = normalized.instructor,
+                room = normalized.room,
+                color_hex = normalized.colorHex,
+                description = normalized.description,
+                updated_at = updatedAt,
+                id = id
+            )
 
-        Subject(
-            id = existing.id,
-            code = normalized.code,
-            name = normalized.name,
-            instructor = normalized.instructor,
-            room = normalized.room,
-            colorHex = normalized.colorHex,
-            description = normalized.description,
-            createdAt = existing.created_at,
-            updatedAt = updatedAt
-        )
+            Subject(
+                id = existing.id,
+                code = normalized.code,
+                name = normalized.name,
+                instructor = normalized.instructor,
+                room = normalized.room,
+                colorHex = normalized.colorHex,
+                description = normalized.description,
+                createdAt = existing.created_at,
+                updatedAt = updatedAt
+            )
+        }
     }
 
     override suspend fun deleteSubject(id: String): Boolean = withContext(ioDispatcher) {
-        database.transactionWithResult {
-            val exists = queries.selectSubjectById(id).executeAsOneOrNull() != null
-            if (exists) {
-                queries.deleteSubjectById(id)
+        writeMutex.withLock {
+            database.transactionWithResult {
+                val exists = queries.selectSubjectById(id).executeAsOneOrNull() != null
+                if (exists) {
+                    queries.deleteSubjectById(id)
+                }
+                exists
             }
-            exists
         }
     }
 }

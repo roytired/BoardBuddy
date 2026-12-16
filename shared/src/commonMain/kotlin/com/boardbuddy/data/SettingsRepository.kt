@@ -13,6 +13,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -30,7 +32,8 @@ interface SettingsRepository {
 
 class SqlDelightSettingsRepository(
     private val database: BoardBuddyDatabase,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val writeMutex: Mutex = Mutex()
 ) : SettingsRepository {
 
     private val queries = database.boardBuddyQueries
@@ -48,11 +51,13 @@ class SqlDelightSettingsRepository(
 
     override suspend fun updateSettings(transform: (AppSettings) -> AppSettings): AppSettings =
         withContext(ioDispatcher) {
-            database.transactionWithResult {
-                val current = rowsToSettings(queries.selectAllSettings().executeAsList())
-                val updated = transform(current)
-                persistSettings(updated)
-                updated
+            writeMutex.withLock {
+                database.transactionWithResult {
+                    val current = rowsToSettings(queries.selectAllSettings().executeAsList())
+                    val updated = transform(current)
+                    persistSettings(updated)
+                    updated
+                }
             }
         }
 
@@ -72,20 +77,22 @@ class SqlDelightSettingsRepository(
     override suspend fun recordFiredReminderKeys(keys: Set<String>) {
         if (keys.isEmpty()) return
         withContext(ioDispatcher) {
-            database.transaction {
-                val existingRaw = queries.selectSetting(AppSettingKeys.FIRED_REMINDER_KEYS).executeAsOneOrNull()
-                val merged = LinkedHashSet<String>()
-                existingRaw?.split('\n')?.filterTo(merged) { it.isNotBlank() }
-                merged.addAll(keys.filter { it.isNotBlank() })
-                val capped = if (merged.size > MAX_FIRED_KEYS) {
-                    merged.toList().takeLast(MAX_FIRED_KEYS)
-                } else {
-                    merged.toList()
+            writeMutex.withLock {
+                database.transaction {
+                    val existingRaw = queries.selectSetting(AppSettingKeys.FIRED_REMINDER_KEYS).executeAsOneOrNull()
+                    val merged = LinkedHashSet<String>()
+                    existingRaw?.split('\n')?.filterTo(merged) { it.isNotBlank() }
+                    merged.addAll(keys.filter { it.isNotBlank() })
+                    val capped = if (merged.size > MAX_FIRED_KEYS) {
+                        merged.toList().takeLast(MAX_FIRED_KEYS)
+                    } else {
+                        merged.toList()
+                    }
+                    queries.upsertSetting(
+                        key = AppSettingKeys.FIRED_REMINDER_KEYS,
+                        value_ = capped.joinToString("\n")
+                    )
                 }
-                queries.upsertSetting(
-                    key = AppSettingKeys.FIRED_REMINDER_KEYS,
-                    value_ = capped.joinToString("\n")
-                )
             }
         }
     }

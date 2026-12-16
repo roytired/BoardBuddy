@@ -41,6 +41,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +58,10 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -90,11 +94,15 @@ fun WhiteboardScreen(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onClear: () -> Unit,
+    isOverlayOpen: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val currentOnBeginStroke by rememberUpdatedState(onBeginStroke)
     val currentOnAppendPoint by rememberUpdatedState(onAppendPoint)
     val currentOnCommitStroke by rememberUpdatedState(onCommitStroke)
+    val density = LocalDensity.current.density
+    val currentDensity by rememberUpdatedState(density)
+    val pathCache = remember(density) { WhiteboardPathCache() }
 
     // Ensure any active gesture never lingers non-null across tab switches or teardown
     DisposableEffect(Unit) {
@@ -393,20 +401,29 @@ fun WhiteboardScreen(
                         .fillMaxSize()
                         .clipToBounds()
                         .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                        .pointerInput(Unit) {
+                        .pointerInput(isOverlayOpen) {
+                            if (isOverlayOpen) return@pointerInput
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
+                                if (down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) {
+                                    return@awaitEachGesture
+                                }
                                 down.consume()
-                                currentOnBeginStroke(StrokePoint(down.position.x, down.position.y))
+                                val scale = currentDensity.coerceAtLeast(0.5f)
+                                currentOnBeginStroke(StrokePoint(down.position.x / scale, down.position.y / scale))
                                 try {
                                     while (true) {
                                         val event = awaitPointerEvent()
+                                        if (down.type == PointerType.Mouse && !event.buttons.isPrimaryPressed) {
+                                            break
+                                        }
                                         val change = event.changes.firstOrNull { it.id == down.id }
                                             ?: event.changes.firstOrNull()
                                             ?: break
                                         if (change.pressed) {
+                                            val moveScale = currentDensity.coerceAtLeast(0.5f)
                                             currentOnAppendPoint(
-                                                StrokePoint(change.position.x, change.position.y)
+                                                StrokePoint(change.position.x / moveScale, change.position.y / moveScale)
                                             )
                                             change.consume()
                                         } else {
@@ -420,11 +437,17 @@ fun WhiteboardScreen(
                             }
                         }
                 ) {
+                    pathCache.pruneIfNeeded(state.strokes)
                     state.strokes.forEach { stroke ->
-                        drawWhiteboardStroke(stroke, defaultInkColor)
+                        val cachedPath = if (stroke.points.size >= 2) {
+                            pathCache.getOrBuild(stroke, this.density)
+                        } else {
+                            null
+                        }
+                        drawWhiteboardStroke(stroke, defaultInkColor, this.density, cachedPath)
                     }
                     state.activeStroke?.let { stroke ->
-                        drawWhiteboardStroke(stroke, defaultInkColor)
+                        drawWhiteboardStroke(stroke, defaultInkColor, this.density, cachedPath = null)
                     }
                 }
 
@@ -486,9 +509,57 @@ private fun InkSwatchButton(
     }
 }
 
+private class WhiteboardPathCache {
+    private val pathsById = HashMap<Long, Path>()
+    private var lastStrokesRef: List<WhiteboardStroke>? = null
+
+    fun pruneIfNeeded(strokes: List<WhiteboardStroke>) {
+        if (strokes === lastStrokesRef) return
+        lastStrokesRef = strokes
+        if (strokes.isEmpty()) {
+            pathsById.clear()
+            return
+        }
+        val activeIds = HashSet<Long>(strokes.size)
+        for (stroke in strokes) {
+            activeIds.add(stroke.id)
+        }
+        val iterator = pathsById.keys.iterator()
+        while (iterator.hasNext()) {
+            if (iterator.next() !in activeIds) {
+                iterator.remove()
+            }
+        }
+    }
+
+    fun getOrBuild(stroke: WhiteboardStroke, density: Float): Path {
+        return pathsById.getOrPut(stroke.id) {
+            buildWhiteboardStrokePath(stroke.points, density)
+        }
+    }
+}
+
+private fun buildWhiteboardStrokePath(points: List<StrokePoint>, density: Float): Path {
+    return Path().apply {
+        val first = points[0]
+        moveTo(first.x * density, first.y * density)
+        for (i in 1 until points.size - 1) {
+            val prev = points[i]
+            val next = points[i + 1]
+            val midX = ((prev.x + next.x) / 2f) * density
+            val midY = ((prev.y + next.y) / 2f) * density
+            quadraticTo(prev.x * density, prev.y * density, midX, midY)
+        }
+        val last = points.last()
+        lineTo(last.x * density, last.y * density)
+    }
+}
+
 private fun DrawScope.drawWhiteboardStroke(
     stroke: WhiteboardStroke,
-    defaultInkColor: Color
+    defaultInkColor: Color,
+    density: Float,
+    cachedPath: Path?
 ) {
     if (stroke.points.isEmpty()) return
     val widthPx = stroke.strokeWidthDp.dp.toPx()
@@ -505,25 +576,13 @@ private fun DrawScope.drawWhiteboardStroke(
         drawCircle(
             color = strokeColor,
             radius = widthPx / 2f,
-            center = Offset(pt.x, pt.y),
+            center = Offset(pt.x * density, pt.y * density),
             blendMode = blendMode
         )
         return
     }
 
-    val path = Path().apply {
-        val first = stroke.points[0]
-        moveTo(first.x, first.y)
-        for (i in 1 until stroke.points.size - 1) {
-            val prev = stroke.points[i]
-            val next = stroke.points[i + 1]
-            val midX = (prev.x + next.x) / 2f
-            val midY = (prev.y + next.y) / 2f
-            quadraticTo(prev.x, prev.y, midX, midY)
-        }
-        val last = stroke.points.last()
-        lineTo(last.x, last.y)
-    }
+    val path = cachedPath ?: buildWhiteboardStrokePath(stroke.points, density)
 
     drawPath(
         path = path,

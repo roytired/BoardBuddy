@@ -525,12 +525,13 @@ object BoardBuddyIcons {
     val Palette: ImageVector by lazy {
         vectorIcon("Palette") {
             strokePath {
-                moveTo(12f, 3.5f)
-                arcTo(8.5f, 8.5f, 0f, true, false, 20.5f, 12f)
+                moveTo(12f, 20.5f)
+                arcTo(8.5f, 8.5f, 0f, true, true, 20.5f, 12f)
                 curveTo(20.5f, 14f, 19f, 15f, 17.3f, 15f)
                 horizontalLineTo(15.2f)
                 arcTo(1.8f, 1.8f, 0f, false, false, 13.7f, 17.8f)
                 curveTo(14.3f, 18.8f, 13.7f, 20.5f, 12f, 20.5f)
+                close()
                 moveTo(7.5f, 10.5f)
                 horizontalLineTo(7.6f)
                 moveTo(10.5f, 7.5f)

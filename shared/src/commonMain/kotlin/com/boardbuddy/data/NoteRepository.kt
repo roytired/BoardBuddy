@@ -12,6 +12,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -32,7 +34,8 @@ class SqlDelightNoteRepository(
     private val database: BoardBuddyDatabase,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val idProvider: () -> String = PlatformUtil::generateUuid,
-    private val clockProvider: () -> Long = PlatformUtil::currentTimeMillis
+    private val clockProvider: () -> Long = PlatformUtil::currentTimeMillis,
+    private val writeMutex: Mutex = Mutex()
 ) : NoteRepository {
 
     private val queries = database.boardBuddyQueries
@@ -65,16 +68,18 @@ class SqlDelightNoteRepository(
             updatedAt = now
         )
 
-        queries.insertNote(
-            id = note.id,
-            title = note.title,
-            content_markdown = note.contentMarkdown,
-            subject_id = note.subjectId,
-            schedule_block_id = note.scheduleBlockId,
-            assignment_id = note.assignmentId,
-            created_at = note.createdAt,
-            updated_at = note.updatedAt
-        )
+        writeMutex.withLock {
+            queries.insertNote(
+                id = note.id,
+                title = note.title,
+                content_markdown = note.contentMarkdown,
+                subject_id = note.subjectId,
+                schedule_block_id = note.scheduleBlockId,
+                assignment_id = note.assignmentId,
+                created_at = note.createdAt,
+                updated_at = note.updatedAt
+            )
+        }
         note
     }
 
@@ -83,38 +88,42 @@ class SqlDelightNoteRepository(
         val validation = NoteValidator.validate(normalized)
         require(validation.isValid) { "Invalid note draft: $validation" }
 
-        val existing = queries.selectNoteById(id).executeAsOneOrNull() ?: return@withContext null
-        val updatedAt = clockProvider()
+        writeMutex.withLock {
+            val existing = queries.selectNoteById(id).executeAsOneOrNull() ?: return@withLock null
+            val updatedAt = clockProvider()
 
-        queries.updateNote(
-            title = normalized.title,
-            content_markdown = normalized.contentMarkdown,
-            subject_id = normalized.subjectId,
-            schedule_block_id = normalized.scheduleBlockId,
-            assignment_id = normalized.assignmentId,
-            updated_at = updatedAt,
-            id = id
-        )
+            queries.updateNote(
+                title = normalized.title,
+                content_markdown = normalized.contentMarkdown,
+                subject_id = normalized.subjectId,
+                schedule_block_id = normalized.scheduleBlockId,
+                assignment_id = normalized.assignmentId,
+                updated_at = updatedAt,
+                id = id
+            )
 
-        Note(
-            id = existing.id,
-            title = normalized.title,
-            contentMarkdown = normalized.contentMarkdown,
-            subjectId = normalized.subjectId,
-            scheduleBlockId = normalized.scheduleBlockId,
-            assignmentId = normalized.assignmentId,
-            createdAt = existing.created_at,
-            updatedAt = updatedAt
-        )
+            Note(
+                id = existing.id,
+                title = normalized.title,
+                contentMarkdown = normalized.contentMarkdown,
+                subjectId = normalized.subjectId,
+                scheduleBlockId = normalized.scheduleBlockId,
+                assignmentId = normalized.assignmentId,
+                createdAt = existing.created_at,
+                updatedAt = updatedAt
+            )
+        }
     }
 
     override suspend fun deleteNote(id: String): Boolean = withContext(ioDispatcher) {
-        database.transactionWithResult {
-            val exists = queries.selectNoteById(id).executeAsOneOrNull() != null
-            if (exists) {
-                queries.deleteNoteById(id)
+        writeMutex.withLock {
+            database.transactionWithResult {
+                val exists = queries.selectNoteById(id).executeAsOneOrNull() != null
+                if (exists) {
+                    queries.deleteNoteById(id)
+                }
+                exists
             }
-            exists
         }
     }
 

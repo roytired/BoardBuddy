@@ -73,7 +73,7 @@ object SubjectColorPalette {
      */
     fun readableOnSurface(accent: Color, isDark: Boolean): Color {
         if (!isDark) return accent
-        val darkCardReference = Color(0xFF181C24)
+        val darkCardReference = Color(0xFF332623)
         if (contrastRatio(accent, darkCardReference) >= 4.5) return accent
         for (step in 1..15) {
             val fraction = step * 0.05f
