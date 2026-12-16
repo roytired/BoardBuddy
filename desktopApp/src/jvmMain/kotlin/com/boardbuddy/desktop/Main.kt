@@ -241,6 +241,7 @@ fun main(args: Array<String>) = application {
             }
         },
         title = "BoardBuddy",
+        icon = BoardBuddyAppIconPainter,
         state = windowState,
         onPreviewKeyEvent = { keyEvent ->
             if (keyEvent.type == KeyEventType.KeyDown &&

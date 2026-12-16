@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="assets/branding/boardbuddy-logo.png" width="72" alt="BoardBuddy logo" />
+</p>
+
 # BoardBuddy
 
 A student companion app for **Android** and **PC** that helps students manage and adjust their class schedules, track assignments, and stay ahead of due dates.

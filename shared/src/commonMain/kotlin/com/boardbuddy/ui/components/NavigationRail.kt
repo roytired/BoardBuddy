@@ -56,20 +56,10 @@ fun BlackboardNavigationRail(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(BoardBuddyColors.RailAccent),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "BB",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                }
+                BoardBuddyLogo(
+                    modifier = Modifier.size(36.dp),
+                    contentDescription = "BoardBuddy logo"
+                )
                 Column {
                     Text(
                         text = "BoardBuddy",

@@ -31,6 +31,10 @@ compose.desktop {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "BoardBuddy"
             packageVersion = "0.1.0"
+
+            windows {
+                iconFile.set(project.file("src/jvmMain/resources/boardbuddy-logo.ico"))
+            }
         }
     }
 }
