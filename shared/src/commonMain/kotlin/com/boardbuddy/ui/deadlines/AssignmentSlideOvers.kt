@@ -52,11 +52,18 @@ import com.boardbuddy.model.AssignmentPriority
 import com.boardbuddy.model.AssignmentStatus
 import com.boardbuddy.model.AssignmentValidationErrors
 import com.boardbuddy.model.AssignmentValidator
+import com.boardbuddy.model.Attachment
+import com.boardbuddy.model.AttachmentImportOutcome
+import com.boardbuddy.model.AttachmentLink
+import com.boardbuddy.model.AttachmentTargetType
+import com.boardbuddy.model.Note
 import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.ui.attachments.AttachmentSection
 import com.boardbuddy.ui.icons.BoardBuddyIcons
+import com.boardbuddy.ui.notes.NoteSummaryCard
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -72,11 +79,20 @@ import kotlinx.datetime.plus
 fun AssignmentDetailSlideOver(
     assignment: Assignment?,
     subject: Subject?,
+    attachedNotes: List<Note>,
+    attachments: List<Attachment>,
+    allAttachmentLinks: List<AttachmentLink>,
+    resolveAttachmentPath: (Attachment) -> String,
     isStackedLayer: Boolean,
     onClose: () -> Unit,
     onEdit: (String) -> Unit,
     onChangeStatus: (String, AssignmentStatus) -> Unit,
-    onDeleteConfirmed: (String) -> Unit
+    onDeleteConfirmed: (String) -> Unit,
+    onAddNote: (assignmentId: String, subjectId: String?) -> Unit,
+    onOpenNote: (noteId: String) -> Unit,
+    onImportFiles: suspend (assignmentId: String, paths: List<String>) -> List<AttachmentImportOutcome>,
+    onOpenLightbox: (Attachment) -> Unit,
+    onRemoveAttachment: (assignmentId: String, Attachment) -> Unit
 ) {
     if (assignment == null) {
         Box(
@@ -281,23 +297,63 @@ fun AssignmentDetailSlideOver(
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = BoardBuddyColors.SurfaceMuted,
-                border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+            // Attached Notes
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Attached Notes & Study Files", style = MaterialTheme.typography.titleMedium)
+                    Text("Attached Notes (${attachedNotes.size})", style = MaterialTheme.typography.titleMedium)
+                    OutlinedButton(
+                        onClick = { onAddNote(assignment.id, assignment.subjectId) },
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Add Note")
+                    }
+                }
+
+                if (attachedNotes.isEmpty()) {
                     Text(
-                        text = "Attach Markdown notes, reference images, and PDFs directly to this assignment in Milestone 4.",
-                        style = MaterialTheme.typography.bodyMedium
+                        text = "No notes attached to this assignment yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BoardBuddyColors.TextMuted
                     )
+                } else {
+                    val noteAttCounts = remember(allAttachmentLinks) {
+                        allAttachmentLinks
+                            .filter { it.targetType == AttachmentTargetType.NOTE }
+                            .groupingBy { it.targetId }
+                            .eachCount()
+                    }
+                    attachedNotes.forEach { note ->
+                        NoteSummaryCard(
+                            note = note,
+                            subject = subject,
+                            contextLabel = null,
+                            attachmentCount = noteAttCounts[note.id] ?: 0,
+                            onClick = { onOpenNote(note.id) }
+                        )
+                    }
                 }
             }
+
+            HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
+
+            AttachmentSection(
+                attachments = attachments,
+                resolvePath = resolveAttachmentPath,
+                onImportPaths = { paths -> onImportFiles(assignment.id, paths) },
+                onOpenLightbox = onOpenLightbox,
+                onRemoveAttachment = { att -> onRemoveAttachment(assignment.id, att) },
+                title = "Assignment Files & Images"
+            )
         }
     }
 

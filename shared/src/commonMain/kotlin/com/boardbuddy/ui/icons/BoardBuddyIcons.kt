@@ -346,6 +346,114 @@ object BoardBuddyIcons {
         }
     }
 
+    val AttachFile: ImageVector by lazy {
+        vectorIcon("AttachFile") {
+            strokePath {
+                moveTo(16.5f, 6.5f)
+                verticalLineTo(16f)
+                arcTo(4.5f, 4.5f, 0f, false, true, 7.5f, 16f)
+                verticalLineTo(7.5f)
+                arcTo(3f, 3f, 0f, false, true, 13.5f, 7.5f)
+                verticalLineTo(15.5f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 10.5f, 15.5f)
+                verticalLineTo(8.5f)
+            }
+        }
+    }
+
+    val Image: ImageVector by lazy {
+        vectorIcon("Image") {
+            strokePath {
+                moveTo(4f, 5f)
+                horizontalLineTo(20f)
+                verticalLineTo(19f)
+                horizontalLineTo(4f)
+                close()
+                moveTo(8.5f, 9.5f)
+                arcTo(1.5f, 1.5f, 0f, true, true, 8.49f, 9.5f)
+                moveTo(5f, 17f)
+                lineTo(10f, 12.5f)
+                lineTo(13.5f, 15.5f)
+                lineTo(16.5f, 13f)
+                lineTo(19f, 17f)
+            }
+        }
+    }
+
+    val FolderOpen: ImageVector by lazy {
+        vectorIcon("FolderOpen") {
+            strokePath {
+                moveTo(3f, 7f)
+                horizontalLineTo(9f)
+                lineTo(11f, 9.5f)
+                horizontalLineTo(21f)
+                verticalLineTo(18.5f)
+                horizontalLineTo(3f)
+                close()
+            }
+        }
+    }
+
+    val OpenExternal: ImageVector by lazy {
+        vectorIcon("OpenExternal") {
+            strokePath {
+                moveTo(14f, 4f)
+                horizontalLineTo(20f)
+                verticalLineTo(10f)
+                moveTo(10f, 14f)
+                lineTo(20f, 4f)
+                moveTo(18f, 14f)
+                verticalLineTo(19.5f)
+                horizontalLineTo(4.5f)
+                verticalLineTo(6f)
+                horizontalLineTo(10f)
+            }
+        }
+    }
+
+    val Eye: ImageVector by lazy {
+        vectorIcon("Eye") {
+            strokePath {
+                moveTo(2.5f, 12f)
+                curveTo(5f, 7.5f, 8.5f, 6f, 12f, 6f)
+                curveTo(15.5f, 6f, 19f, 7.5f, 21.5f, 12f)
+                curveTo(19f, 16.5f, 15.5f, 18f, 12f, 18f)
+                curveTo(8.5f, 18f, 5f, 16.5f, 2.5f, 12f)
+                close()
+                moveTo(12f, 9.5f)
+                arcTo(2.5f, 2.5f, 0f, true, true, 11.99f, 9.5f)
+            }
+        }
+    }
+
+    val ZoomIn: ImageVector by lazy {
+        vectorIcon("ZoomIn") {
+            strokePath {
+                moveTo(10.5f, 4.5f)
+                arcTo(6f, 6f, 0f, true, true, 10.49f, 4.5f)
+                moveTo(15f, 15f)
+                lineTo(20f, 20f)
+                moveTo(10.5f, 8f)
+                verticalLineTo(13f)
+                moveTo(8f, 10.5f)
+                horizontalLineTo(13f)
+            }
+        }
+    }
+
+    val ZoomOut: ImageVector by lazy {
+        vectorIcon("ZoomOut") {
+            strokePath {
+                moveTo(10.5f, 4.5f)
+                arcTo(6f, 6f, 0f, true, true, 10.49f, 4.5f)
+                moveTo(15f, 15f)
+                lineTo(20f, 20f)
+                moveTo(8f, 10.5f)
+                horizontalLineTo(13f)
+            }
+        }
+    }
+
     private fun vectorIcon(
         name: String,
         block: ImageVector.Builder.() -> Unit

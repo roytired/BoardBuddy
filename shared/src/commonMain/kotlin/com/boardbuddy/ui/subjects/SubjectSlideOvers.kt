@@ -47,6 +47,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.boardbuddy.model.Assignment
 import com.boardbuddy.model.AssignmentEngine
+import com.boardbuddy.model.Attachment
+import com.boardbuddy.model.AttachmentImportOutcome
+import com.boardbuddy.model.AttachmentLink
+import com.boardbuddy.model.AttachmentTargetType
+import com.boardbuddy.model.Note
 import com.boardbuddy.model.ScheduleBlock
 import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.Subject
@@ -56,15 +61,18 @@ import com.boardbuddy.model.SubjectValidationErrors
 import com.boardbuddy.model.SubjectValidator
 import com.boardbuddy.model.SubjectWithStats
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.ui.attachments.AttachmentSection
 import com.boardbuddy.ui.deadlines.AssignmentRowCard
 import com.boardbuddy.ui.icons.BoardBuddyIcons
+import com.boardbuddy.ui.notes.NoteSummaryCard
 import com.boardbuddy.ui.theme.BoardBuddyColors
 
 private enum class SubjectDetailTab(val label: String) {
     OVERVIEW("Overview"),
     SCHEDULE("Schedule"),
     DEADLINES("Deadlines"),
-    NOTES_FILES("Notes & Files")
+    NOTES("Notes"),
+    FILES("Files")
 }
 
 /**
@@ -75,6 +83,10 @@ fun SubjectDetailSlideOver(
     subjectWithStats: SubjectWithStats?,
     blocksForSubject: List<ScheduleBlock>,
     assignmentsForSubject: List<Assignment>,
+    notesForSubject: List<Note>,
+    attachmentsForSubject: List<Attachment>,
+    allAttachmentLinks: List<AttachmentLink>,
+    resolveAttachmentPath: (Attachment) -> String,
     onClose: () -> Unit,
     onEdit: (String) -> Unit,
     onDeleteConfirmed: (String) -> Unit,
@@ -82,7 +94,12 @@ fun SubjectDetailSlideOver(
     onEditScheduleBlock: (blockId: String) -> Unit,
     onAddAssignment: (subjectId: String) -> Unit,
     onOpenAssignment: (assignmentId: String) -> Unit,
-    onToggleAssignmentDone: (Assignment) -> Unit
+    onToggleAssignmentDone: (Assignment) -> Unit,
+    onAddNote: (subjectId: String) -> Unit,
+    onOpenNote: (noteId: String) -> Unit,
+    onImportFilesForSubject: suspend (subjectId: String, paths: List<String>) -> List<AttachmentImportOutcome>,
+    onOpenLightbox: (Attachment) -> Unit,
+    onRemoveAttachmentFromSubject: (subjectId: String, Attachment) -> Unit
 ) {
     if (subjectWithStats == null) {
         Box(
@@ -223,9 +240,20 @@ fun SubjectDetailSlideOver(
                     onOpenAssignment = onOpenAssignment,
                     onToggleDone = onToggleAssignmentDone
                 )
-                SubjectDetailTab.NOTES_FILES -> DetailMilestonePlaceholder(
-                    title = "Notes & Saved Files",
-                    description = "Markdown notes, study images, and offline PDF/document attachments for ${subject.code} will appear here in Milestone 4."
+                SubjectDetailTab.NOTES -> SubjectNotesTab(
+                    subject = subject,
+                    notes = notesForSubject,
+                    attachmentLinks = allAttachmentLinks,
+                    onAddNote = { onAddNote(subject.id) },
+                    onOpenNote = onOpenNote
+                )
+                SubjectDetailTab.FILES -> SubjectFilesTab(
+                    subject = subject,
+                    attachments = attachmentsForSubject,
+                    resolveAttachmentPath = resolveAttachmentPath,
+                    onImportPaths = { paths -> onImportFilesForSubject(subject.id, paths) },
+                    onOpenLightbox = onOpenLightbox,
+                    onRemoveAttachment = { att -> onRemoveAttachmentFromSubject(subject.id, att) }
                 )
             }
         }
@@ -551,6 +579,88 @@ private fun SubjectDeadlinesTab(
             }
         }
     }
+}
+
+@Composable
+private fun SubjectNotesTab(
+    subject: Subject,
+    notes: List<Note>,
+    attachmentLinks: List<AttachmentLink>,
+    onAddNote: () -> Unit,
+    onOpenNote: (String) -> Unit
+) {
+    val attachmentCounts = remember(attachmentLinks) {
+        attachmentLinks
+            .filter { it.targetType == AttachmentTargetType.NOTE }
+            .groupingBy { it.targetId }
+            .eachCount()
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Course Notes", style = MaterialTheme.typography.titleMedium)
+        Button(
+            onClick = onAddNote,
+            shape = RoundedCornerShape(8.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = BoardBuddyColors.BrandPrimary,
+                contentColor = Color.White
+            )
+        ) {
+            Icon(
+                imageVector = BoardBuddyIcons.Add,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Add Note", fontWeight = FontWeight.SemiBold)
+        }
+    }
+
+    if (notes.isEmpty()) {
+        DetailMilestonePlaceholder(
+            title = "No notes for ${subject.code} yet",
+            description = "Write Markdown lecture summaries, study checklists, or attach images and PDFs to ${subject.code}."
+        )
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            notes.forEach { note ->
+                NoteSummaryCard(
+                    note = note,
+                    subject = subject,
+                    contextLabel = when {
+                        note.assignmentId != null -> "Deadline Note"
+                        note.scheduleBlockId != null -> "Class Note"
+                        else -> null
+                    },
+                    attachmentCount = attachmentCounts[note.id] ?: 0,
+                    onClick = { onOpenNote(note.id) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubjectFilesTab(
+    subject: Subject,
+    attachments: List<Attachment>,
+    resolveAttachmentPath: (Attachment) -> String,
+    onImportPaths: suspend (List<String>) -> List<AttachmentImportOutcome>,
+    onOpenLightbox: (Attachment) -> Unit,
+    onRemoveAttachment: (Attachment) -> Unit
+) {
+    AttachmentSection(
+        attachments = attachments,
+        resolvePath = resolveAttachmentPath,
+        onImportPaths = onImportPaths,
+        onOpenLightbox = onOpenLightbox,
+        onRemoveAttachment = onRemoveAttachment,
+        title = "${subject.code} Files & Images"
+    )
 }
 
 @Composable

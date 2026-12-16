@@ -3,12 +3,9 @@ package com.boardbuddy.ui
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -24,24 +21,35 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import com.boardbuddy.data.AssignmentRepository
+import com.boardbuddy.data.AttachmentRepository
+import com.boardbuddy.data.NoteRepository
 import com.boardbuddy.data.ScheduleRepository
 import com.boardbuddy.data.SubjectRepository
 import com.boardbuddy.model.Assignment
 import com.boardbuddy.model.AssignmentEngine
+import com.boardbuddy.model.Attachment
+import com.boardbuddy.model.AttachmentImportOutcome
+import com.boardbuddy.model.AttachmentTargetType
 import com.boardbuddy.model.NavDestination
 import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.ScheduleInstance
+import com.boardbuddy.model.SearchResultKind
+import com.boardbuddy.platform.PlatformFiles
+import com.boardbuddy.ui.attachments.ImageLightboxDialog
 import com.boardbuddy.ui.components.BlackboardNavigationRail
 import com.boardbuddy.ui.deadlines.AssignmentDetailSlideOver
 import com.boardbuddy.ui.deadlines.AssignmentFormSlideOver
 import com.boardbuddy.ui.deadlines.DeadlinesScreen
 import com.boardbuddy.ui.navigation.SlideOverHost
 import com.boardbuddy.ui.navigation.SlideOverStack
+import com.boardbuddy.ui.notes.NoteEditorSlideOver
+import com.boardbuddy.ui.notes.NotesScreen
 import com.boardbuddy.ui.schedule.ScheduleBlockFormSlideOver
 import com.boardbuddy.ui.schedule.ScheduleDetailSlideOver
 import com.boardbuddy.ui.schedule.ScheduleOverrideFormSlideOver
 import com.boardbuddy.ui.schedule.ScheduleScreen
 import com.boardbuddy.ui.screens.MilestonePlaceholderScreen
+import com.boardbuddy.ui.search.QuickSearchDialog
 import com.boardbuddy.ui.subjects.SubjectDetailSlideOver
 import com.boardbuddy.ui.subjects.SubjectFormSlideOver
 import com.boardbuddy.ui.subjects.SubjectsScreen
@@ -75,6 +83,12 @@ sealed interface BoardBuddySlideOver {
         val initialSubjectId: String? = null,
         val initialDueDate: LocalDate? = null
     ) : BoardBuddySlideOver
+    data class NoteEditor(
+        val noteId: String? = null,
+        val initialSubjectId: String? = null,
+        val initialScheduleBlockId: String? = null,
+        val initialAssignmentId: String? = null
+    ) : BoardBuddySlideOver
 }
 
 /**
@@ -84,27 +98,67 @@ sealed interface BoardBuddySlideOver {
 fun BoardBuddyApp(
     subjectRepository: SubjectRepository,
     scheduleRepository: ScheduleRepository,
-    assignmentRepository: AssignmentRepository
+    assignmentRepository: AssignmentRepository,
+    noteRepository: NoteRepository,
+    attachmentRepository: AttachmentRepository
 ) {
     val subjectsWithStats by subjectRepository.observeSubjectsWithStats().collectAsState(initial = emptyList())
     val scheduleBlocks by scheduleRepository.observeAllBlocks().collectAsState(initial = emptyList())
     val scheduleOverrides by scheduleRepository.observeAllOverrides().collectAsState(initial = emptyList())
     val assignments by assignmentRepository.observeAllAssignments().collectAsState(initial = emptyList())
+    val notes by noteRepository.observeAllNotes().collectAsState(initial = emptyList())
+    val attachments by attachmentRepository.observeAllAttachments().collectAsState(initial = emptyList())
+    val attachmentLinks by attachmentRepository.observeAllLinks().collectAsState(initial = emptyList())
 
     val subjects = remember(subjectsWithStats) { subjectsWithStats.map { it.subject } }
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
+    val attachmentsById = remember(attachments) { attachments.associateBy { it.id } }
 
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var selectedDestination by remember { mutableStateOf(NavDestination.TODAY) }
     var slideOverStack by remember { mutableStateOf(SlideOverStack<BoardBuddySlideOver>()) }
-    var showQuickSearchPlaceholder by remember { mutableStateOf(false) }
+    var showQuickSearch by remember { mutableStateOf(false) }
+    var lightboxAttachment by remember { mutableStateOf<Attachment?>(null) }
 
     fun toggleAssignmentDone(assignment: Assignment) {
         coroutineScope.launch {
             val nextStatus = AssignmentEngine.toggleDoneStatus(assignment.status)
             assignmentRepository.updateAssignmentStatus(assignment.id, nextStatus)
+        }
+    }
+
+    fun attachmentsForTarget(targetType: AttachmentTargetType, targetId: String): List<Attachment> {
+        val ids = attachmentLinks
+            .filter { it.targetType == targetType && it.targetId == targetId }
+            .map { it.attachmentId }
+            .toSet()
+        return attachments.filter { it.id in ids }
+    }
+
+    suspend fun importPathsForTarget(
+        targetType: AttachmentTargetType,
+        targetId: String,
+        paths: List<String>
+    ): List<AttachmentImportOutcome> {
+        return paths.map { path ->
+            attachmentRepository.importAndLinkFile(
+                sourcePath = path,
+                targetType = targetType,
+                targetId = targetId
+            )
+        }
+    }
+
+    fun removeAttachmentFromTarget(
+        targetType: AttachmentTargetType,
+        targetId: String,
+        attachment: Attachment
+    ) {
+        coroutineScope.launch {
+            attachmentRepository.unlinkAttachment(attachment.id, targetType, targetId)
+            snackbarHostState.showSnackbar("Removed ${attachment.originalName}")
         }
     }
 
@@ -117,12 +171,20 @@ fun BoardBuddyApp(
                 .onPreviewKeyEvent { keyEvent ->
                     if (keyEvent.type == KeyEventType.KeyDown) {
                         when {
+                            keyEvent.key == Key.Escape && lightboxAttachment != null -> {
+                                lightboxAttachment = null
+                                true
+                            }
+                            keyEvent.key == Key.Escape && showQuickSearch -> {
+                                showQuickSearch = false
+                                true
+                            }
                             keyEvent.key == Key.Escape && !slideOverStack.isEmpty -> {
                                 slideOverStack = slideOverStack.pop()
                                 true
                             }
                             keyEvent.isCtrlPressed && keyEvent.key == Key.K -> {
-                                showQuickSearchPlaceholder = true
+                                showQuickSearch = !showQuickSearch
                                 true
                             }
                             else -> false
@@ -143,7 +205,7 @@ fun BoardBuddyApp(
                         selectedDestination = destination
                         slideOverStack = slideOverStack.clear()
                     },
-                    onQuickSearchClick = { showQuickSearchPlaceholder = true }
+                    onQuickSearchClick = { showQuickSearch = true }
                 )
 
                 SlideOverHost(
@@ -276,6 +338,26 @@ fun BoardBuddyApp(
                                 onToggleDone = ::toggleAssignmentDone
                             )
 
+                            NavDestination.NOTES -> NotesScreen(
+                                notes = notes,
+                                subjects = subjects,
+                                assignments = assignments,
+                                scheduleBlocks = scheduleBlocks,
+                                attachmentLinks = attachmentLinks,
+                                onOpenNote = { noteId ->
+                                    slideOverStack = SlideOverStack(
+                                        layers = listOf(BoardBuddySlideOver.NoteEditor(noteId = noteId))
+                                    )
+                                },
+                                onCreateNote = { preselectedSubjectId ->
+                                    slideOverStack = SlideOverStack(
+                                        layers = listOf(
+                                            BoardBuddySlideOver.NoteEditor(initialSubjectId = preselectedSubjectId)
+                                        )
+                                    )
+                                }
+                            )
+
                             else -> MilestonePlaceholderScreen(
                                 destination = selectedDestination,
                                 onGoToSubjects = { selectedDestination = NavDestination.SUBJECTS }
@@ -288,10 +370,17 @@ fun BoardBuddyApp(
                                 val item = subjectsWithStats.firstOrNull { it.subject.id == layer.subjectId }
                                 val subjectBlocks = scheduleBlocks.filter { it.subjectId == layer.subjectId }
                                 val subjectAssignments = assignments.filter { it.subjectId == layer.subjectId }
+                                val subjectNotes = notes.filter { it.subjectId == layer.subjectId }
+                                val subjectAttachments = attachmentsForTarget(AttachmentTargetType.SUBJECT, layer.subjectId)
+
                                 SubjectDetailSlideOver(
                                     subjectWithStats = item,
                                     blocksForSubject = subjectBlocks,
                                     assignmentsForSubject = subjectAssignments,
+                                    notesForSubject = subjectNotes,
+                                    attachmentsForSubject = subjectAttachments,
+                                    allAttachmentLinks = attachmentLinks,
+                                    resolveAttachmentPath = attachmentRepository::resolveAttachmentPath,
                                     onClose = { slideOverStack = slideOverStack.pop() },
                                     onEdit = { subjectId ->
                                         slideOverStack = slideOverStack.push(
@@ -300,6 +389,10 @@ fun BoardBuddyApp(
                                     },
                                     onDeleteConfirmed = { subjectId ->
                                         coroutineScope.launch {
+                                            attachmentRepository.cleanupLinksForDeletedTarget(
+                                                AttachmentTargetType.SUBJECT,
+                                                subjectId
+                                            )
                                             val deleted = subjectRepository.deleteSubject(subjectId)
                                             slideOverStack = slideOverStack.clear()
                                             if (deleted) {
@@ -327,7 +420,24 @@ fun BoardBuddyApp(
                                             BoardBuddySlideOver.AssignmentDetail(assignmentId)
                                         )
                                     },
-                                    onToggleAssignmentDone = ::toggleAssignmentDone
+                                    onToggleAssignmentDone = ::toggleAssignmentDone,
+                                    onAddNote = { subjectId ->
+                                        slideOverStack = slideOverStack.push(
+                                            BoardBuddySlideOver.NoteEditor(initialSubjectId = subjectId)
+                                        )
+                                    },
+                                    onOpenNote = { noteId ->
+                                        slideOverStack = slideOverStack.push(
+                                            BoardBuddySlideOver.NoteEditor(noteId = noteId)
+                                        )
+                                    },
+                                    onImportFilesForSubject = { subjectId, paths ->
+                                        importPathsForTarget(AttachmentTargetType.SUBJECT, subjectId, paths)
+                                    },
+                                    onOpenLightbox = { lightboxAttachment = it },
+                                    onRemoveAttachmentFromSubject = { subjectId, att ->
+                                        removeAttachmentFromTarget(AttachmentTargetType.SUBJECT, subjectId, att)
+                                    }
                                 )
                             }
 
@@ -398,10 +508,17 @@ fun BoardBuddyApp(
                                 } else {
                                     emptyList()
                                 }
+                                val blockNotes = notes.filter { it.scheduleBlockId == layer.blockId }
+                                val blockAttachments = attachmentsForTarget(AttachmentTargetType.SCHEDULE_BLOCK, layer.blockId)
+
                                 ScheduleDetailSlideOver(
                                     instance = resolvedInstance,
                                     subject = resolvedInstance?.subjectId?.let { subjectsById[it] },
                                     overlappingInstances = dayOverlaps,
+                                    attachedNotes = blockNotes,
+                                    attachments = blockAttachments,
+                                    allAttachmentLinks = attachmentLinks,
+                                    resolveAttachmentPath = attachmentRepository::resolveAttachmentPath,
                                     onClose = { slideOverStack = slideOverStack.pop() },
                                     onEditOccurrence = { inst ->
                                         slideOverStack = slideOverStack.push(
@@ -430,12 +547,36 @@ fun BoardBuddyApp(
                                     },
                                     onDeleteBlockConfirmed = { blockId ->
                                         coroutineScope.launch {
+                                            attachmentRepository.cleanupLinksForDeletedTarget(
+                                                AttachmentTargetType.SCHEDULE_BLOCK,
+                                                blockId
+                                            )
                                             val deleted = scheduleRepository.deleteBlock(blockId)
                                             slideOverStack = slideOverStack.clear()
                                             if (deleted) {
                                                 snackbarHostState.showSnackbar("Schedule block deleted")
                                             }
                                         }
+                                    },
+                                    onAddNote = { blockId, subjectId ->
+                                        slideOverStack = slideOverStack.push(
+                                            BoardBuddySlideOver.NoteEditor(
+                                                initialSubjectId = subjectId,
+                                                initialScheduleBlockId = blockId
+                                            )
+                                        )
+                                    },
+                                    onOpenNote = { noteId ->
+                                        slideOverStack = slideOverStack.push(
+                                            BoardBuddySlideOver.NoteEditor(noteId = noteId)
+                                        )
+                                    },
+                                    onImportFiles = { blockId, paths ->
+                                        importPathsForTarget(AttachmentTargetType.SCHEDULE_BLOCK, blockId, paths)
+                                    },
+                                    onOpenLightbox = { lightboxAttachment = it },
+                                    onRemoveAttachment = { blockId, att ->
+                                        removeAttachmentFromTarget(AttachmentTargetType.SCHEDULE_BLOCK, blockId, att)
                                     }
                                 )
                             }
@@ -512,9 +653,16 @@ fun BoardBuddyApp(
 
                             is BoardBuddySlideOver.AssignmentDetail -> {
                                 val assignment = assignments.firstOrNull { it.id == layer.assignmentId }
+                                val assignmentNotes = notes.filter { it.assignmentId == layer.assignmentId }
+                                val assignmentAttachments = attachmentsForTarget(AttachmentTargetType.ASSIGNMENT, layer.assignmentId)
+
                                 AssignmentDetailSlideOver(
                                     assignment = assignment,
                                     subject = assignment?.subjectId?.let { subjectsById[it] },
+                                    attachedNotes = assignmentNotes,
+                                    attachments = assignmentAttachments,
+                                    allAttachmentLinks = attachmentLinks,
+                                    resolveAttachmentPath = attachmentRepository::resolveAttachmentPath,
                                     isStackedLayer = depthIndex > 0,
                                     onClose = { slideOverStack = slideOverStack.pop() },
                                     onEdit = { id ->
@@ -530,12 +678,36 @@ fun BoardBuddyApp(
                                     },
                                     onDeleteConfirmed = { id ->
                                         coroutineScope.launch {
+                                            attachmentRepository.cleanupLinksForDeletedTarget(
+                                                AttachmentTargetType.ASSIGNMENT,
+                                                id
+                                            )
                                             val deleted = assignmentRepository.deleteAssignment(id)
                                             slideOverStack = slideOverStack.pop()
                                             if (deleted) {
                                                 snackbarHostState.showSnackbar("Assignment deleted")
                                             }
                                         }
+                                    },
+                                    onAddNote = { assignmentId, subjectId ->
+                                        slideOverStack = slideOverStack.push(
+                                            BoardBuddySlideOver.NoteEditor(
+                                                initialSubjectId = subjectId,
+                                                initialAssignmentId = assignmentId
+                                            )
+                                        )
+                                    },
+                                    onOpenNote = { noteId ->
+                                        slideOverStack = slideOverStack.push(
+                                            BoardBuddySlideOver.NoteEditor(noteId = noteId)
+                                        )
+                                    },
+                                    onImportFiles = { assignmentId, paths ->
+                                        importPathsForTarget(AttachmentTargetType.ASSIGNMENT, assignmentId, paths)
+                                    },
+                                    onOpenLightbox = { lightboxAttachment = it },
+                                    onRemoveAttachment = { assignmentId, att ->
+                                        removeAttachmentFromTarget(AttachmentTargetType.ASSIGNMENT, assignmentId, att)
                                     }
                                 )
                             }
@@ -571,24 +743,164 @@ fun BoardBuddyApp(
                                     }
                                 )
                             }
+
+                            is BoardBuddySlideOver.NoteEditor -> {
+                                val existingNote = layer.noteId?.let { id ->
+                                    notes.firstOrNull { it.id == id }
+                                }
+                                val linkedBlockId = existingNote?.scheduleBlockId ?: layer.initialScheduleBlockId
+                                val linkedAssignmentId = existingNote?.assignmentId ?: layer.initialAssignmentId
+                                val noteAttachments = layer.noteId?.let { id ->
+                                    attachmentsForTarget(AttachmentTargetType.NOTE, id)
+                                }.orEmpty()
+
+                                NoteEditorSlideOver(
+                                    existingNote = existingNote,
+                                    subjects = subjects,
+                                    linkedScheduleBlock = linkedBlockId?.let { id ->
+                                        scheduleBlocks.firstOrNull { it.id == id }
+                                    },
+                                    linkedAssignment = linkedAssignmentId?.let { id ->
+                                        assignments.firstOrNull { it.id == id }
+                                    },
+                                    attachmentsForNote = noteAttachments,
+                                    resolveAttachmentPath = attachmentRepository::resolveAttachmentPath,
+                                    initialSubjectId = layer.initialSubjectId,
+                                    initialScheduleBlockId = layer.initialScheduleBlockId,
+                                    initialAssignmentId = layer.initialAssignmentId,
+                                    isStackedLayer = depthIndex > 0,
+                                    onClose = { slideOverStack = slideOverStack.pop() },
+                                    onSave = { draft, closeAfterSave ->
+                                        coroutineScope.launch {
+                                            if (layer.noteId == null) {
+                                                val created = noteRepository.createNote(draft)
+                                                if (closeAfterSave) {
+                                                    slideOverStack = slideOverStack.pop()
+                                                } else {
+                                                    slideOverStack = slideOverStack.replaceTop(
+                                                        BoardBuddySlideOver.NoteEditor(noteId = created.id)
+                                                    )
+                                                }
+                                                snackbarHostState.showSnackbar("Saved ${created.title}")
+                                            } else {
+                                                val updated = noteRepository.updateNote(layer.noteId, draft)
+                                                if (closeAfterSave) {
+                                                    slideOverStack = slideOverStack.pop()
+                                                }
+                                                if (updated != null) {
+                                                    snackbarHostState.showSnackbar("Updated ${updated.title}")
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onTogglePreviewCheckboxPersist = { noteId, _, draft ->
+                                        coroutineScope.launch {
+                                            noteRepository.updateNote(noteId, draft)
+                                        }
+                                    },
+                                    onDeleteConfirmed = { noteId ->
+                                        coroutineScope.launch {
+                                            attachmentRepository.cleanupLinksForDeletedTarget(
+                                                AttachmentTargetType.NOTE,
+                                                noteId
+                                            )
+                                            val deleted = noteRepository.deleteNote(noteId)
+                                            slideOverStack = slideOverStack.pop()
+                                            if (deleted) {
+                                                snackbarHostState.showSnackbar("Note deleted")
+                                            }
+                                        }
+                                    },
+                                    onImportFilesForNote = { noteId, paths ->
+                                        importPathsForTarget(AttachmentTargetType.NOTE, noteId, paths)
+                                    },
+                                    onOpenLightbox = { lightboxAttachment = it },
+                                    onRemoveAttachment = { noteId, att ->
+                                        removeAttachmentFromTarget(AttachmentTargetType.NOTE, noteId, att)
+                                    }
+                                )
+                            }
                         }
                     }
                 )
             }
         }
 
-        if (showQuickSearchPlaceholder) {
-            AlertDialog(
-                onDismissRequest = { showQuickSearchPlaceholder = false },
-                title = { Text("Quick Search (Ctrl+K)") },
-                text = {
-                    Text("Global instant search across subjects, deadlines, notes, and saved filenames arrives in Milestone 4.")
-                },
-                confirmButton = {
-                    TextButton(onClick = { showQuickSearchPlaceholder = false }) {
-                        Text("Got it")
+        if (showQuickSearch) {
+            QuickSearchDialog(
+                subjects = subjects,
+                assignments = assignments,
+                notes = notes,
+                attachments = attachments,
+                attachmentLinks = attachmentLinks,
+                onDismiss = { showQuickSearch = false },
+                onSelectResult = { result ->
+                    showQuickSearch = false
+                    when (result.kind) {
+                        SearchResultKind.SUBJECT -> {
+                            selectedDestination = NavDestination.SUBJECTS
+                            slideOverStack = SlideOverStack(
+                                layers = listOf(BoardBuddySlideOver.SubjectDetail(result.id))
+                            )
+                        }
+                        SearchResultKind.ASSIGNMENT -> {
+                            selectedDestination = NavDestination.DEADLINES
+                            slideOverStack = SlideOverStack(
+                                layers = listOf(BoardBuddySlideOver.AssignmentDetail(result.id))
+                            )
+                        }
+                        SearchResultKind.NOTE -> {
+                            selectedDestination = NavDestination.NOTES
+                            slideOverStack = SlideOverStack(
+                                layers = listOf(BoardBuddySlideOver.NoteEditor(noteId = result.id))
+                            )
+                        }
+                        SearchResultKind.ATTACHMENT -> {
+                            val att = attachmentsById[result.id]
+                            if (att != null && att.isImage) {
+                                lightboxAttachment = att
+                            } else {
+                                when (result.linkedTargetType) {
+                                    AttachmentTargetType.SUBJECT -> if (result.linkedTargetId != null) {
+                                        selectedDestination = NavDestination.SUBJECTS
+                                        slideOverStack = SlideOverStack(
+                                            layers = listOf(BoardBuddySlideOver.SubjectDetail(result.linkedTargetId))
+                                        )
+                                    }
+                                    AttachmentTargetType.ASSIGNMENT -> if (result.linkedTargetId != null) {
+                                        selectedDestination = NavDestination.DEADLINES
+                                        slideOverStack = SlideOverStack(
+                                            layers = listOf(BoardBuddySlideOver.AssignmentDetail(result.linkedTargetId))
+                                        )
+                                    }
+                                    AttachmentTargetType.NOTE -> if (result.linkedTargetId != null) {
+                                        selectedDestination = NavDestination.NOTES
+                                        slideOverStack = SlideOverStack(
+                                            layers = listOf(BoardBuddySlideOver.NoteEditor(noteId = result.linkedTargetId))
+                                        )
+                                    }
+                                    AttachmentTargetType.SCHEDULE_BLOCK -> if (result.linkedTargetId != null) {
+                                        selectedDestination = NavDestination.SCHEDULE
+                                        slideOverStack = SlideOverStack(
+                                            layers = listOf(BoardBuddySlideOver.ScheduleBlockForm(editingBlockId = result.linkedTargetId))
+                                        )
+                                    }
+                                    null -> if (att != null) {
+                                        PlatformFiles.openInDefaultApp(attachmentRepository.resolveAttachmentPath(att))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
+            )
+        }
+
+        lightboxAttachment?.let { att ->
+            ImageLightboxDialog(
+                attachment = att,
+                path = attachmentRepository.resolveAttachmentPath(att),
+                onDismiss = { lightboxAttachment = null }
             )
         }
     }

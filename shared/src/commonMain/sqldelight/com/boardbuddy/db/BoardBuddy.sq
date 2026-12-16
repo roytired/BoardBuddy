@@ -437,3 +437,193 @@ WHERE id = ?;
 
 deleteAssignmentById:
 DELETE FROM assignment WHERE id = ?;
+
+-- Note queries (Milestone 4)
+
+selectAllNotes:
+SELECT
+    id,
+    title,
+    content_markdown,
+    subject_id,
+    schedule_block_id,
+    assignment_id,
+    created_at,
+    updated_at
+FROM note
+ORDER BY updated_at DESC, title COLLATE NOCASE ASC;
+
+selectNoteById:
+SELECT
+    id,
+    title,
+    content_markdown,
+    subject_id,
+    schedule_block_id,
+    assignment_id,
+    created_at,
+    updated_at
+FROM note
+WHERE id = ?;
+
+selectNotesBySubject:
+SELECT
+    id,
+    title,
+    content_markdown,
+    subject_id,
+    schedule_block_id,
+    assignment_id,
+    created_at,
+    updated_at
+FROM note
+WHERE subject_id = ?
+ORDER BY updated_at DESC, title COLLATE NOCASE ASC;
+
+selectNotesByScheduleBlock:
+SELECT
+    id,
+    title,
+    content_markdown,
+    subject_id,
+    schedule_block_id,
+    assignment_id,
+    created_at,
+    updated_at
+FROM note
+WHERE schedule_block_id = ?
+ORDER BY updated_at DESC, title COLLATE NOCASE ASC;
+
+selectNotesByAssignment:
+SELECT
+    id,
+    title,
+    content_markdown,
+    subject_id,
+    schedule_block_id,
+    assignment_id,
+    created_at,
+    updated_at
+FROM note
+WHERE assignment_id = ?
+ORDER BY updated_at DESC, title COLLATE NOCASE ASC;
+
+insertNote:
+INSERT INTO note (
+    id,
+    title,
+    content_markdown,
+    subject_id,
+    schedule_block_id,
+    assignment_id,
+    created_at,
+    updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+updateNote:
+UPDATE note
+SET
+    title = ?,
+    content_markdown = ?,
+    subject_id = ?,
+    schedule_block_id = ?,
+    assignment_id = ?,
+    updated_at = ?
+WHERE id = ?;
+
+deleteNoteById:
+DELETE FROM note WHERE id = ?;
+
+-- Attachment & attachment_link queries (Milestone 4)
+
+selectAllAttachments:
+SELECT
+    id,
+    original_name,
+    stored_filename,
+    mime_type,
+    size_bytes,
+    sha256,
+    created_at
+FROM attachment
+ORDER BY created_at DESC, original_name COLLATE NOCASE ASC;
+
+selectAttachmentById:
+SELECT
+    id,
+    original_name,
+    stored_filename,
+    mime_type,
+    size_bytes,
+    sha256,
+    created_at
+FROM attachment
+WHERE id = ?;
+
+selectAttachmentBySha256:
+SELECT
+    id,
+    original_name,
+    stored_filename,
+    mime_type,
+    size_bytes,
+    sha256,
+    created_at
+FROM attachment
+WHERE sha256 = ?
+LIMIT 1;
+
+insertAttachment:
+INSERT INTO attachment (
+    id,
+    original_name,
+    stored_filename,
+    mime_type,
+    size_bytes,
+    sha256,
+    created_at
+) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+deleteAttachmentById:
+DELETE FROM attachment WHERE id = ?;
+
+selectAllAttachmentLinks:
+SELECT
+    id,
+    attachment_id,
+    target_type,
+    target_id,
+    created_at
+FROM attachment_link
+ORDER BY created_at DESC;
+
+selectLinksForTarget:
+SELECT
+    id,
+    attachment_id,
+    target_type,
+    target_id,
+    created_at
+FROM attachment_link
+WHERE target_type = ? AND target_id = ?
+ORDER BY created_at DESC;
+
+countLinksForAttachment:
+SELECT COUNT(*) FROM attachment_link WHERE attachment_id = ?;
+
+insertAttachmentLink:
+INSERT OR IGNORE INTO attachment_link (
+    id,
+    attachment_id,
+    target_type,
+    target_id,
+    created_at
+) VALUES (?, ?, ?, ?, ?);
+
+deleteAttachmentLink:
+DELETE FROM attachment_link
+WHERE attachment_id = ? AND target_type = ? AND target_id = ?;
+
+deleteAttachmentLinksForTarget:
+DELETE FROM attachment_link
+WHERE target_type = ? AND target_id = ?;

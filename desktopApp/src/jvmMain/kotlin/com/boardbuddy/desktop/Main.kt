@@ -7,6 +7,8 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.boardbuddy.data.SqlDelightAssignmentRepository
+import com.boardbuddy.data.SqlDelightAttachmentRepository
+import com.boardbuddy.data.SqlDelightNoteRepository
 import com.boardbuddy.data.SqlDelightScheduleRepository
 import com.boardbuddy.data.SqlDelightSubjectRepository
 import com.boardbuddy.db.BoardBuddyDatabase
@@ -15,10 +17,15 @@ import com.boardbuddy.platform.DatabaseDriverFactory
 import com.boardbuddy.ui.BoardBuddyApp
 import kotlinx.coroutines.delay
 import java.awt.Dimension
+import java.nio.file.Files
 
 fun main(args: Array<String>) = application {
     val isSmokeTest = args.contains("--smoke-test")
     val windowState = rememberWindowState(width = 1280.dp, height = 820.dp)
+
+    val smokeTestAttachmentsDir = remember {
+        if (isSmokeTest) Files.createTempDirectory("boardbuddy-smoke-attachments").toFile() else null
+    }
 
     val databaseDriver = remember {
         if (isSmokeTest) {
@@ -40,10 +47,18 @@ fun main(args: Array<String>) = application {
     val assignmentRepository = remember(database) {
         SqlDelightAssignmentRepository(database)
     }
+    val noteRepository = remember(database) {
+        SqlDelightNoteRepository(database)
+    }
+    val attachmentRepository = remember(database) {
+        val attachmentsDir = smokeTestAttachmentsDir?.absolutePath ?: AppPaths.attachmentsDir
+        SqlDelightAttachmentRepository(database, attachmentsDir)
+    }
 
     Window(
         onCloseRequest = {
             databaseDriver.close()
+            smokeTestAttachmentsDir?.deleteRecursively()
             exitApplication()
         },
         title = "BoardBuddy",
@@ -54,7 +69,9 @@ fun main(args: Array<String>) = application {
         BoardBuddyApp(
             subjectRepository = subjectRepository,
             scheduleRepository = scheduleRepository,
-            assignmentRepository = assignmentRepository
+            assignmentRepository = assignmentRepository,
+            noteRepository = noteRepository,
+            attachmentRepository = attachmentRepository
         )
 
         if (isSmokeTest) {
@@ -62,6 +79,7 @@ fun main(args: Array<String>) = application {
                 delay(1000L)
                 println("BOARDBUDDY_SMOKE_TEST_OK")
                 databaseDriver.close()
+                smokeTestAttachmentsDir?.deleteRecursively()
                 exitApplication()
             }
         }

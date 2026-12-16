@@ -47,6 +47,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.boardbuddy.model.Attachment
+import com.boardbuddy.model.AttachmentImportOutcome
+import com.boardbuddy.model.AttachmentLink
+import com.boardbuddy.model.AttachmentTargetType
+import com.boardbuddy.model.Note
 import com.boardbuddy.model.ScheduleBlock
 import com.boardbuddy.model.ScheduleBlockDraft
 import com.boardbuddy.model.ScheduleEngine
@@ -58,7 +63,9 @@ import com.boardbuddy.model.ScheduleValidator
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.ui.attachments.AttachmentSection
 import com.boardbuddy.ui.icons.BoardBuddyIcons
+import com.boardbuddy.ui.notes.NoteSummaryCard
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -74,12 +81,21 @@ fun ScheduleDetailSlideOver(
     instance: ScheduleInstance?,
     subject: Subject?,
     overlappingInstances: List<ScheduleInstance>,
+    attachedNotes: List<Note>,
+    attachments: List<Attachment>,
+    allAttachmentLinks: List<AttachmentLink>,
+    resolveAttachmentPath: (Attachment) -> String,
     onClose: () -> Unit,
     onEditOccurrence: (ScheduleInstance) -> Unit,
     onEditSeries: (blockId: String) -> Unit,
     onCancelOccurrence: (blockId: String, occurrenceDate: LocalDate) -> Unit,
     onRestoreOccurrence: (blockId: String, occurrenceDate: LocalDate) -> Unit,
-    onDeleteBlockConfirmed: (blockId: String) -> Unit
+    onDeleteBlockConfirmed: (blockId: String) -> Unit,
+    onAddNote: (blockId: String, subjectId: String?) -> Unit,
+    onOpenNote: (noteId: String) -> Unit,
+    onImportFiles: suspend (blockId: String, paths: List<String>) -> List<AttachmentImportOutcome>,
+    onOpenLightbox: (Attachment) -> Unit,
+    onRemoveAttachment: (blockId: String, Attachment) -> Unit
 ) {
     if (instance == null) {
         Box(
@@ -341,6 +357,66 @@ fun ScheduleDetailSlideOver(
                     }
                 }
             }
+
+            HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
+
+            // Attached Notes
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Class Notes (${attachedNotes.size})", style = MaterialTheme.typography.titleMedium)
+                    OutlinedButton(
+                        onClick = { onAddNote(instance.blockId, instance.subjectId) },
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Add Note")
+                    }
+                }
+
+                if (attachedNotes.isEmpty()) {
+                    Text(
+                        text = "No notes attached to this class block yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BoardBuddyColors.TextMuted
+                    )
+                } else {
+                    val noteAttCounts = remember(allAttachmentLinks) {
+                        allAttachmentLinks
+                            .filter { it.targetType == AttachmentTargetType.NOTE }
+                            .groupingBy { it.targetId }
+                            .eachCount()
+                    }
+                    attachedNotes.forEach { note ->
+                        NoteSummaryCard(
+                            note = note,
+                            subject = subject,
+                            contextLabel = null,
+                            attachmentCount = noteAttCounts[note.id] ?: 0,
+                            onClick = { onOpenNote(note.id) }
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
+
+            AttachmentSection(
+                attachments = attachments,
+                resolvePath = resolveAttachmentPath,
+                onImportPaths = { paths -> onImportFiles(instance.blockId, paths) },
+                onOpenLightbox = onOpenLightbox,
+                onRemoveAttachment = { att -> onRemoveAttachment(instance.blockId, att) },
+                title = "Class Files & Images"
+            )
         }
     }
 

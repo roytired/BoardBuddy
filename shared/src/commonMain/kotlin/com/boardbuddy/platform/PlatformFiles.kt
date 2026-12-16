@@ -1,0 +1,37 @@
+package com.boardbuddy.platform
+
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+
+/**
+ * Metadata probed from a source file before copying into local BoardBuddy storage.
+ */
+data class SourceFileProbe(
+    val name: String,
+    val sizeBytes: Long,
+    val extension: String
+)
+
+/**
+ * Platform-specific file picking, hashing, copying, image decoding, and native open/reveal operations.
+ */
+expect object PlatformFiles {
+    suspend fun pickFilesForImport(): List<String>
+    fun probeSourceFile(sourcePath: String): SourceFileProbe?
+    fun computeSha256(sourcePath: String): String
+    fun copyIntoAttachments(sourcePath: String, attachmentsDir: String, storedFilename: String): Boolean
+    fun storedFileExists(attachmentsDir: String, storedFilename: String): Boolean
+    fun deleteStoredAttachment(attachmentsDir: String, storedFilename: String): Boolean
+    fun resolveStoredPath(attachmentsDir: String, storedFilename: String): String
+    fun loadImageBitmapSafely(path: String): ImageBitmap?
+    fun openInDefaultApp(path: String): Boolean
+    fun revealInExplorer(path: String): Boolean
+}
+
+/**
+ * Attaches an OS file drag-and-drop target to a composable container.
+ */
+expect fun Modifier.fileDropTarget(
+    onDraggingChange: (Boolean) -> Unit,
+    onFilesDropped: (List<String>) -> Unit
+): Modifier
