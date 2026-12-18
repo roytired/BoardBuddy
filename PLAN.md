@@ -4,43 +4,45 @@
 **BoardBuddy** is an offline-first student companion app designed to help students manage and adjust their class schedules, track assignment deadlines, organize markdown notes, safekeep study files/images locally, and receive offline reminders.
 
 - **Phase 1 (v1 MVP):** Windows Desktop application (built first for rapid daily desktop iteration).
-- **Phase 2:** Android application sharing the same `shared/commonMain` business logic, database schema, and Compose UI components without a rewrite.
+- **Phase 2 (Android Port):** Native Android application (`:androidApp` + `:shared` `androidMain`) sharing the same `shared/commonMain` business logic, database schema, `.boardbuddy` backup format, and Compose UI components without a rewrite.
 - **Visual & UX Direction (Blackboard Ultra-inspired):**
-  - Dark charcoal left navigation rail (`#1F2124`) with 6 destinations: **Today**, **Subjects**, **Schedule**, **Deadlines**, **Notes**, plus **Settings** pinned at the bottom.
-  - Crisp, high-contrast light workspace (`#F4F5F7` canvas, `#FFFFFF` cards).
+  - **Tablet / Desktop (`>= 840.dp`):** Dark charcoal left navigation rail (`#1F2124`) with **Today**, **Subjects**, **Schedule**, **Deadlines**, **Notes**, **Whiteboard**, and pinned **Settings** + Sun/Moon toggle.
+  - **Compact Phones (`< 840.dp`):** Compact Blackboard-dark Top App Bar (Concept 5 emblem, title, **Quick Search**, **Whiteboard**, **Settings**, Sun/Moon toggle) paired with a 5-tab Material 3 Bottom Navigation Bar (**Today**, **Subjects**, **Schedule**, **Deadlines**, **Notes**).
+  - Crisp, high-contrast Light & Dark workspace palettes (`ThemeMode` + 6 curated `ThemePreset`s).
   - Color-coded subject cards with left accent bars.
-  - Stacked Blackboard Ultra slide-over detail panels (max 2 layers deep, `Esc` or backdrop click to dismiss one layer at a time).
-  - Global Quick Search (`Ctrl+K`) across subjects, deadlines, notes, and saved filenames.
+  - Stacked Blackboard Ultra slide-over detail panels (max 2 layers deep, full-width phone sheet with inset/IME handling on compact screens; `Esc`, system Back, or backdrop click to dismiss one layer at a time).
+  - Global Quick Search (top bar button across all platforms + `Ctrl+K` on Desktop) across subjects, deadlines, notes, and saved filenames.
 - **Offline-Only:** No accounts, no cloud backend, no external network calls.
 
 ---
 
 ## 2. Tech Stack & Module Architecture
-- **Language & UI:** Kotlin (`2.3.20`) + Compose Multiplatform (`1.13.0`) + Compose Material 3 (`1.13.0`), targeting JVM 17 bytecode for clean Phase 2 Android compatibility.
-- **Database:** SQLDelight (`2.3.2`) with local SQLite (`sqlite-driver` on Desktop JVM; `android-driver` in Phase 2).
+- **Language & UI:** Kotlin (`2.3.20`) + Compose Multiplatform (`1.13.0`) + Compose Material 3 (`1.13.0`), targeting JVM 17 bytecode across Desktop and Android.
+- **Android Build Config:** Android Gradle Plugin (`9.1.0`) with `com.android.kotlin.multiplatform.library` on `:shared` and `com.android.application` on `:androidApp` (`applicationId = "com.boardbuddy.app"`, `minSdk = 26`, `compileSdk = 37`, `targetSdk = 37`).
+- **Database:** SQLDelight (`2.3.2`) with local SQLite (`sqlite-driver` on Desktop JVM; `android-driver` on Android).
 - **Date/Time & Serialization:** `kotlinx-datetime` (`0.8.0`), `kotlinx-coroutines` (`1.11.0`), `kotlinx-serialization-json` (`1.13.0`).
 - **Build System:** Gradle `9.3.1` with Version Catalog (`gradle/libs.versions.toml`).
 
 ### Module Layout
-- **`shared/` (`commonMain` & `jvmMain`):**
-  - `model/`: Domain entities (`Subject`, `ScheduleBlock`, `ScheduleOverride`, `Assignment`, `Note`, `Attachment`, `AppSetting`), color palette, and validators.
+- **`shared/` (`commonMain`, `jvmMain`, & `androidMain`):**
+  - `model/`: Domain entities (`Subject`, `ScheduleBlock`, `ScheduleOverride`, `Assignment`, `Note`, `Attachment`, `AppSetting`), color palette, `ReminderEngine`, `PlatformCapabilities`, and validators.
   - `db/`: SQLDelight `.sq` schema & queries (`BoardBuddyDatabase`).
-  - `data/`: Repositories and `.boardbuddy` ZIP backup/restore services.
-  - `platform/`: `expect`/`actual` abstractions for local app paths, SQLite driver initialization, UUID/time utilities, and file operations.
-  - `ui/`: Blackboard Ultra theme, custom vector icons, navigation rail, 2-layer `SlideOverHost`, and shared Compose screens/panels.
+  - `data/`: Repositories and cross-platform `.boardbuddy` ZIP backup/restore services (`BackupService.jvm.kt` & `BackupService.android.kt` + shared Archive/Zip-Slip validator).
+  - `platform/`: `expect`/`actual` abstractions for local app paths, SQLite driver initialization, UUID/time utilities, SAF/Desktop file pickers, `FileProvider` viewing, and image decoding (`BitmapFactory` EXIF + downsampling on Android).
+  - `ui/`: Blackboard Ultra theme, pure-vector Concept 5 emblem (`BoardBuddyLogoPainter`) & icons, responsive rail/bottom-bar navigation, 2-layer `SlideOverHost`, and shared Compose screens/panels.
 - **`desktopApp/` (`jvmMain`):**
   - Windows desktop entry point (`Main.kt`), window management, System Tray integration, Windows notifications, startup toggle, drag-and-drop import, and native file open/reveal.
-- *(Phase 2)* **`androidApp/`:**
-  - Android entry point, `WorkManager` reminders, SAF file picker, and bottom-bar adaptation of `shared/` screens.
+- **`androidApp/` (`main` & `test`):**
+  - Android entry point (`BoardBuddyApplication`, `BoardBuddyAppContainer`, `singleTop` `MainActivity` with edge-to-edge + `adjustResize`), `SafFilePickerBridge`, `FileProvider` manifest setup, self-rescheduling `WorkManager` reminders (`ReminderWorker`, `ReminderScheduler`, `ReminderSystemReceiver`), notification channels + API 33+ `POST_NOTIFICATIONS` permission flow, adaptive vector launcher icons synced with Concept 5 SVG, and Compose Preview gallery.
 
 ### Local Storage & Portable Backup
-- **App Data Root (`%LOCALAPPDATA%\BoardBuddy\`):**
+- **App Data Root (`%LOCALAPPDATA%\BoardBuddy\` on Windows; app-private `filesDir` on Android):**
   - `data/boardbuddy.db` — local SQLite database.
-  - `attachments/<uuid>.<ext>` — copied images, PDFs, and study documents (with original name, MIME type, size, and SHA-256 stored in SQLite; orphan cleanup on unlink/delete).
+  - `attachments/<uuid>.<ext>` — copied images, PDFs, and study documents (with original name, MIME type, size, and SHA-256 stored in SQLite; 50 MB guardrail including streaming SAF enforcement; orphan cleanup on unlink/delete).
   - `backups/` — exported `.boardbuddy` archives and automatic pre-restore safety snapshots.
 - **Backup Format (`.boardbuddy` ZIP):**
-  - Bundles a clean SQLite snapshot + `manifest.json` (schema version, timestamp) + `attachments/` directory.
-  - **Restore Mode:** Replace Restore — validates archive, saves an automatic pre-restore safety snapshot, and replaces active data cleanly with zero sync-conflict edge cases.
+  - Bundles a clean SQLite snapshot (`VACUUM INTO` on Desktop and Android 11+, WAL checkpoint + `journal_mode=DELETE` snapshot fallback on Android 8–10) + `manifest.json` (schema version, timestamp) + `attachments/` directory.
+  - **Restore Mode:** Replace Restore — validates archive & Zip-Slip safety, saves an automatic pre-restore safety snapshot, swaps active data cleanly with rollback on failure, and maintains 100% Desktop ↔ Android cross-platform portability.
 
 ---
 
@@ -109,15 +111,25 @@ Each milestone ends with runnable compilation, automated unit tests, and a deskt
 
 ---
 
-## 5. Explicitly Deferred (Post-v1)
-- Android UI target (`androidApp/`, `WorkManager` notifications, SAF picker) — **Phase 2**
-- Cloud accounts / sync / smart-merge conflict resolution
-- Drag-to-move and edge drag-to-resize on the weekly schedule grid
-- Embedded in-app PDF viewer
-- Subject archiving, persistent saved whiteboard pages, and Windows `.msi` installer packaging
+## 5. Phase 2 Development Roadmap — Android Port (Milestones A1–A6)
+
+- **Milestone A1 — Gradle, AGP & KMP Target Setup:** Added `com.android.kotlin.multiplatform.library` to `:shared`, created `:androidApp` (`applicationId = "com.boardbuddy.app"`, `minSdk = 26`, `compileSdk = 37`, `targetSdk = 37`), configured `AndroidManifest.xml`, `FileProvider`, adaptive Concept 5 launcher icons, and verified Android Lint + debug APK assembly.
+- **Milestone A2 — Android Platform `expect`/`actual` Layer (`shared/src/androidMain`):** Implemented `AppPaths`, `DatabaseDriverFactory` (`AndroidSqliteDriver` with `PRAGMA foreign_keys = ON`), SAF `OpenDocument`/`CreateDocument` `PlatformFiles` bridge (50 MB streaming cap, SHA-256, EXIF-aware image downsampling, dynamic `FileProvider` authority), and cross-platform `BackupService.android.kt` with host unit tests.
+- **Milestone A3 — Adaptive Mobile Shell & Navigation:** Added responsive window classes (`< 840.dp` phone Top App Bar + 5-tab Bottom Bar vs. `>= 840.dp` Blackboard Ultra NavigationRail), full-width phone `SlideOverHost` with edge-to-edge + `imePadding()`, and layered Android predictive Back handling (`ImageLightboxDialog` → `QuickSearchDialog` → `SlideOverStack` → root tab).
+- **Milestone A4 — Mobile Screen Ergonomics & Previews:** Adapted `ScheduleScreen` (Day default on `< 720.dp` + scrollable Week with sticky hours gutter), `WhiteboardScreen` (primary `down.id` palm-rejection pointer tracking, `40.dp+` toolbar targets, capability-gated shortcut hints), `NotesScreen`/`NoteEditorSlideOver` keyboard ergonomics, `SettingsScreen` via `PlatformCapabilities`, and Compose Previews across `320dp @ 2.0x`, `411dp` Light/Dark, and `900dp` tablet.
+- **Milestone A5 — Offline Background Reminders & Deep-Linking:** Extended `ReminderEngine.findNextReminderTrigger(...)`, implemented notification channels, `ReminderNotifier` (API 33+ `POST_NOTIFICATIONS` + Settings Test Notification), self-rescheduling `WorkManager` `OneTimeWorkRequest`s (`ReminderWorker`/`ReminderScheduler`), `Boot/Time/Timezone` receiver, and one-shot cold/warm deep-linking on `singleTop` `MainActivity` with `ReminderEngineTest` and `ReminderScheduleMathTest` (`tr-TR` locale verified).
+- **Milestone A6 — Live Emulator QA, Cross-Platform Round-Trip & CI:** Live `Medium_Phone_API_37.0` emulator QA (including Test Notification shade tap across warm & cold starts and rotation persistence), bidirectional Windows Desktop ↔ Android `.boardbuddy` ZIP backup round-trip verification, updated docs (`PLAN.md`, `AGENTS.md`), and `.github/workflows/build-android.yml`.
 
 ---
 
-## 6. Git Workflow
-- Keep all active v1 development on the **`beta`** branch (no extra feature branches).
-- Verify (`:shared:jvmTest`, `:desktopApp:compileKotlinJvm`, and `:desktopApp:run --args="--smoke-test"`) before committing each milestone on `beta`.
+## 6. Explicitly Deferred (Post-Phase 2)
+- Cloud accounts / sync / smart-merge conflict resolution
+- Drag-to-move and edge drag-to-resize on the weekly schedule grid
+- Embedded in-app PDF viewer
+- Subject archiving and persistent saved whiteboard pages
+
+---
+
+## 7. Git Workflow
+- Keep active development on the **`beta`** branch (no extra feature branches unless asked; no merge/push without explicit approval).
+- Before committing, verify Desktop (`:shared:jvmTest --rerun-tasks`, `:desktopApp:compileKotlinJvm`, `:desktopApp:run --args="--smoke-test"`) and Android (`:shared:testAndroidHostTest --rerun-tasks`, `tr-TR` `:androidApp:testDebugUnitTest --rerun-tasks --no-configuration-cache`, `:androidApp:lintDebug`, `:androidApp:assembleDebug`).

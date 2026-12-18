@@ -28,6 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -218,7 +220,16 @@ fun BoardBuddyApp(
         }
     }
 
-    var selectedDestination by remember { mutableStateOf(NavDestination.TODAY) }
+    var selectedDestination by rememberSaveable(
+        stateSaver = Saver(
+            save = { it.name },
+            restore = { savedName ->
+                NavDestination.entries.firstOrNull { it.name == savedName } ?: NavDestination.TODAY
+            }
+        )
+    ) {
+        mutableStateOf(NavDestination.TODAY)
+    }
     var slideOverStack by remember { mutableStateOf(SlideOverStack<BoardBuddySlideOver>()) }
     var showQuickSearch by remember { mutableStateOf(false) }
     var lightboxAttachment by remember { mutableStateOf<Attachment?>(null) }

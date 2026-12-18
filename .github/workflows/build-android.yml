@@ -1,0 +1,104 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - beta
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+      - beta
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components and accept licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER=""
+          if [[ -n "${ANDROID_HOME:-}" && -x "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" ]]; then
+            SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          elif [[ -n "${ANDROID_SDK_ROOT:-}" && -x "${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" ]]; then
+            SDKMANAGER="${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SEARCH_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+            SDKMANAGER="$(find "$SEARCH_ROOT" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+          fi
+
+          if [[ -z "$SDKMANAGER" || ! -x "$SDKMANAGER" ]]; then
+            echo "Error: sdkmanager executable not found under ANDROID_HOME/ANDROID_SDK_ROOT." >&2
+            exit 1
+          fi
+
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          set -o pipefail
+
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-37.0" "build-tools;36.0.0"
+
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          set -o pipefail
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Run shared JVM tests
+        run: ./gradlew :shared:jvmTest --rerun-tasks --no-daemon
+
+      - name: Run shared Android host tests
+        run: ./gradlew :shared:testAndroidHostTest --rerun-tasks --no-daemon
+
+      - name: Run Android unit tests
+        run: ./gradlew :androidApp:testDebugUnitTest --rerun-tasks --no-daemon
+
+      - name: Run Android unit tests under tr-TR locale
+        env:
+          JAVA_TOOL_OPTIONS: "-Duser.language=tr -Duser.country=TR"
+        run: ./gradlew :androidApp:testDebugUnitTest --rerun-tasks --no-configuration-cache --no-daemon
+
+      - name: Run Android Lint
+        run: ./gradlew :androidApp:lintDebug --no-daemon
+
+      - name: Build Android debug APK
+        run: ./gradlew :androidApp:assembleDebug --no-daemon
+
+      - name: Upload Android debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BoardBuddy-android-debug-apk
+          path: androidApp/build/outputs/apk/debug/androidApp-debug.apk
+          if-no-files-found: error
+
+      - name: Upload Android Lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BoardBuddy-android-lint-report
+          path: androidApp/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
