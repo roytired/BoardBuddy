@@ -1,0 +1,13 @@
+package com.boardbuddy.android
+
+import android.app.Application
+import com.boardbuddy.platform.AndroidPlatformContext
+import com.boardbuddy.platform.AppPaths
+
+class BoardBuddyApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        AndroidPlatformContext.initialize(this)
+        AppPaths.ensureDirectories()
+    }
+}

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.72"
+        android:scaleY="0.72">
+        <!-- Second 'b' -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M543,354h81v440h-81z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M543,627a152,167 0 1,0 304,0a152,167 0 1,0 -304,0z" />
+        <path
+            android:fillColor="#16213E"
+            android:pathData="M625,627a70,86 0 1,0 140,0a70,86 0 1,0 -140,0z" />
+
+        <!-- Interlocking Curved Gap -->
+        <path
+            android:fillColor="#16213E"
+            android:pathData="M296,627a165,183 0 1,0 330,0a165,183 0 1,0 -330,0z" />
+
+        <!-- First 'b' -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M310,400h80v394h-80z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M310,627a151,167 0 1,0 302,0a151,167 0 1,0 -302,0z" />
+        <path
+            android:fillColor="#16213E"
+            android:pathData="M391,627a70,86 0 1,0 140,0a70,86 0 1,0 -140,0z" />
+
+        <!-- Cap-to-Stem Separation -->
+        <path
+            android:fillColor="#16213E"
+            android:pathData="M230,424L342,462L448,404L438,340L225,360Z" />
+
+        <!-- Mortarboard Crown -->
+        <path
+            android:fillColor="#508DFC"
+            android:pathData="M234,352L334,390L426,336L436,392L342,444L242,410Z" />
+
+        <!-- Diamond-to-Crown Separation -->
+        <path
+            android:fillColor="#16213E"
+            android:pathData="M134,326L332,370L502,258L506,276L334,388L130,344Z" />
+
+        <!-- Mortarboard Top Diamond -->
+        <path
+            android:fillColor="#508DFC"
+            android:pathData="M304,225L494,263L332,372L142,330Z" />
+
+        <!-- Amber Tassel Cord & Bookmark Ribbon -->
+        <path
+            android:pathData="M316,294L215,346L215,476"
+            android:strokeWidth="14"
+            android:strokeColor="#F59E0B"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#F59E0B"
+            android:pathData="M204,474L226,474L231,492L231,598L215,580L199,598L199,492Z" />
+    </group>
+</vector>

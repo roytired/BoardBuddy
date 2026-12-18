@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Academic mortarboard top diamond -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,3L2,8.2L12,13.4L22,8.2L12,3Z" />
+    <!-- Mortarboard lower crown -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M6,12.1V16.6C6,18.7 8.7,20.2 12,20.2C15.3,20.2 18,18.7 18,16.6V12.1L12,15.2L6,12.1Z" />
+    <!-- Bookmark tassel -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M20,10.2V16.8L21,18L22,16.8V10.2H20Z" />
+</vector>

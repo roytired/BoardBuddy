@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.72"
+        android:scaleY="0.72">
+        <!-- Second 'b' with hollow counter (evenOdd) -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M543,354h81v145a152,167 0 1,1 -81,277v18h-81v-440zM625,627a70,86 0 1,0 140,0a70,86 0 1,0 -140,0z" />
+        <!-- First 'b' with hollow counter (evenOdd) -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M310,432l80,26v40a151,167 0 1,1 -80,280v16h-80v-362zM391,627a70,86 0 1,0 140,0a70,86 0 1,0 -140,0z" />
+        <!-- Mortarboard Crown -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M234,352L334,390L426,336L436,392L342,444L242,410Z" />
+        <!-- Mortarboard Top Diamond -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M304,225L494,263L332,372L142,330Z" />
+        <!-- Tassel Cord & Bookmark Ribbon -->
+        <path
+            android:pathData="M316,294L215,346L215,476"
+            android:strokeWidth="14"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M204,474L226,474L231,492L231,598L215,580L199,598L199,492Z" />
+    </group>
+</vector>
