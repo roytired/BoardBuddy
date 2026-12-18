@@ -162,6 +162,10 @@ actual object PlatformFiles {
         return File(attachmentsDir, storedFilename).absolutePath
     }
 
+    actual fun displayNameForPath(path: String): String {
+        return File(path).name.ifBlank { path }
+    }
+
     actual fun loadImageBitmapSafely(path: String): ImageBitmap? = runCatching {
         val file = File(path)
         if (!file.exists() || !file.isFile) return null

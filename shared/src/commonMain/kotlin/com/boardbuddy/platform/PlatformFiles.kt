@@ -25,6 +25,7 @@ expect object PlatformFiles {
     fun storedFileExists(attachmentsDir: String, storedFilename: String): Boolean
     fun deleteStoredAttachment(attachmentsDir: String, storedFilename: String): Boolean
     fun resolveStoredPath(attachmentsDir: String, storedFilename: String): String
+    fun displayNameForPath(path: String): String
     fun loadImageBitmapSafely(path: String): ImageBitmap?
     fun openInDefaultApp(path: String): Boolean
     fun revealInExplorer(path: String): Boolean

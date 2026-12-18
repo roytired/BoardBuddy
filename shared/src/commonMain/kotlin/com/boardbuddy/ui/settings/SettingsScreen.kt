@@ -396,8 +396,14 @@ fun SettingsScreen(
                                         ?: return@launch
                                     val res = onExportBackup(targetPath)
                                     backupBanner = when (res) {
-                                        is BackupExportResult.Success -> false to
-                                            "Exported backup (${AttachmentConstants.formatFileSize(res.sizeBytes)}, ${res.attachmentCount} file(s)) to ${res.outputPath}"
+                                        is BackupExportResult.Success -> {
+                                            val displayTarget = if (res.outputPath.startsWith("content://")) {
+                                                PlatformFiles.displayNameForPath(res.outputPath)
+                                            } else {
+                                                res.outputPath
+                                            }
+                                            false to "Exported backup (${AttachmentConstants.formatFileSize(res.sizeBytes)}, ${res.attachmentCount} file(s)) to $displayTarget"
+                                        }
                                         is BackupExportResult.Failure -> true to "Export failed: ${res.reason}"
                                     }
                                 } finally {
@@ -481,12 +487,17 @@ fun SettingsScreen(
     }
 
     pendingRestorePath?.let { zipPath ->
+        val displayZipName = if (zipPath.startsWith("content://")) {
+            PlatformFiles.displayNameForPath(zipPath)
+        } else {
+            zipPath
+        }
         AlertDialog(
             onDismissRequest = { pendingRestorePath = null },
             title = { Text("Restore from .boardbuddy backup?") },
             text = {
                 Text(
-                    "Replace Restore will replace your current subjects, schedule, deadlines, notes, and saved files with the contents of:\n$zipPath\n\nBoardBuddy will automatically save a pre-restore safety snapshot to your backups folder first.",
+                    "Replace Restore will replace your current subjects, schedule, deadlines, notes, and saved files with the contents of:\n$displayZipName\n\nBoardBuddy will automatically save a pre-restore safety snapshot to your backups folder first.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
