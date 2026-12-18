@@ -20,7 +20,10 @@ import com.boardbuddy.model.BackupRestoreResult
 import com.boardbuddy.platform.AppPaths
 import com.boardbuddy.platform.DatabaseDriverFactory
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.ui.BoardBuddyDeepLink
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +36,9 @@ import kotlinx.coroutines.withContext
  * Process-scoped holder for the active SQLite driver, serialized write mutex, repositories,
  * and backup export / Replace Restore lifecycle across Activity and background workers.
  */
-class BoardBuddyAppContainer {
+class BoardBuddyAppContainer(
+    private val onBackupRestored: () -> Unit = {}
+) {
 
     data class DatabaseSession(
         val generation: Int,
@@ -48,6 +53,8 @@ class BoardBuddyAppContainer {
         val settingsRepository: SettingsRepository
     )
 
+    val reminderScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
     private val lifecycleMutex = Mutex()
     private var nextGeneration = 1
 
@@ -57,8 +64,19 @@ class BoardBuddyAppContainer {
     private val _pendingPostRestoreMessage = MutableStateFlow<String?>(null)
     val pendingPostRestoreMessage: StateFlow<String?> = _pendingPostRestoreMessage.asStateFlow()
 
+    private val _pendingDeepLink = MutableStateFlow<BoardBuddyDeepLink?>(null)
+    val pendingDeepLink: StateFlow<BoardBuddyDeepLink?> = _pendingDeepLink.asStateFlow()
+
     fun consumePostRestoreMessage() {
         _pendingPostRestoreMessage.value = null
+    }
+
+    fun publishDeepLink(link: BoardBuddyDeepLink) {
+        _pendingDeepLink.value = link
+    }
+
+    fun consumeDeepLink() {
+        _pendingDeepLink.value = null
     }
 
     suspend fun exportBackup(outputZipPath: String): BackupExportResult = lifecycleMutex.withLock {
@@ -106,6 +124,7 @@ class BoardBuddyAppContainer {
                 is BackupRestoreResult.Success -> {
                     _pendingPostRestoreMessage.value =
                         "Backup restored cleanly (${result.restoredAttachmentCount} attachment(s))."
+                    onBackupRestored()
                 }
                 is BackupRestoreResult.Failure -> {
                     if (driverWasClosed) {

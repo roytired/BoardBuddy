@@ -3,6 +3,8 @@ package com.boardbuddy.model
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ReminderEngineTest {
@@ -183,5 +185,162 @@ class ReminderEngineTest {
         )
         assertEquals(1, caughtWithDstLookback.size)
         assertTrue(caughtWithDstLookback.first().title.contains("DST Deadline"))
+        assertEquals(skippedHourTask.id, caughtWithDstLookback.first().targetId)
+    }
+
+    @Test
+    fun findNextReminderTriggerSelectsEarliestAcrossClassesAssignmentsOverridesAndMutedState() {
+        val recurringClass = ScheduleBlock(
+            id = "blk-wed",
+            subjectId = subjectCs.id,
+            title = "Wednesday Seminar",
+            location = "Room 101",
+            isRecurring = true,
+            dayOfWeek = 3, // Wednesday 2026-12-16
+            specificDate = null,
+            startMinute = 14 * 60, // 2:00 PM -> 15m lead triggers at 1:45 PM
+            endMinute = 15 * 60,
+            colorHex = "#1565C0",
+            reminderMinutesBefore = 15,
+            reminderMuted = false,
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+        val earlierAssignment = Assignment(
+            id = "asg-early",
+            subjectId = subjectCs.id,
+            title = "Quiz Prep",
+            description = "",
+            dueDate = today,
+            dueMinute = 12 * 60, // 12:00 PM -> 60m offset triggers at 11:00 AM
+            status = AssignmentStatus.TODO,
+            priority = AssignmentPriority.HIGH,
+            reminderOffsetsMinutes = listOf(60),
+            reminderMuted = false,
+            completedAt = null,
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+
+        val settings = AppSettings()
+        val earliest = ReminderEngine.findNextReminderTrigger(
+            blocks = listOf(recurringClass),
+            overrides = emptyList(),
+            assignments = listOf(earlierAssignment),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = settings,
+            today = today,
+            currentMinute = 9 * 60,
+            firedKeys = emptySet()
+        )
+        assertNotNull(earliest)
+        assertEquals(ReminderKind.ASSIGNMENT_DEADLINE, earliest.kind)
+        assertEquals(today, earliest.triggerDate)
+        assertEquals(11 * 60, earliest.triggerMinute)
+
+        // Once the earlier assignment key has fired, next trigger advances to Wednesday Seminar
+        val afterFirstFired = ReminderEngine.findNextReminderTrigger(
+            blocks = listOf(recurringClass),
+            overrides = emptyList(),
+            assignments = listOf(earlierAssignment),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = settings,
+            today = today,
+            currentMinute = 9 * 60,
+            firedKeys = setOf(earliest.dedupKey)
+        )
+        assertNotNull(afterFirstFired)
+        assertEquals(ReminderKind.CLASS_SESSION, afterFirstFired.kind)
+        assertEquals(13 * 60 + 45, afterFirstFired.triggerMinute)
+
+        // Canceling today's class occurrence skips it to next week's occurrence
+        val cancelToday = ScheduleOverride(
+            id = "ov-wed",
+            blockId = recurringClass.id,
+            occurrenceDate = today,
+            isCanceled = true,
+            overrideDate = null,
+            overrideTitle = null,
+            overrideLocation = null,
+            overrideStartMinute = null,
+            overrideEndMinute = null,
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+        val afterCancel = ReminderEngine.findNextReminderTrigger(
+            blocks = listOf(recurringClass),
+            overrides = listOf(cancelToday),
+            assignments = listOf(earlierAssignment),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = settings,
+            today = today,
+            currentMinute = 9 * 60,
+            firedKeys = setOf(earliest.dedupKey)
+        )
+        assertNotNull(afterCancel)
+        assertEquals(LocalDate(2026, 12, 23), afterCancel.triggerDate)
+
+        // Muting global reminders returns null
+        assertNull(
+            ReminderEngine.findNextReminderTrigger(
+                blocks = listOf(recurringClass),
+                overrides = emptyList(),
+                assignments = listOf(earlierAssignment),
+                subjectsById = mapOf(subjectCs.id to subjectCs),
+                settings = settings.copy(remindersMuted = true),
+                today = today,
+                currentMinute = 9 * 60,
+                firedKeys = emptySet()
+            )
+        )
+    }
+
+    @Test
+    fun findNextReminderTriggerCatchesDozeDelayedTriggerAndPopulatesClassDeepLinkFields() {
+        val classSoon = ScheduleBlock(
+            id = "blk-soon",
+            subjectId = subjectCs.id,
+            title = "Algorithm Lab",
+            location = "Lab 2",
+            isRecurring = false,
+            dayOfWeek = null,
+            specificDate = today,
+            startMinute = 10 * 60, // 10:00 AM -> 30m lead triggers at 9:30 AM
+            endMinute = 11 * 60,
+            colorHex = "#1565C0",
+            reminderMinutesBefore = 30,
+            reminderMuted = false,
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+
+        val dueList = ReminderEngine.evaluateDueReminders(
+            blocks = listOf(classSoon),
+            overrides = emptyList(),
+            assignments = emptyList(),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = AppSettings(),
+            today = today,
+            currentMinute = 9 * 60 + 40, // 9:40 AM -> 10 min after 9:30 trigger, still before 10:00 start
+            firedKeys = emptySet(),
+            lookbackMinutes = 65
+        )
+        assertEquals(1, dueList.size)
+        assertEquals(classSoon.id, dueList.first().targetId)
+        assertEquals(today, dueList.first().occurrenceDate)
+
+        val next = ReminderEngine.findNextReminderTrigger(
+            blocks = listOf(classSoon),
+            overrides = emptyList(),
+            assignments = emptyList(),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = AppSettings(),
+            today = today,
+            currentMinute = 9 * 60 + 40,
+            firedKeys = emptySet(),
+            lookbackMinutes = 65
+        )
+        assertNotNull(next)
+        assertEquals(9 * 60 + 30, next.triggerMinute)
     }
 }

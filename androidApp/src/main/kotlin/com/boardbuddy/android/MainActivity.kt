@@ -23,11 +23,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.boardbuddy.android.reminders.NotificationDispatchResult
+import com.boardbuddy.android.reminders.ReminderChannels
+import com.boardbuddy.android.reminders.ReminderDeepLinkIntent
+import com.boardbuddy.android.reminders.ReminderNotifier
+import com.boardbuddy.android.reminders.ReminderScheduler
 import com.boardbuddy.model.AppSettings
 import com.boardbuddy.model.NotificationPermissionStatus
 import com.boardbuddy.model.PlatformCapabilities
@@ -49,6 +54,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AndroidPlatformContext.initialize(applicationContext)
         AppPaths.ensureDirectories()
+        ReminderChannels.ensureChannels(applicationContext)
 
         SafFilePickerBridge(this).also {
             safPickerBridge = it
@@ -63,6 +69,8 @@ class MainActivity : ComponentActivity() {
         notificationPermissionStatusState.value = resolveNotificationPermissionStatus()
 
         val container = (application as BoardBuddyApplication).container
+        handleDeepLinkIntent(intent, container)
+
         val lightNavDarkScrim = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -72,7 +80,25 @@ class MainActivity : ComponentActivity() {
         setContent {
             val activeSession by container.session.collectAsState()
             val postRestoreMessage by container.pendingPostRestoreMessage.collectAsState()
+            val pendingDeepLink by container.pendingDeepLink.collectAsState()
             val permissionStatus by notificationPermissionStatusState
+
+            var startupPromptAttempted by rememberSaveable { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                if (!startupPromptAttempted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    startupPromptAttempted = true
+                    val prefs = getSharedPreferences("boardbuddy_prefs", MODE_PRIVATE)
+                    val alreadyPrompted = prefs.getBoolean("notif_permission_prompted", false)
+                    val granted = ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!alreadyPrompted && !granted) {
+                        requestNotificationPermissionLauncher?.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        prefs.edit().putBoolean("notif_permission_prompted", true).apply()
+                    }
+                }
+            }
 
             var lastKnownSettings by remember { mutableStateOf(AppSettings()) }
             val observedSettings by remember(activeSession) {
@@ -131,6 +157,26 @@ class MainActivity : ComponentActivity() {
                         initialSettings = lastKnownSettings,
                         initialBannerMessage = postRestoreMessage,
                         onConsumeInitialBannerMessage = container::consumePostRestoreMessage,
+                        pendingDeepLink = pendingDeepLink,
+                        onConsumeDeepLink = container::consumeDeepLink,
+                        onReminderDataChanged = {
+                            ReminderScheduler.syncScheduleAsync(applicationContext)
+                        },
+                        onSendTestNotification = {
+                            when (val res = ReminderNotifier.postTestNotification(this@MainActivity)) {
+                                NotificationDispatchResult.Posted -> "Test notification sent"
+                                NotificationDispatchResult.PermissionRequired -> {
+                                    requestNotificationPermission()
+                                    "Allow notifications to receive BoardBuddy reminders"
+                                }
+                                NotificationDispatchResult.DisabledInSettings -> {
+                                    openAppNotificationSettings()
+                                    "Enable notifications in Android Settings"
+                                }
+                                is NotificationDispatchResult.Failed ->
+                                    "Test notification failed: ${res.reason}"
+                            }
+                        },
                         onRequestNotificationPermission = ::requestNotificationPermission,
                         onOpenNotificationSettings = ::openAppNotificationSettings,
                         onTopBarIsDarkChanged = { topBarIsDark = it },
@@ -159,9 +205,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val container = (application as BoardBuddyApplication).container
+        handleDeepLinkIntent(intent, container)
+    }
+
     override fun onResume() {
         super.onResume()
         notificationPermissionStatusState.value = resolveNotificationPermissionStatus()
+        ReminderScheduler.syncScheduleAsync(applicationContext)
     }
 
     override fun onDestroy() {
@@ -174,8 +228,15 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    private fun handleDeepLinkIntent(intent: Intent?, container: BoardBuddyAppContainer) {
+        val deepLink = ReminderDeepLinkIntent.parseAndConsumeDeepLink(intent)
+        if (deepLink != null) {
+            container.publishDeepLink(deepLink)
+        }
+    }
+
     private fun resolveNotificationPermissionStatus(): NotificationPermissionStatus {
-        val areEnabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        val areEnabled = ReminderChannels.areAnyReminderChannelsEnabled(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 this,

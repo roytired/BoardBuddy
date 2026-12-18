@@ -17,6 +17,19 @@ data class DueReminder(
     val kind: ReminderKind,
     val title: String,
     val message: String,
+    val triggerEpochMinute: Long,
+    val targetId: String? = null,
+    val occurrenceDate: LocalDate? = null
+)
+
+/**
+ * Next upcoming reminder trigger timestamp in local calendar date/minute coordinates.
+ */
+data class ScheduledReminderTrigger(
+    val dedupKey: String,
+    val kind: ReminderKind,
+    val triggerDate: LocalDate,
+    val triggerMinute: Int,
     val triggerEpochMinute: Long
 )
 
@@ -28,6 +41,89 @@ object ReminderEngine {
 
     fun epochDayMinute(date: LocalDate, minuteOfDay: Int): Long =
         date.toEpochDays() * 1440L + minuteOfDay
+
+    fun epochDayMinuteToLocalDateAndMinute(epochMinute: Long): Pair<LocalDate, Int> {
+        val epochDay = epochMinute.floorDiv(1440L)
+        val minuteOfDay = (epochMinute - epochDay * 1440L).toInt()
+        return LocalDate.fromEpochDays(epochDay.toInt()) to minuteOfDay
+    }
+
+    fun findNextReminderTrigger(
+        blocks: List<ScheduleBlock>,
+        overrides: List<ScheduleOverride>,
+        assignments: List<Assignment>,
+        subjectsById: Map<String, Subject>,
+        settings: AppSettings,
+        today: LocalDate,
+        currentMinute: Int,
+        firedKeys: Set<String>,
+        horizonDays: Int = 14,
+        lookbackMinutes: Int = 65
+    ): ScheduledReminderTrigger? {
+        if (settings.remindersMuted) return null
+
+        val nowAbs = epochDayMinute(today, currentMinute)
+        val windowStart = nowAbs - lookbackMinutes.coerceAtLeast(0)
+        val horizonEndDate = today.plus(horizonDays.coerceAtLeast(1), DateTimeUnit.DAY)
+        val horizonEndAbs = epochDayMinute(horizonEndDate, 23 * 60 + 59)
+
+        val candidates = mutableListOf<ScheduledReminderTrigger>()
+
+        val expandedClasses = ScheduleEngine.expandRange(
+            blocks = blocks,
+            overrides = overrides,
+            subjectsById = subjectsById,
+            startDate = today,
+            endDate = horizonEndDate
+        )
+        for (inst in expandedClasses) {
+            if (inst.reminderMuted) continue
+            val leadMinutes = (inst.reminderMinutesBefore ?: settings.defaultClassReminderMinutes)
+                .coerceAtLeast(0)
+            val startAbs = epochDayMinute(inst.effectiveDate, inst.startMinute)
+            val triggerAbs = startAbs - leadMinutes
+            val key = "class:${inst.blockId}:${inst.originalOccurrenceDate}:${inst.effectiveDate}:${inst.startMinute}:$leadMinutes"
+            if (key !in firedKeys &&
+                triggerAbs in windowStart..horizonEndAbs &&
+                (triggerAbs >= nowAbs || nowAbs <= startAbs)
+            ) {
+                val (triggerDate, triggerMinute) = epochDayMinuteToLocalDateAndMinute(triggerAbs)
+                candidates += ScheduledReminderTrigger(
+                    dedupKey = key,
+                    kind = ReminderKind.CLASS_SESSION,
+                    triggerDate = triggerDate,
+                    triggerMinute = triggerMinute,
+                    triggerEpochMinute = triggerAbs
+                )
+            }
+        }
+
+        for (assignment in assignments) {
+            if (assignment.status == AssignmentStatus.DONE || assignment.reminderMuted) continue
+            val offsets = assignment.reminderOffsetsMinutes ?: settings.defaultAssignmentReminderOffsets
+            val dueAbs = epochDayMinute(assignment.dueDate, assignment.dueMinute)
+
+            for (offset in offsets) {
+                if (offset < 0) continue
+                val triggerAbs = dueAbs - offset
+                val key = "asg:${assignment.id}:${assignment.dueDate}:${assignment.dueMinute}:$offset"
+                if (key !in firedKeys && triggerAbs in windowStart..horizonEndAbs) {
+                    val (triggerDate, triggerMinute) = epochDayMinuteToLocalDateAndMinute(triggerAbs)
+                    candidates += ScheduledReminderTrigger(
+                        dedupKey = key,
+                        kind = ReminderKind.ASSIGNMENT_DEADLINE,
+                        triggerDate = triggerDate,
+                        triggerMinute = triggerMinute,
+                        triggerEpochMinute = triggerAbs
+                    )
+                }
+            }
+        }
+
+        return candidates.minWithOrNull(
+            compareBy<ScheduledReminderTrigger>({ it.triggerEpochMinute }, { it.dedupKey })
+        )
+    }
 
     fun evaluateDueReminders(
         blocks: List<ScheduleBlock>,
@@ -72,7 +168,9 @@ object ReminderEngine {
                         kind = ReminderKind.CLASS_SESSION,
                         title = "${inst.title} ($leadLabel)",
                         message = "$timeText$locationSuffix",
-                        triggerEpochMinute = triggerAbs
+                        triggerEpochMinute = triggerAbs,
+                        targetId = inst.blockId,
+                        occurrenceDate = inst.originalOccurrenceDate
                     )
                 }
             }
@@ -99,7 +197,9 @@ object ReminderEngine {
                             kind = ReminderKind.ASSIGNMENT_DEADLINE,
                             title = "$subjectPrefix${assignment.title}",
                             message = "$leadText (${ScheduleEngine.formatShortDate(assignment.dueDate)} at $dueTime)",
-                            triggerEpochMinute = triggerAbs
+                            triggerEpochMinute = triggerAbs,
+                            targetId = assignment.id,
+                            occurrenceDate = null
                         )
                     }
                 }

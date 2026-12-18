@@ -322,6 +322,9 @@ fun main(args: Array<String>) = application {
                                     type = Notification.Type.Info
                                 )
                             )
+                            "Test notification sent"
+                        } else {
+                            "System Tray notifications are unavailable on this session."
                         }
                     },
                     initialBannerMessage = pendingPostRestoreMessage,

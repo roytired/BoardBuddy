@@ -130,6 +130,17 @@ sealed interface BoardBuddySlideOver {
     ) : BoardBuddySlideOver
 }
 
+sealed interface BoardBuddyDeepLink {
+    data class OpenScheduleBlock(
+        val blockId: String,
+        val originalOccurrenceDate: LocalDate
+    ) : BoardBuddyDeepLink
+
+    data class OpenAssignment(val assignmentId: String) : BoardBuddyDeepLink
+
+    data class OpenDestination(val destination: NavDestination) : BoardBuddyDeepLink
+}
+
 /**
  * Root Compose UI shared across Desktop (v1) and Phase 2 Android targets.
  */
@@ -145,12 +156,15 @@ fun BoardBuddyApp(
     initialSettings: AppSettings = AppSettings(),
     initialBannerMessage: String? = null,
     onConsumeInitialBannerMessage: () -> Unit = {},
+    pendingDeepLink: BoardBuddyDeepLink? = null,
+    onConsumeDeepLink: () -> Unit = {},
+    onReminderDataChanged: () -> Unit = {},
     onRegisterShortcuts: (
         toggleQuickSearch: () -> Unit,
         handleEscape: () -> Boolean,
         handleWhiteboardUndoRedo: (isRedo: Boolean) -> Boolean
     ) -> Unit = { _, _, _ -> },
-    onSendTestNotification: () -> Unit = {},
+    onSendTestNotification: () -> String? = { "Test notification sent" },
     onToggleWindowsStartup: suspend (Boolean) -> Result<Unit> = { Result.success(Unit) },
     onRequestNotificationPermission: () -> Unit = {},
     onOpenNotificationSettings: () -> Unit = {},
@@ -210,6 +224,36 @@ fun BoardBuddyApp(
     var lightboxAttachment by remember { mutableStateOf<Attachment?>(null) }
     var whiteboardState by remember { mutableStateOf(WhiteboardState()) }
 
+    LaunchedEffect(pendingDeepLink) {
+        val link = pendingDeepLink ?: return@LaunchedEffect
+        onConsumeDeepLink()
+        lightboxAttachment = null
+        showQuickSearch = false
+        when (link) {
+            is BoardBuddyDeepLink.OpenScheduleBlock -> {
+                selectedDestination = NavDestination.SCHEDULE
+                slideOverStack = SlideOverStack(
+                    layers = listOf(
+                        BoardBuddySlideOver.ScheduleDetail(
+                            blockId = link.blockId,
+                            originalOccurrenceDate = link.originalOccurrenceDate
+                        )
+                    )
+                )
+            }
+            is BoardBuddyDeepLink.OpenAssignment -> {
+                selectedDestination = NavDestination.DEADLINES
+                slideOverStack = SlideOverStack(
+                    layers = listOf(BoardBuddySlideOver.AssignmentDetail(link.assignmentId))
+                )
+            }
+            is BoardBuddyDeepLink.OpenDestination -> {
+                selectedDestination = link.destination
+                slideOverStack = slideOverStack.clear()
+            }
+        }
+    }
+
     fun handleWhiteboardUndoRedo(isRedo: Boolean): Boolean {
         val isWhiteboardFocused = selectedDestination == NavDestination.WHITEBOARD &&
             !showQuickSearch &&
@@ -262,6 +306,7 @@ fun BoardBuddyApp(
         coroutineScope.launch {
             val nextStatus = AssignmentEngine.toggleDoneStatus(assignment.status)
             assignmentRepository.updateAssignmentStatus(assignment.id, nextStatus)
+            onReminderDataChanged()
         }
     }
 
@@ -503,6 +548,7 @@ fun BoardBuddyApp(
                                     coroutineScope.launch {
                                         val restored = scheduleRepository.restoreOccurrence(blockId, occurrenceDate)
                                         if (restored) {
+                                            onReminderDataChanged()
                                             snackbarHostState.showSnackbar("Session restored")
                                         }
                                     }
@@ -587,13 +633,16 @@ fun BoardBuddyApp(
                                 onUpdateSettings = { transform ->
                                     coroutineScope.launch {
                                         settingsRepository.updateSettings(transform)
+                                        onReminderDataChanged()
                                     }
                                 },
                                 onToggleWindowsStartup = onToggleWindowsStartup,
                                 onSendTestNotification = {
-                                    onSendTestNotification()
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("Test notification sent")
+                                    val feedback = onSendTestNotification()
+                                    if (feedback != null) {
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar(feedback)
+                                        }
                                     }
                                 },
                                 onRequestNotificationPermission = onRequestNotificationPermission,
@@ -638,6 +687,7 @@ fun BoardBuddyApp(
                                             val deleted = subjectRepository.deleteSubject(subjectId)
                                             slideOverStack = slideOverStack.clear()
                                             if (deleted) {
+                                                onReminderDataChanged()
                                                 snackbarHostState.showSnackbar("Subject deleted")
                                             }
                                         }
@@ -707,6 +757,7 @@ fun BoardBuddyApp(
                                             )
                                             slideOverStack = slideOverStack.pop()
                                             if (updated != null) {
+                                                onReminderDataChanged()
                                                 coroutineScope.launch {
                                                     snackbarHostState.showSnackbar("Updated ${updated.code}")
                                                 }
@@ -778,6 +829,7 @@ fun BoardBuddyApp(
                                     onCancelOccurrence = { blockId, occurrenceDate ->
                                         coroutineScope.launch {
                                             scheduleRepository.cancelOccurrence(blockId, occurrenceDate)
+                                            onReminderDataChanged()
                                             slideOverStack = slideOverStack.clear()
                                             snackbarHostState.showSnackbar(
                                                 "Canceled session on ${ScheduleEngine.formatShortDate(occurrenceDate)}"
@@ -787,6 +839,7 @@ fun BoardBuddyApp(
                                     onRestoreOccurrence = { blockId, occurrenceDate ->
                                         coroutineScope.launch {
                                             scheduleRepository.restoreOccurrence(blockId, occurrenceDate)
+                                            onReminderDataChanged()
                                             snackbarHostState.showSnackbar("Reverted session to weekly series")
                                         }
                                     },
@@ -799,6 +852,7 @@ fun BoardBuddyApp(
                                             val deleted = scheduleRepository.deleteBlock(blockId)
                                             slideOverStack = slideOverStack.clear()
                                             if (deleted) {
+                                                onReminderDataChanged()
                                                 snackbarHostState.showSnackbar("Schedule block deleted")
                                             }
                                         }
@@ -846,6 +900,7 @@ fun BoardBuddyApp(
                                     onSave = { draft ->
                                         if (layer.editingBlockId == null) {
                                             val created = scheduleRepository.createBlock(draft)
+                                            onReminderDataChanged()
                                             slideOverStack = slideOverStack.pop()
                                             coroutineScope.launch {
                                                 snackbarHostState.showSnackbar("Added ${created.title}")
@@ -857,6 +912,7 @@ fun BoardBuddyApp(
                                             )
                                             var nextStack = slideOverStack.pop()
                                             if (updated != null) {
+                                                onReminderDataChanged()
                                                 val topDetail = nextStack.layers.lastOrNull() as? BoardBuddySlideOver.ScheduleDetail
                                                 if (topDetail != null && topDetail.blockId == updated.id) {
                                                     val newOccurrenceDate = when {
@@ -899,6 +955,7 @@ fun BoardBuddyApp(
                                                 blockId = layer.instance.blockId,
                                                 occurrenceDate = layer.instance.originalOccurrenceDate
                                             )
+                                            onReminderDataChanged()
                                             slideOverStack = slideOverStack.pop()
                                             snackbarHostState.showSnackbar("Reverted session to weekly series")
                                         }
@@ -909,6 +966,7 @@ fun BoardBuddyApp(
                                             occurrenceDate = layer.instance.originalOccurrenceDate,
                                             draft = draft
                                         )
+                                        onReminderDataChanged()
                                         slideOverStack = slideOverStack.pop()
                                         coroutineScope.launch {
                                             snackbarHostState.showSnackbar(
@@ -944,6 +1002,7 @@ fun BoardBuddyApp(
                                     onChangeStatus = { id, newStatus ->
                                         coroutineScope.launch {
                                             assignmentRepository.updateAssignmentStatus(id, newStatus)
+                                            onReminderDataChanged()
                                             snackbarHostState.showSnackbar("Marked ${newStatus.label}")
                                         }
                                     },
@@ -956,6 +1015,7 @@ fun BoardBuddyApp(
                                             val deleted = assignmentRepository.deleteAssignment(id)
                                             slideOverStack = slideOverStack.pop()
                                             if (deleted) {
+                                                onReminderDataChanged()
                                                 snackbarHostState.showSnackbar("Assignment deleted")
                                             }
                                         }
@@ -998,6 +1058,7 @@ fun BoardBuddyApp(
                                     onSave = { draft ->
                                         if (layer.editingAssignmentId == null) {
                                             val created = assignmentRepository.createAssignment(draft)
+                                            onReminderDataChanged()
                                             slideOverStack = slideOverStack.pop()
                                             coroutineScope.launch {
                                                 snackbarHostState.showSnackbar("Created ${created.title}")
@@ -1009,6 +1070,7 @@ fun BoardBuddyApp(
                                             )
                                             slideOverStack = slideOverStack.pop()
                                             if (updated != null) {
+                                                onReminderDataChanged()
                                                 coroutineScope.launch {
                                                     snackbarHostState.showSnackbar("Updated ${updated.title}")
                                                 }
