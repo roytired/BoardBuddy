@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,6 +55,8 @@ import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.deadlines.AssignmentRowCard
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyWindowSize
+import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 import kotlinx.datetime.LocalDate
 
 /**
@@ -93,114 +96,225 @@ fun TodayScreen(
     }
 
     val dayName = ScheduleEngine.dayOfWeekFullLabel(ScheduleEngine.isoDayOfWeek(today))
+    val isCompact = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(BoardBuddyColors.WorkspaceBg)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 32.dp, vertical = 26.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .padding(
+                horizontal = if (isCompact) 16.dp else 32.dp,
+                vertical = if (isCompact) 16.dp else 26.dp
+            ),
+        verticalArrangement = Arrangement.spacedBy(if (isCompact) 16.dp else 20.dp)
     ) {
         // Activity Stream Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Today",
-                    style = MaterialTheme.typography.headlineMedium
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "$dayName, ${ScheduleEngine.formatShortDate(today)}, ${today.year} • Offline Activity Stream",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+        if (isCompact) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column {
+                    Text(
+                        text = "Today",
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "$dayName, ${ScheduleEngine.formatShortDate(today)}, ${today.year} • Offline Stream",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onQuickAddSubject,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Subject", maxLines = 1)
+                    }
+
+                    OutlinedButton(
+                        onClick = { onQuickAddScheduleBlock(today) },
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Class / Block", maxLines = 1)
+                    }
+
+                    Button(
+                        onClick = { onQuickAddAssignment(today) },
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BoardBuddyColors.BrandPrimary,
+                            contentColor = BoardBuddyColors.OnBrandPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("New Assignment", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
             }
-
-            Spacer(modifier = Modifier.width(16.dp))
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                OutlinedButton(
-                    onClick = onQuickAddSubject,
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Icon(
-                        imageVector = BoardBuddyIcons.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Today",
+                        style = MaterialTheme.typography.headlineMedium
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Subject")
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "$dayName, ${ScheduleEngine.formatShortDate(today)}, ${today.year} • Offline Activity Stream",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
 
-                OutlinedButton(
-                    onClick = { onQuickAddScheduleBlock(today) },
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Icon(
-                        imageVector = BoardBuddyIcons.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Class / Block")
-                }
+                Spacer(modifier = Modifier.width(16.dp))
 
-                Button(
-                    onClick = { onQuickAddAssignment(today) },
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = BoardBuddyColors.BrandPrimary,
-                        contentColor = BoardBuddyColors.OnBrandPrimary
-                    ),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = BoardBuddyIcons.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("New Assignment", fontWeight = FontWeight.SemiBold)
+                    OutlinedButton(
+                        onClick = onQuickAddSubject,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Subject")
+                    }
+
+                    OutlinedButton(
+                        onClick = { onQuickAddScheduleBlock(today) },
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Class / Block")
+                    }
+
+                    Button(
+                        onClick = { onQuickAddAssignment(today) },
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BoardBuddyColors.BrandPrimary,
+                            contentColor = BoardBuddyColors.OnBrandPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("New Assignment", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
 
-        // KPI Summary Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            TodayKpiCard(
-                label = "Classes Today",
-                value = summary.todayClasses.size.toString(),
-                accent = BoardBuddyColors.BrandPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            TodayKpiCard(
-                label = "Due Today",
-                value = summary.dueTodayAssignments.size.toString(),
-                accent = BoardBuddyColors.BrandPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            TodayKpiCard(
-                label = "Overdue",
-                value = summary.overdueAssignments.size.toString(),
-                accent = if (summary.overdueAssignments.isNotEmpty()) BoardBuddyColors.Danger else BoardBuddyColors.TextSecondary,
-                modifier = Modifier.weight(1f)
-            )
-            TodayKpiCard(
-                label = "Completed",
-                value = summary.completedCount.toString(),
-                accent = BoardBuddyColors.Success,
-                modifier = Modifier.weight(1f)
-            )
+        // KPI Summary Row (2x2 grid on compact phones, 4-across on wide screens)
+        if (isCompact) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TodayKpiCard(
+                        label = "Classes Today",
+                        value = summary.todayClasses.size.toString(),
+                        accent = BoardBuddyColors.BrandPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TodayKpiCard(
+                        label = "Due Today",
+                        value = summary.dueTodayAssignments.size.toString(),
+                        accent = BoardBuddyColors.BrandPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TodayKpiCard(
+                        label = "Overdue",
+                        value = summary.overdueAssignments.size.toString(),
+                        accent = if (summary.overdueAssignments.isNotEmpty()) BoardBuddyColors.Danger else BoardBuddyColors.TextSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TodayKpiCard(
+                        label = "Completed",
+                        value = summary.completedCount.toString(),
+                        accent = BoardBuddyColors.Success,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                TodayKpiCard(
+                    label = "Classes Today",
+                    value = summary.todayClasses.size.toString(),
+                    accent = BoardBuddyColors.BrandPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                TodayKpiCard(
+                    label = "Due Today",
+                    value = summary.dueTodayAssignments.size.toString(),
+                    accent = BoardBuddyColors.BrandPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                TodayKpiCard(
+                    label = "Overdue",
+                    value = summary.overdueAssignments.size.toString(),
+                    accent = if (summary.overdueAssignments.isNotEmpty()) BoardBuddyColors.Danger else BoardBuddyColors.TextSecondary,
+                    modifier = Modifier.weight(1f)
+                )
+                TodayKpiCard(
+                    label = "Completed",
+                    value = summary.completedCount.toString(),
+                    accent = BoardBuddyColors.Success,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
         // Two-Column Activity Stream Body
@@ -283,18 +397,21 @@ private fun TodayKpiCard(
         color = BoardBuddyColors.SurfaceCard,
         border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = value,
-                fontSize = 24.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
-                color = accent
+                color = accent,
+                maxLines = 1
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = label,
                 fontSize = 12.sp,
-                color = BoardBuddyColors.TextSecondary
+                color = BoardBuddyColors.TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

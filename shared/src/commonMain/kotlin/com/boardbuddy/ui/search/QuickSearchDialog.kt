@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.boardbuddy.model.Assignment
 import com.boardbuddy.model.Attachment
 import com.boardbuddy.model.AttachmentLink
@@ -59,6 +62,7 @@ import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.LocalPlatformCapabilities
 
 /**
  * Global `Ctrl+K` quick search modal searching across Subjects, Deadlines, Notes, and saved Attachments.
@@ -75,6 +79,7 @@ fun QuickSearchDialog(
 ) {
     var query by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
+    val capabilities = LocalPlatformCapabilities.current
 
     val results = remember(query, subjects, assignments, notes, attachments, attachmentLinks) {
         QuickSearchEngine.search(
@@ -91,10 +96,16 @@ fun QuickSearchDialog(
         focusRequester.requestFocus()
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 24.dp)
+                .widthIn(max = 580.dp)
+                .imePadding()
                 .onPreviewKeyEvent { keyEvent ->
                     if (keyEvent.type == KeyEventType.KeyDown &&
                         (keyEvent.key == Key.Escape || (keyEvent.isCtrlPressed && keyEvent.key == Key.K))
@@ -162,7 +173,11 @@ fun QuickSearchDialog(
                         ) {
                             Text("Quick Jump", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "Type a course code, assignment title, note keyword, or filename. Press Esc to close.",
+                                text = if (capabilities.supportsKeyboardShortcuts) {
+                                    "Type a course code, assignment title, note keyword, or filename. Press Esc to close."
+                                } else {
+                                    "Type a course code, assignment title, note keyword, or filename."
+                                },
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }

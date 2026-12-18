@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.boardbuddy.model.Assignment
@@ -66,6 +67,8 @@ import com.boardbuddy.ui.attachments.AttachmentSection
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.notes.NoteSummaryCard
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyWindowSize
+import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -131,6 +134,9 @@ fun AssignmentDetailSlideOver(
         ?: BoardBuddyColors.AttachmentTag
     var showDeleteDialog by remember { mutableStateOf(false) }
 
+    val isCompact = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
+    val hPad = if (isCompact) 16.dp else 24.dp
+
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -142,7 +148,7 @@ fun AssignmentDetailSlideOver(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 18.dp),
+                .padding(horizontal = hPad, vertical = if (isCompact) 14.dp else 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -160,9 +166,9 @@ fun AssignmentDetailSlideOver(
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Surface(
                             color = if (subject != null) accentColor else BoardBuddyColors.SurfaceMuted,
@@ -180,10 +186,12 @@ fun AssignmentDetailSlideOver(
                         PriorityBadge(priority = assignment.priority)
                         StatusBadge(status = assignment.status)
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = assignment.title,
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -201,8 +209,10 @@ fun AssignmentDetailSlideOver(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Edit")
+                    if (!isCompact) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Edit")
+                    }
                 }
 
                 IconButton(onClick = { showDeleteDialog = true }) {
@@ -230,7 +240,7 @@ fun AssignmentDetailSlideOver(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+                .padding(hPad),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             // Instant Status Switcher
@@ -488,6 +498,9 @@ fun AssignmentFormSlideOver(
     val accentColor = selectedSubject?.let { SubjectColorPalette.parseHexColor(it.colorHex) }
         ?: BoardBuddyColors.BrandPrimary
 
+    val isCompactForm = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
+    val formHPad = if (isCompactForm) 16.dp else 24.dp
+
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -499,7 +512,7 @@ fun AssignmentFormSlideOver(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 18.dp),
+                .padding(horizontal = formHPad, vertical = if (isCompactForm) 14.dp else 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -519,11 +532,15 @@ fun AssignmentFormSlideOver(
                 Column {
                     Text(
                         text = if (existingAssignment == null) "New Assignment" else "Edit Assignment",
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "Set due date, priority, status, and reminder timing",
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -543,7 +560,7 @@ fun AssignmentFormSlideOver(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+                .padding(formHPad),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Subject Selector

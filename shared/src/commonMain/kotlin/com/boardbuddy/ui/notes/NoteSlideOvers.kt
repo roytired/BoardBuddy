@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,6 +74,8 @@ import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.ui.attachments.AttachmentSection
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyWindowSize
+import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 import kotlinx.coroutines.launch
 
 internal fun validatePreviewCheckboxToggle(draft: NoteDraft): NoteValidationErrors =
@@ -135,6 +140,8 @@ fun NoteEditorSlideOver(
         }
     }
 
+    val isCompact = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
+    val hPad = if (isCompact) 16.dp else 24.dp
     val selectedSubject = subjectId?.let { id -> subjects.firstOrNull { it.id == id } }
     val accentColor = selectedSubject?.let { SubjectColorPalette.parseHexColor(it.colorHex) }
         ?: BoardBuddyColors.BrandPrimary
@@ -148,96 +155,203 @@ fun NoteEditorSlideOver(
         )
 
         // Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
+        if (isCompact) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = hPad, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (isStackedLayer) {
-                    IconButton(onClick = onClose) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.ArrowBack,
-                            contentDescription = "Back"
-                        )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (isStackedLayer) {
+                            IconButton(onClick = onClose) {
+                                Icon(
+                                    imageVector = BoardBuddyIcons.ArrowBack,
+                                    contentDescription = "Back"
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (existingNote == null) "New Note" else "Edit Note",
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = when {
+                                    linkedAssignment != null -> "Attached to Deadline: ${linkedAssignment.title}"
+                                    linkedScheduleBlock != null -> "Attached to Class: ${linkedScheduleBlock.title}"
+                                    selectedSubject != null -> "${selectedSubject.code} — ${selectedSubject.name}"
+                                    else -> "Standalone Markdown Note"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (existingNote != null) {
+                            IconButton(onClick = { showDeleteDialog = true }) {
+                                Icon(
+                                    imageVector = BoardBuddyIcons.Delete,
+                                    contentDescription = "Delete note",
+                                    tint = BoardBuddyColors.Danger
+                                )
+                            }
+                        }
+
+                        IconButton(onClick = onClose) {
+                            Icon(
+                                imageVector = BoardBuddyIcons.Close,
+                                contentDescription = "Close panel",
+                                tint = BoardBuddyColors.TextSecondary
+                            )
+                        }
                     }
                 }
-                Column {
-                    Text(
-                        text = if (existingNote == null) "New Note" else "Edit Note",
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                    Text(
-                        text = when {
-                            linkedAssignment != null -> "Attached to Deadline: ${linkedAssignment.title}"
-                            linkedScheduleBlock != null -> "Attached to Class: ${linkedScheduleBlock.title}"
-                            selectedSubject != null -> "${selectedSubject.code} — ${selectedSubject.name}"
-                            else -> "Standalone Markdown Note"
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = !isPreviewMode,
+                        onClick = { isPreviewMode = false },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = BoardBuddyIcons.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
                         },
-                        style = MaterialTheme.typography.bodyMedium
+                        label = { Text("Edit") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
+                            selectedLabelColor = BoardBuddyColors.BrandPrimary
+                        )
+                    )
+                    FilterChip(
+                        selected = isPreviewMode,
+                        onClick = { isPreviewMode = true },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = BoardBuddyIcons.Eye,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        label = { Text("Preview") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
+                            selectedLabelColor = BoardBuddyColors.BrandPrimary
+                        )
                     )
                 }
             }
-
+        } else {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                FilterChip(
-                    selected = !isPreviewMode,
-                    onClick = { isPreviewMode = false },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = BoardBuddyIcons.Edit,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (isStackedLayer) {
+                        IconButton(onClick = onClose) {
+                            Icon(
+                                imageVector = BoardBuddyIcons.ArrowBack,
+                                contentDescription = "Back"
+                            )
+                        }
+                    }
+                    Column {
+                        Text(
+                            text = if (existingNote == null) "New Note" else "Edit Note",
+                            style = MaterialTheme.typography.titleLarge
                         )
-                    },
-                    label = { Text("Edit") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                        selectedLabelColor = BoardBuddyColors.BrandPrimary
-                    )
-                )
-                FilterChip(
-                    selected = isPreviewMode,
-                    onClick = { isPreviewMode = true },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = BoardBuddyIcons.Eye,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    },
-                    label = { Text("Preview") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                        selectedLabelColor = BoardBuddyColors.BrandPrimary
-                    )
-                )
-
-                if (existingNote != null) {
-                    IconButton(onClick = { showDeleteDialog = true }) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.Delete,
-                            contentDescription = "Delete note",
-                            tint = BoardBuddyColors.Danger
+                        Text(
+                            text = when {
+                                linkedAssignment != null -> "Attached to Deadline: ${linkedAssignment.title}"
+                                linkedScheduleBlock != null -> "Attached to Class: ${linkedScheduleBlock.title}"
+                                selectedSubject != null -> "${selectedSubject.code} — ${selectedSubject.name}"
+                                else -> "Standalone Markdown Note"
+                            },
+                            style = MaterialTheme.typography.bodyMedium
                         )
                     }
                 }
 
-                IconButton(onClick = onClose) {
-                    Icon(
-                        imageVector = BoardBuddyIcons.Close,
-                        contentDescription = "Close panel",
-                        tint = BoardBuddyColors.TextSecondary
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = !isPreviewMode,
+                        onClick = { isPreviewMode = false },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = BoardBuddyIcons.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        label = { Text("Edit") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
+                            selectedLabelColor = BoardBuddyColors.BrandPrimary
+                        )
                     )
+                    FilterChip(
+                        selected = isPreviewMode,
+                        onClick = { isPreviewMode = true },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = BoardBuddyIcons.Eye,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        label = { Text("Preview") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
+                            selectedLabelColor = BoardBuddyColors.BrandPrimary
+                        )
+                    )
+
+                    if (existingNote != null) {
+                        IconButton(onClick = { showDeleteDialog = true }) {
+                            Icon(
+                                imageVector = BoardBuddyIcons.Delete,
+                                contentDescription = "Delete note",
+                                tint = BoardBuddyColors.Danger
+                            )
+                        }
+                    }
+
+                    IconButton(onClick = onClose) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.Close,
+                            contentDescription = "Close panel",
+                            tint = BoardBuddyColors.TextSecondary
+                        )
+                    }
                 }
             }
         }
@@ -249,7 +363,7 @@ fun NoteEditorSlideOver(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+                .padding(hPad),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Linked Subject Selector
@@ -314,29 +428,62 @@ fun NoteEditorSlideOver(
                     border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    FlowRow(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        MarkdownToolbarAction.entries.forEach { action ->
-                            OutlinedButton(
-                                onClick = {
-                                    val (updated, newCursor) = MarkdownEngine.insertSyntax(
-                                        text = contentField.text,
-                                        selectionStart = contentField.selection.start,
-                                        selectionEnd = contentField.selection.end,
-                                        action = action
-                                    )
-                                    contentField = TextFieldValue(
-                                        text = updated,
-                                        selection = TextRange(newCursor)
-                                    )
-                                    revalidateIfNeeded(currentDraft().copy(contentMarkdown = updated))
-                                },
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(action.label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    if (isCompact) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            MarkdownToolbarAction.entries.forEach { action ->
+                                OutlinedButton(
+                                    onClick = {
+                                        val (updated, newCursor) = MarkdownEngine.insertSyntax(
+                                            text = contentField.text,
+                                            selectionStart = contentField.selection.start,
+                                            selectionEnd = contentField.selection.end,
+                                            action = action
+                                        )
+                                        contentField = TextFieldValue(
+                                            text = updated,
+                                            selection = TextRange(newCursor)
+                                        )
+                                        revalidateIfNeeded(currentDraft().copy(contentMarkdown = updated))
+                                    },
+                                    shape = RoundedCornerShape(6.dp),
+                                    modifier = Modifier.heightIn(min = 40.dp)
+                                ) {
+                                    Text(action.label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        }
+                    } else {
+                        FlowRow(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            MarkdownToolbarAction.entries.forEach { action ->
+                                OutlinedButton(
+                                    onClick = {
+                                        val (updated, newCursor) = MarkdownEngine.insertSyntax(
+                                            text = contentField.text,
+                                            selectionStart = contentField.selection.start,
+                                            selectionEnd = contentField.selection.end,
+                                            action = action
+                                        )
+                                        contentField = TextFieldValue(
+                                            text = updated,
+                                            selection = TextRange(newCursor)
+                                        )
+                                        revalidateIfNeeded(currentDraft().copy(contentMarkdown = updated))
+                                    },
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(action.label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                }
                             }
                         }
                     }
@@ -352,7 +499,7 @@ fun NoteEditorSlideOver(
                     placeholder = {
                         Text("# Lecture Notes\n- Key takeaway\n- [ ] Review Chapter 4")
                     },
-                    minLines = 9,
+                    minLines = if (isCompact) 6 else 9,
                     maxLines = 18,
                     isError = errors.contentError != null,
                     supportingText = errors.contentError?.let { msg -> { Text(msg) } },
@@ -455,7 +602,7 @@ fun NoteEditorSlideOver(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = hPad, vertical = if (isCompact) 12.dp else 16.dp),
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {

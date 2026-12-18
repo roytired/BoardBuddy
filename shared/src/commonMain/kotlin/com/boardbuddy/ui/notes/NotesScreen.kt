@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -60,6 +61,8 @@ import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyWindowSize
+import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 
 private enum class NoteScopeFilter(val label: String) {
     ALL("All Notes"),
@@ -83,6 +86,7 @@ fun NotesScreen(
     onCreateNote: (preselectedSubjectId: String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isCompact = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
     var searchQuery by remember { mutableStateOf("") }
     var scopeFilter by remember { mutableStateOf(NoteScopeFilter.ALL) }
     var selectedSubjectId by remember { mutableStateOf<String?>(null) }
@@ -129,48 +133,61 @@ fun NotesScreen(
         modifier = modifier
             .fillMaxSize()
             .background(BoardBuddyColors.WorkspaceBg)
-            .padding(horizontal = 32.dp, vertical = 26.dp)
+            .padding(
+                horizontal = if (isCompact) 16.dp else 32.dp,
+                vertical = if (isCompact) 16.dp else 26.dp
+            )
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+        if (isCompact) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Notes",
-                        style = MaterialTheme.typography.headlineMedium
-                    )
-                    Surface(
-                        color = BoardBuddyColors.BrandPrimarySoft,
-                        shape = RoundedCornerShape(999.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "${notes.size}",
-                            color = BoardBuddyColors.BrandPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            text = "Notes",
+                            style = MaterialTheme.typography.headlineSmall
                         )
+                        Surface(
+                            color = BoardBuddyColors.BrandPrimarySoft,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = "${notes.size}",
+                                color = BoardBuddyColors.BrandPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = { onCreateNote(selectedSubjectId) },
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BoardBuddyColors.BrandPrimary,
+                            contentColor = BoardBuddyColors.OnBrandPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("New Note", fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Write Markdown notes with interactive checklists and attach offline images or study files.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
 
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
                 if (notes.isNotEmpty()) {
                     OutlinedTextField(
                         value = searchQuery,
@@ -185,7 +202,7 @@ fun NotesScreen(
                             )
                         },
                         singleLine = true,
-                        modifier = Modifier.widthIn(min = 230.dp, max = 290.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(8.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = BoardBuddyColors.SurfaceCard,
@@ -195,23 +212,90 @@ fun NotesScreen(
                         )
                     )
                 }
-
-                Button(
-                    onClick = { onCreateNote(selectedSubjectId) },
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = BoardBuddyColors.BrandPrimary,
-                        contentColor = BoardBuddyColors.OnBrandPrimary
-                    ),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                ) {
-                    Icon(
-                        imageVector = BoardBuddyIcons.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Notes",
+                            style = MaterialTheme.typography.headlineMedium
+                        )
+                        Surface(
+                            color = BoardBuddyColors.BrandPrimarySoft,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = "${notes.size}",
+                                color = BoardBuddyColors.BrandPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Write Markdown notes with interactive checklists and attach offline images or study files.",
+                        style = MaterialTheme.typography.bodyMedium
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("New Note", fontWeight = FontWeight.SemiBold)
+                }
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (notes.isNotEmpty()) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Filter notes...", fontSize = 13.sp) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = BoardBuddyIcons.Search,
+                                    contentDescription = null,
+                                    tint = BoardBuddyColors.TextMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            singleLine = true,
+                            modifier = Modifier.widthIn(min = 230.dp, max = 290.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = BoardBuddyColors.SurfaceCard,
+                                unfocusedContainerColor = BoardBuddyColors.SurfaceCard,
+                                focusedBorderColor = BoardBuddyColors.BrandPrimary,
+                                unfocusedBorderColor = BoardBuddyColors.BorderSubtle
+                            )
+                        )
+                    }
+
+                    Button(
+                        onClick = { onCreateNote(selectedSubjectId) },
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BoardBuddyColors.BrandPrimary,
+                            contentColor = BoardBuddyColors.OnBrandPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("New Note", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -266,7 +350,7 @@ fun NotesScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(if (isCompact) 14.dp else 20.dp))
 
         when {
             notes.isEmpty() -> {
@@ -297,9 +381,9 @@ fun NotesScreen(
             }
             else -> {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 310.dp),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    columns = GridCells.Adaptive(minSize = if (isCompact) 260.dp else 310.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (isCompact) 12.dp else 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isCompact) 12.dp else 18.dp),
                     contentPadding = PaddingValues(bottom = 24.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {

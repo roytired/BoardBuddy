@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.boardbuddy.model.Attachment
@@ -68,6 +69,8 @@ import com.boardbuddy.ui.attachments.AttachmentSection
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.notes.NoteSummaryCard
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyWindowSize
+import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -78,6 +81,7 @@ import kotlinx.datetime.plus
  * Layer 1 Blackboard Ultra slide-over for viewing a scheduled session and choosing between
  * single-occurrence adjustments and whole-series edits.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScheduleDetailSlideOver(
     instance: ScheduleInstance?,
@@ -131,6 +135,9 @@ fun ScheduleDetailSlideOver(
     val accentColor = SubjectColorPalette.parseHexColor(instance.colorHex)
     var showDeleteDialog by remember { mutableStateOf(false) }
 
+    val isCompact = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
+    val hPad = if (isCompact) 16.dp else 24.dp
+
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -142,14 +149,14 @@ fun ScheduleDetailSlideOver(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 18.dp),
+                .padding(horizontal = hPad, vertical = if (isCompact) 14.dp else 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Surface(
                         color = accentColor,
@@ -191,10 +198,12 @@ fun ScheduleDetailSlideOver(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = instance.title,
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -223,7 +232,7 @@ fun ScheduleDetailSlideOver(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+                .padding(hPad),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (overlappingInstances.isNotEmpty()) {
@@ -633,6 +642,9 @@ fun ScheduleBlockFormSlideOver(
 
     val headerAccent = SubjectColorPalette.parseHexColor(colorHex)
 
+    val isCompactForm = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
+    val formHPad = if (isCompactForm) 16.dp else 24.dp
+
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -644,13 +656,14 @@ fun ScheduleBlockFormSlideOver(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 18.dp),
+                .padding(horizontal = formHPad, vertical = if (isCompactForm) 14.dp else 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
             ) {
                 if (isStackedLayer) {
                     IconButton(onClick = onCancel) {
@@ -663,11 +676,15 @@ fun ScheduleBlockFormSlideOver(
                 Column {
                     Text(
                         text = if (existingBlock == null) "New Schedule Block" else "Edit Schedule Block",
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = if (isRecurring) "Repeats every week on the selected day" else "Single dated event or study session",
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -687,7 +704,7 @@ fun ScheduleBlockFormSlideOver(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+                .padding(formHPad),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Block Type Toggle
@@ -1051,6 +1068,9 @@ fun ScheduleOverrideFormSlideOver(
 
     val accentColor = SubjectColorPalette.parseHexColor(instance.colorHex)
 
+    val isCompactOverride = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
+    val ovHPad = if (isCompactOverride) 16.dp else 24.dp
+
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -1062,13 +1082,14 @@ fun ScheduleOverrideFormSlideOver(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 18.dp),
+                .padding(horizontal = ovHPad, vertical = if (isCompactOverride) 14.dp else 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
             ) {
                 IconButton(onClick = onCancel) {
                     Icon(
@@ -1079,11 +1100,15 @@ fun ScheduleOverrideFormSlideOver(
                 Column {
                     Text(
                         text = "Edit This Occurrence",
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "Original date: ${ScheduleEngine.formatShortDate(instance.originalOccurrenceDate)} (${instance.originalOccurrenceDate})",
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -1103,7 +1128,7 @@ fun ScheduleOverrideFormSlideOver(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+                .padding(ovHPad),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Surface(

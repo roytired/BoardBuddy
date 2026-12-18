@@ -57,6 +57,8 @@ import com.boardbuddy.platform.PlatformFiles
 import com.boardbuddy.platform.fileDropTarget
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyWindowSize
+import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalPlatformCapabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -456,6 +458,7 @@ private sealed interface LightboxImageState {
 /**
  * Full-screen zoomable lightbox for viewing saved image attachments offline.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ImageLightboxDialog(
     attachment: Attachment,
@@ -463,6 +466,7 @@ fun ImageLightboxDialog(
     onDismiss: () -> Unit
 ) {
     val capabilities = LocalPlatformCapabilities.current
+    val isCompact = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
     var zoom by remember(attachment.id) { mutableStateOf(1f) }
     var actionError by remember(attachment.id) { mutableStateOf<String?>(null) }
     val imageState by produceState<LightboxImageState>(initialValue = LightboxImageState.Loading, path) {
@@ -479,83 +483,155 @@ fun ImageLightboxDialog(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(28.dp),
+                .padding(if (isCompact) 8.dp else 28.dp),
             shape = RoundedCornerShape(14.dp),
             color = Color(0xFF141619)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // Top Controls
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFF1F2124))
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = attachment.originalName,
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${AttachmentConstants.formatFileSize(attachment.sizeBytes)} • ${(zoom * 100).toInt()}%",
-                            color = Color(0xFF9CA3AF),
-                            fontSize = 12.sp
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                if (isCompact) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF1F2124))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        IconButton(onClick = { zoom = (zoom - 0.25f).coerceAtLeast(0.5f) }) {
-                            Icon(
-                                imageVector = BoardBuddyIcons.ZoomOut,
-                                contentDescription = "Zoom out",
-                                tint = Color.White
-                            )
-                        }
-                        TextButton(onClick = { zoom = 1f }) {
-                            Text("100%", color = Color.White)
-                        }
-                        IconButton(onClick = { zoom = (zoom + 0.25f).coerceAtMost(3.0f) }) {
-                            Icon(
-                                imageVector = BoardBuddyIcons.ZoomIn,
-                                contentDescription = "Zoom in",
-                                tint = Color.White
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                actionError = if (PlatformFiles.openInDefaultApp(path)) null
-                                else "Could not open ${attachment.originalName} in your default app. The file may be missing."
-                            },
-                            border = BorderStroke(1.dp, Color(0xFF4B5563))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Open in Default App", color = Color.White, fontSize = 12.sp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = attachment.originalName,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${AttachmentConstants.formatFileSize(attachment.sizeBytes)} • ${(zoom * 100).toInt()}%",
+                                    color = Color(0xFF9CA3AF),
+                                    fontSize = 12.sp
+                                )
+                            }
+                            IconButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = BoardBuddyIcons.Close,
+                                    contentDescription = "Close lightbox",
+                                    tint = Color.White
+                                )
+                            }
                         }
-                        if (capabilities.supportsRevealInFileManager) {
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { zoom = (zoom - 0.25f).coerceAtLeast(0.5f) }) {
+                                Icon(
+                                    imageVector = BoardBuddyIcons.ZoomOut,
+                                    contentDescription = "Zoom out",
+                                    tint = Color.White
+                                )
+                            }
+                            TextButton(onClick = { zoom = 1f }) {
+                                Text("100%", color = Color.White)
+                            }
+                            IconButton(onClick = { zoom = (zoom + 0.25f).coerceAtMost(3.0f) }) {
+                                Icon(
+                                    imageVector = BoardBuddyIcons.ZoomIn,
+                                    contentDescription = "Zoom in",
+                                    tint = Color.White
+                                )
+                            }
                             OutlinedButton(
                                 onClick = {
-                                    actionError = if (PlatformFiles.revealInExplorer(path)) null
-                                    else "Could not reveal ${attachment.originalName} in Explorer. The file may be missing."
+                                    actionError = if (PlatformFiles.openInDefaultApp(path)) null
+                                    else "Could not open ${attachment.originalName} in your default app. The file may be missing."
                                 },
                                 border = BorderStroke(1.dp, Color(0xFF4B5563))
                             ) {
-                                Text("Reveal in Explorer", color = Color.White, fontSize = 12.sp)
+                                Text("Open", color = Color.White, fontSize = 12.sp)
                             }
                         }
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                imageVector = BoardBuddyIcons.Close,
-                                contentDescription = "Close lightbox",
-                                tint = Color.White
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF1F2124))
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = attachment.originalName,
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            Text(
+                                text = "${AttachmentConstants.formatFileSize(attachment.sizeBytes)} • ${(zoom * 100).toInt()}%",
+                                color = Color(0xFF9CA3AF),
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            IconButton(onClick = { zoom = (zoom - 0.25f).coerceAtLeast(0.5f) }) {
+                                Icon(
+                                    imageVector = BoardBuddyIcons.ZoomOut,
+                                    contentDescription = "Zoom out",
+                                    tint = Color.White
+                                )
+                            }
+                            TextButton(onClick = { zoom = 1f }) {
+                                Text("100%", color = Color.White)
+                            }
+                            IconButton(onClick = { zoom = (zoom + 0.25f).coerceAtMost(3.0f) }) {
+                                Icon(
+                                    imageVector = BoardBuddyIcons.ZoomIn,
+                                    contentDescription = "Zoom in",
+                                    tint = Color.White
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    actionError = if (PlatformFiles.openInDefaultApp(path)) null
+                                    else "Could not open ${attachment.originalName} in your default app. The file may be missing."
+                                },
+                                border = BorderStroke(1.dp, Color(0xFF4B5563))
+                            ) {
+                                Text("Open in Default App", color = Color.White, fontSize = 12.sp)
+                            }
+                            if (capabilities.supportsRevealInFileManager) {
+                                OutlinedButton(
+                                    onClick = {
+                                        actionError = if (PlatformFiles.revealInExplorer(path)) null
+                                        else "Could not reveal ${attachment.originalName} in Explorer. The file may be missing."
+                                    },
+                                    border = BorderStroke(1.dp, Color(0xFF4B5563))
+                                ) {
+                                    Text("Reveal in Explorer", color = Color.White, fontSize = 12.sp)
+                                }
+                            }
+                            IconButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = BoardBuddyIcons.Close,
+                                    contentDescription = "Close lightbox",
+                                    tint = Color.White
+                                )
+                            }
                         }
                     }
                 }
