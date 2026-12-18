@@ -1,11 +1,18 @@
 package com.boardbuddy.android
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -19,7 +26,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.boardbuddy.model.AppSettings
+import com.boardbuddy.model.NotificationPermissionStatus
+import com.boardbuddy.model.PlatformCapabilities
 import com.boardbuddy.model.ThemeMode
 import com.boardbuddy.platform.AndroidPlatformContext
 import com.boardbuddy.platform.AppPaths
@@ -31,27 +42,37 @@ import kotlinx.coroutines.flow.flowOf
 class MainActivity : ComponentActivity() {
 
     private var safPickerBridge: SafFilePickerBridge? = null
+    private var requestNotificationPermissionLauncher: ActivityResultLauncher<String>? = null
+    private val notificationPermissionStatusState = mutableStateOf(NotificationPermissionStatus.NOT_APPLICABLE)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AndroidPlatformContext.initialize(applicationContext)
         AppPaths.ensureDirectories()
 
-        val bridge = SafFilePickerBridge(this).also {
+        SafFilePickerBridge(this).also {
             safPickerBridge = it
             AndroidPlatformContext.attachFilePickerBridge(it)
         }
 
+        requestNotificationPermissionLauncher = registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) {
+            notificationPermissionStatusState.value = resolveNotificationPermissionStatus()
+        }
+        notificationPermissionStatusState.value = resolveNotificationPermissionStatus()
+
         val container = (application as BoardBuddyApplication).container
         val lightNavDarkScrim = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, lightNavDarkScrim)
         )
 
         setContent {
             val activeSession by container.session.collectAsState()
             val postRestoreMessage by container.pendingPostRestoreMessage.collectAsState()
+            val permissionStatus by notificationPermissionStatusState
 
             var lastKnownSettings by remember { mutableStateOf(AppSettings()) }
             val observedSettings by remember(activeSession) {
@@ -65,19 +86,35 @@ class MainActivity : ComponentActivity() {
             }
 
             val currentSettings = if (activeSession != null) observedSettings else lastKnownSettings
+            var topBarIsDark by remember { mutableStateOf(true) }
 
-            LaunchedEffect(currentSettings.themeMode) {
-                if (currentSettings.themeMode == ThemeMode.DARK) {
-                    enableEdgeToEdge(
-                        statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-                        navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
-                    )
+            LaunchedEffect(topBarIsDark, currentSettings.themeMode) {
+                val statusStyle = if (topBarIsDark) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
                 } else {
-                    enableEdgeToEdge(
-                        statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-                        navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, lightNavDarkScrim)
-                    )
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 }
+                val navStyle = if (currentSettings.themeMode == ThemeMode.DARK) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(Color.TRANSPARENT, lightNavDarkScrim)
+                }
+                enableEdgeToEdge(statusBarStyle = statusStyle, navigationBarStyle = navStyle)
+            }
+
+            val platformCapabilities = remember(permissionStatus) {
+                PlatformCapabilities(
+                    platformName = "Android",
+                    isTraySupported = false,
+                    isStartupToggleSupported = false,
+                    showDesktopTrayCard = false,
+                    supportsOpenFolder = false,
+                    supportsRevealInFileManager = false,
+                    supportsFileDragAndDrop = false,
+                    supportsKeyboardShortcuts = false,
+                    showAndroidNotificationCard = true,
+                    notificationPermissionStatus = permissionStatus
+                )
             }
 
             val sessionSnapshot = activeSession
@@ -90,9 +127,13 @@ class MainActivity : ComponentActivity() {
                         noteRepository = sessionSnapshot.noteRepository,
                         attachmentRepository = sessionSnapshot.attachmentRepository,
                         settingsRepository = sessionSnapshot.settingsRepository,
+                        platformCapabilities = platformCapabilities,
                         initialSettings = lastKnownSettings,
                         initialBannerMessage = postRestoreMessage,
                         onConsumeInitialBannerMessage = container::consumePostRestoreMessage,
+                        onRequestNotificationPermission = ::requestNotificationPermission,
+                        onOpenNotificationSettings = ::openAppNotificationSettings,
+                        onTopBarIsDarkChanged = { topBarIsDark = it },
                         onExportBackup = container::exportBackup,
                         onRestoreBackup = container::restoreBackup
                     )
@@ -118,12 +159,59 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        notificationPermissionStatusState.value = resolveNotificationPermissionStatus()
+    }
+
     override fun onDestroy() {
         safPickerBridge?.let { bridge ->
             AndroidPlatformContext.detachFilePickerBridge(bridge)
             bridge.cancelPending()
         }
         safPickerBridge = null
+        requestNotificationPermissionLauncher = null
         super.onDestroy()
+    }
+
+    private fun resolveNotificationPermissionStatus(): NotificationPermissionStatus {
+        val areEnabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            return when {
+                !granted -> NotificationPermissionStatus.NEEDS_PERMISSION
+                !areEnabled -> NotificationPermissionStatus.DISABLED_IN_SETTINGS
+                else -> NotificationPermissionStatus.GRANTED
+            }
+        }
+        return if (areEnabled) {
+            NotificationPermissionStatus.GRANTED
+        } else {
+            NotificationPermissionStatus.DISABLED_IN_SETTINGS
+        }
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                requestNotificationPermissionLauncher?.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
+            }
+        }
+        openAppNotificationSettings()
+    }
+
+    private fun openAppNotificationSettings() {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        }
+        runCatching { startActivity(intent) }
     }
 }

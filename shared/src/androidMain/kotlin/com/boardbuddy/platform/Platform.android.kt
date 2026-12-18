@@ -1,6 +1,8 @@
 package com.boardbuddy.platform
 
 import android.database.sqlite.SQLiteDatabase
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composable
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
@@ -90,4 +92,9 @@ actual object PlatformUtil {
         val now = JavaLocalDateTime.now()
         return LocalDate(now.year, now.monthValue, now.dayOfMonth) to (now.hour * 60 + now.minute)
     }
+}
+
+@Composable
+actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
+    BackHandler(enabled = enabled, onBack = onBack)
 }

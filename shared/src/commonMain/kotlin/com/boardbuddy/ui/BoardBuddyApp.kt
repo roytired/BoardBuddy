@@ -1,8 +1,17 @@
 package com.boardbuddy.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
@@ -11,6 +20,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -44,17 +54,21 @@ import com.boardbuddy.model.AttachmentImportOutcome
 import com.boardbuddy.model.AttachmentTargetType
 import com.boardbuddy.model.BackupExportResult
 import com.boardbuddy.model.BackupRestoreResult
-import com.boardbuddy.model.DesktopCapabilities
 import com.boardbuddy.model.NavDestination
+import com.boardbuddy.model.PlatformCapabilities
 import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.ScheduleInstance
 import com.boardbuddy.model.SearchResultKind
+import com.boardbuddy.model.ThemeMode
 import com.boardbuddy.model.WhiteboardReducer
 import com.boardbuddy.model.WhiteboardState
+import com.boardbuddy.platform.PlatformBackHandler
 import com.boardbuddy.platform.PlatformFiles
 import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.attachments.ImageLightboxDialog
 import com.boardbuddy.ui.components.BlackboardNavigationRail
+import com.boardbuddy.ui.components.MobileBottomNavBar
+import com.boardbuddy.ui.components.MobileTopAppBar
 import com.boardbuddy.ui.deadlines.AssignmentDetailSlideOver
 import com.boardbuddy.ui.deadlines.AssignmentFormSlideOver
 import com.boardbuddy.ui.deadlines.DeadlinesScreen
@@ -73,6 +87,10 @@ import com.boardbuddy.ui.subjects.SubjectFormSlideOver
 import com.boardbuddy.ui.subjects.SubjectsScreen
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyTheme
+import com.boardbuddy.ui.theme.BoardBuddyWindowSize
+import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
+import com.boardbuddy.ui.theme.LocalPlatformCapabilities
+import com.boardbuddy.ui.theme.resolveWindowSize
 import com.boardbuddy.ui.today.TodayScreen
 import com.boardbuddy.ui.whiteboard.WhiteboardScreen
 import kotlinx.coroutines.delay
@@ -123,7 +141,7 @@ fun BoardBuddyApp(
     noteRepository: NoteRepository,
     attachmentRepository: AttachmentRepository,
     settingsRepository: SettingsRepository,
-    desktopCapabilities: DesktopCapabilities = DesktopCapabilities(),
+    platformCapabilities: PlatformCapabilities = PlatformCapabilities(),
     initialSettings: AppSettings = AppSettings(),
     initialBannerMessage: String? = null,
     onConsumeInitialBannerMessage: () -> Unit = {},
@@ -134,6 +152,9 @@ fun BoardBuddyApp(
     ) -> Unit = { _, _, _ -> },
     onSendTestNotification: () -> Unit = {},
     onToggleWindowsStartup: suspend (Boolean) -> Result<Unit> = { Result.success(Unit) },
+    onRequestNotificationPermission: () -> Unit = {},
+    onOpenNotificationSettings: () -> Unit = {},
+    onTopBarIsDarkChanged: (Boolean) -> Unit = {},
     onExportBackup: suspend (String) -> BackupExportResult = {
         BackupExportResult.Failure("Backup export is not supported on this platform.")
     },
@@ -281,10 +302,77 @@ fun BoardBuddyApp(
         themeMode = appSettings.themeMode,
         themePreset = appSettings.themePreset
     ) {
-        Scaffold(
-            containerColor = BoardBuddyColors.WorkspaceBg,
-            snackbarHost = {
-                SnackbarHost(snackbarHostState) { data ->
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val windowSize = resolveWindowSize(maxWidth)
+            val topBarIsDark = when {
+                windowSize != BoardBuddyWindowSize.EXPANDED && slideOverStack.isEmpty -> true
+                else -> appSettings.themeMode == ThemeMode.DARK
+            }
+            LaunchedEffect(topBarIsDark) {
+                onTopBarIsDarkChanged(topBarIsDark)
+            }
+
+            val shouldInterceptBack = lightboxAttachment != null ||
+                showQuickSearch ||
+                !slideOverStack.isEmpty ||
+                (windowSize != BoardBuddyWindowSize.EXPANDED && selectedDestination != NavDestination.TODAY)
+
+            PlatformBackHandler(enabled = shouldInterceptBack) {
+                when {
+                    lightboxAttachment != null -> lightboxAttachment = null
+                    showQuickSearch -> showQuickSearch = false
+                    !slideOverStack.isEmpty -> slideOverStack = slideOverStack.pop()
+                    windowSize != BoardBuddyWindowSize.EXPANDED && selectedDestination != NavDestination.TODAY ->
+                        selectedDestination = NavDestination.TODAY
+                }
+            }
+
+            CompositionLocalProvider(
+                LocalPlatformCapabilities provides platformCapabilities,
+                LocalBoardBuddyWindowSize provides windowSize
+            ) {
+                val shortcutModifier = Modifier
+                    .onPreviewKeyEvent { keyEvent ->
+                        if (keyEvent.type == KeyEventType.KeyDown) {
+                            when {
+                                keyEvent.key == Key.Escape && lightboxAttachment != null -> {
+                                    lightboxAttachment = null
+                                    true
+                                }
+                                keyEvent.key == Key.Escape && showQuickSearch -> {
+                                    showQuickSearch = false
+                                    true
+                                }
+                                keyEvent.key == Key.Escape && !slideOverStack.isEmpty -> {
+                                    slideOverStack = slideOverStack.pop()
+                                    true
+                                }
+                                keyEvent.isCtrlPressed && keyEvent.key == Key.K -> {
+                                    showQuickSearch = !showQuickSearch
+                                    true
+                                }
+                                else -> false
+                            }
+                        } else {
+                            false
+                        }
+                    }
+                    .onKeyEvent { keyEvent ->
+                        if (keyEvent.type == KeyEventType.KeyDown &&
+                            keyEvent.isCtrlPressed &&
+                            !keyEvent.isAltPressed
+                        ) {
+                            when {
+                                keyEvent.key == Key.Z -> handleWhiteboardUndoRedo(keyEvent.isShiftPressed)
+                                keyEvent.key == Key.Y && !keyEvent.isShiftPressed -> handleWhiteboardUndoRedo(true)
+                                else -> false
+                            }
+                        } else {
+                            false
+                        }
+                    }
+
+                val snackbarContent: @Composable (androidx.compose.material3.SnackbarData) -> Unit = { data ->
                     Snackbar(
                         modifier = Modifier.padding(12.dp),
                         containerColor = MaterialTheme.colorScheme.inverseSurface,
@@ -308,77 +396,9 @@ fun BoardBuddyApp(
                         )
                     }
                 }
-            },
-            modifier = Modifier
-                .fillMaxSize()
-                .onPreviewKeyEvent { keyEvent ->
-                    if (keyEvent.type == KeyEventType.KeyDown) {
-                        when {
-                            keyEvent.key == Key.Escape && lightboxAttachment != null -> {
-                                lightboxAttachment = null
-                                true
-                            }
-                            keyEvent.key == Key.Escape && showQuickSearch -> {
-                                showQuickSearch = false
-                                true
-                            }
-                            keyEvent.key == Key.Escape && !slideOverStack.isEmpty -> {
-                                slideOverStack = slideOverStack.pop()
-                                true
-                            }
-                            keyEvent.isCtrlPressed && keyEvent.key == Key.K -> {
-                                showQuickSearch = !showQuickSearch
-                                true
-                            }
-                            else -> false
-                        }
-                    } else {
-                        false
-                    }
-                }
-                .onKeyEvent { keyEvent ->
-                    if (keyEvent.type == KeyEventType.KeyDown &&
-                        keyEvent.isCtrlPressed &&
-                        !keyEvent.isAltPressed
-                    ) {
-                        when {
-                            keyEvent.key == Key.Z -> handleWhiteboardUndoRedo(keyEvent.isShiftPressed)
-                            keyEvent.key == Key.Y && !keyEvent.isShiftPressed -> handleWhiteboardUndoRedo(true)
-                            else -> false
-                        }
-                    } else {
-                        false
-                    }
-                }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                BlackboardNavigationRail(
-                    selectedDestination = selectedDestination,
-                    onSelectDestination = { destination ->
-                        selectedDestination = destination
-                        slideOverStack = slideOverStack.clear()
-                    },
-                    onQuickSearchClick = { showQuickSearch = true },
-                    themeMode = appSettings.themeMode,
-                    onToggleThemeMode = {
-                        coroutineScope.launch {
-                            settingsRepository.updateSettings {
-                                it.copy(themeMode = it.themeMode.toggled())
-                            }
-                        }
-                    }
-                )
 
-                SlideOverHost(
-                    stack = slideOverStack,
-                    onDismissTop = { slideOverStack = slideOverStack.pop() },
-                    modifier = Modifier.weight(1f),
-                    mainContent = {
-                        when (selectedDestination) {
+                val mainWorkspaceContent: @Composable () -> Unit = {
+                    when (selectedDestination) {
                             NavDestination.TODAY -> TodayScreen(
                                 blocks = scheduleBlocks,
                                 overrides = scheduleOverrides,
@@ -563,7 +583,7 @@ fun BoardBuddyApp(
 
                             NavDestination.SETTINGS -> SettingsScreen(
                                 settings = appSettings,
-                                desktopCapabilities = desktopCapabilities,
+                                platformCapabilities = platformCapabilities,
                                 onUpdateSettings = { transform ->
                                     coroutineScope.launch {
                                         settingsRepository.updateSettings(transform)
@@ -576,13 +596,16 @@ fun BoardBuddyApp(
                                         snackbarHostState.showSnackbar("Test notification sent")
                                     }
                                 },
+                                onRequestNotificationPermission = onRequestNotificationPermission,
+                                onOpenNotificationSettings = onOpenNotificationSettings,
                                 onExportBackup = onExportBackup,
                                 onRestoreBackup = onRestoreBackup
                             )
                         }
-                    },
-                    panelContent = { layer, depthIndex ->
-                        when (layer) {
+                }
+
+                val slideOverPanelContent: @Composable (BoardBuddySlideOver, Int) -> Unit = { layer, depthIndex ->
+                    when (layer) {
                             is BoardBuddySlideOver.SubjectDetail -> {
                                 val item = subjectsWithStats.firstOrNull { it.subject.id == layer.subjectId }
                                 val subjectBlocks = scheduleBlocks.filter { it.subjectId == layer.subjectId }
@@ -1074,12 +1097,119 @@ fun BoardBuddyApp(
                                 )
                             }
                         }
-                    }
-                )
-            }
-        }
+                }
 
-        if (showQuickSearch) {
+                if (windowSize == BoardBuddyWindowSize.EXPANDED) {
+                    Scaffold(
+                        containerColor = BoardBuddyColors.WorkspaceBg,
+                        snackbarHost = {
+                            SnackbarHost(hostState = snackbarHostState, snackbar = snackbarContent)
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(shortcutModifier)
+                    ) { innerPadding ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                                .consumeWindowInsets(innerPadding)
+                        ) {
+                            BlackboardNavigationRail(
+                                selectedDestination = selectedDestination,
+                                onSelectDestination = { destination ->
+                                    selectedDestination = destination
+                                    slideOverStack = slideOverStack.clear()
+                                },
+                                onQuickSearchClick = { showQuickSearch = true },
+                                themeMode = appSettings.themeMode,
+                                onToggleThemeMode = {
+                                    coroutineScope.launch {
+                                        settingsRepository.updateSettings {
+                                            it.copy(themeMode = it.themeMode.toggled())
+                                        }
+                                    }
+                                }
+                            )
+
+                            SlideOverHost(
+                                stack = slideOverStack,
+                                onDismissTop = { slideOverStack = slideOverStack.pop() },
+                                modifier = Modifier.weight(1f),
+                                mainContent = mainWorkspaceContent,
+                                panelContent = slideOverPanelContent
+                            )
+                        }
+                    }
+                } else {
+                    Scaffold(
+                        containerColor = BoardBuddyColors.WorkspaceBg,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                        snackbarHost = {
+                            SnackbarHost(
+                                hostState = snackbarHostState,
+                                modifier = Modifier.windowInsetsPadding(
+                                    WindowInsets.navigationBars.union(WindowInsets.ime)
+                                ),
+                                snackbar = snackbarContent
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(shortcutModifier)
+                    ) { _ ->
+                        SlideOverHost(
+                            stack = slideOverStack,
+                            onDismissTop = { slideOverStack = slideOverStack.pop() },
+                            modifier = Modifier.fillMaxSize(),
+                            mainContent = {
+                                Scaffold(
+                                    containerColor = BoardBuddyColors.WorkspaceBg,
+                                    topBar = {
+                                        MobileTopAppBar(
+                                            selectedDestination = selectedDestination,
+                                            onSelectDestination = { destination ->
+                                                selectedDestination = destination
+                                                slideOverStack = slideOverStack.clear()
+                                            },
+                                            onQuickSearchClick = { showQuickSearch = true },
+                                            themeMode = appSettings.themeMode,
+                                            onToggleThemeMode = {
+                                                coroutineScope.launch {
+                                                    settingsRepository.updateSettings {
+                                                        it.copy(themeMode = it.themeMode.toggled())
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    },
+                                    bottomBar = {
+                                        MobileBottomNavBar(
+                                            selectedDestination = selectedDestination,
+                                            onSelectDestination = { destination ->
+                                                selectedDestination = destination
+                                                slideOverStack = slideOverStack.clear()
+                                            }
+                                        )
+                                    }
+                                ) { mobilePadding ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(mobilePadding)
+                                            .consumeWindowInsets(mobilePadding)
+                                            .imePadding()
+                                    ) {
+                                        mainWorkspaceContent()
+                                    }
+                                }
+                            },
+                            panelContent = slideOverPanelContent
+                        )
+                    }
+                }
+
+                if (showQuickSearch) {
             QuickSearchDialog(
                 subjects = subjects,
                 assignments = assignments,
@@ -1176,6 +1306,8 @@ fun BoardBuddyApp(
                 path = attachmentRepository.resolveAttachmentPath(att),
                 onDismiss = { lightboxAttachment = null }
             )
+        }
+            }
         }
     }
 }

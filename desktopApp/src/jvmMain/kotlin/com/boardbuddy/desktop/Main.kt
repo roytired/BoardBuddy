@@ -41,7 +41,7 @@ import com.boardbuddy.data.SqlDelightSubjectRepository
 import com.boardbuddy.db.BoardBuddyDatabase
 import com.boardbuddy.model.AppSettings
 import com.boardbuddy.model.BackupExportResult
-import com.boardbuddy.model.DesktopCapabilities
+import com.boardbuddy.model.PlatformCapabilities
 import com.boardbuddy.model.ReminderEngine
 import com.boardbuddy.platform.AppPaths
 import com.boardbuddy.platform.DatabaseDriverFactory
@@ -137,11 +137,18 @@ fun main(args: Array<String>) = application {
         awtWindowRef?.requestFocus()
     }
 
-    val desktopCapabilities = remember(traySupported) {
-        DesktopCapabilities(
+    val platformCapabilities = remember(traySupported) {
+        PlatformCapabilities(
+            platformName = "Windows",
             isTraySupported = traySupported,
             isStartupToggleSupported = WindowsStartupManager.isStartupToggleSupported(),
-            startupToggleUnsupportedReason = WindowsStartupManager.unsupportedReason()
+            startupToggleUnsupportedReason = WindowsStartupManager.unsupportedReason(),
+            showDesktopTrayCard = true,
+            supportsOpenFolder = true,
+            supportsRevealInFileManager = true,
+            supportsFileDragAndDrop = true,
+            supportsKeyboardShortcuts = true,
+            showAndroidNotificationCard = false
         )
     }
 
@@ -304,7 +311,7 @@ fun main(args: Array<String>) = application {
                     noteRepository = noteRepository,
                     attachmentRepository = attachmentRepository,
                     settingsRepository = settingsRepository,
-                    desktopCapabilities = desktopCapabilities,
+                    platformCapabilities = platformCapabilities,
                     initialSettings = lastKnownSettings,
                     onSendTestNotification = {
                         if (traySupported) {

@@ -57,6 +57,7 @@ import com.boardbuddy.platform.PlatformFiles
 import com.boardbuddy.platform.fileDropTarget
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.LocalPlatformCapabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,6 +77,7 @@ fun AttachmentSection(
     modifier: Modifier = Modifier,
     title: String = "Files & Images"
 ) {
+    val capabilities = LocalPlatformCapabilities.current
     val coroutineScope = rememberCoroutineScope()
     var isDragging by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<Pair<Boolean, String>?>(null) } // isError to message
@@ -150,9 +152,15 @@ fun AttachmentSection(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .fileDropTarget(
-                    onDraggingChange = { isDragging = it },
-                    onFilesDropped = { handleIncomingPaths(it) }
+                .then(
+                    if (capabilities.supportsFileDragAndDrop) {
+                        Modifier.fileDropTarget(
+                            onDraggingChange = { isDragging = it },
+                            onFilesDropped = { handleIncomingPaths(it) }
+                        )
+                    } else {
+                        Modifier
+                    }
                 )
                 .clickable {
                     coroutineScope.launch {
@@ -173,7 +181,13 @@ fun AttachmentSection(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = if (isDragging) "Drop files to copy into BoardBuddy" else "Drag & drop images, PDFs, or study files here (or click to browse)",
+                    text = when {
+                        isDragging -> "Drop files to copy into BoardBuddy"
+                        capabilities.supportsFileDragAndDrop ->
+                            "Drag & drop images, PDFs, or study files here (or click to browse)"
+                        else ->
+                            "Tap to browse and import images, PDFs, or study files"
+                    },
                     color = if (isDragging) BoardBuddyColors.BrandPrimary else BoardBuddyColors.TextPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium
@@ -236,6 +250,7 @@ fun AttachmentSection(
                     val path = resolvePath(doc)
                     DocumentAttachmentRow(
                         attachment = doc,
+                        showReveal = capabilities.supportsRevealInFileManager,
                         onOpen = {
                             if (!PlatformFiles.openInDefaultApp(path)) {
                                 statusMessage = true to "Could not open ${doc.originalName}. The file may have been moved or deleted."
@@ -349,6 +364,7 @@ private fun ImageThumbnailCard(
 @Composable
 private fun DocumentAttachmentRow(
     attachment: Attachment,
+    showReveal: Boolean,
     onOpen: () -> Unit,
     onReveal: () -> Unit,
     onRemove: () -> Unit
@@ -407,14 +423,16 @@ private fun DocumentAttachmentRow(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Open", fontSize = 12.sp)
                 }
-                TextButton(onClick = onReveal) {
-                    Icon(
-                        imageVector = BoardBuddyIcons.FolderOpen,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Reveal", fontSize = 12.sp)
+                if (showReveal) {
+                    TextButton(onClick = onReveal) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.FolderOpen,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Reveal", fontSize = 12.sp)
+                    }
                 }
                 IconButton(onClick = onRemove) {
                     Icon(
@@ -444,6 +462,7 @@ fun ImageLightboxDialog(
     path: String,
     onDismiss: () -> Unit
 ) {
+    val capabilities = LocalPlatformCapabilities.current
     var zoom by remember(attachment.id) { mutableStateOf(1f) }
     var actionError by remember(attachment.id) { mutableStateOf<String?>(null) }
     val imageState by produceState<LightboxImageState>(initialValue = LightboxImageState.Loading, path) {
@@ -520,14 +539,16 @@ fun ImageLightboxDialog(
                         ) {
                             Text("Open in Default App", color = Color.White, fontSize = 12.sp)
                         }
-                        OutlinedButton(
-                            onClick = {
-                                actionError = if (PlatformFiles.revealInExplorer(path)) null
-                                else "Could not reveal ${attachment.originalName} in Explorer. The file may be missing."
-                            },
-                            border = BorderStroke(1.dp, Color(0xFF4B5563))
-                        ) {
-                            Text("Reveal in Explorer", color = Color.White, fontSize = 12.sp)
+                        if (capabilities.supportsRevealInFileManager) {
+                            OutlinedButton(
+                                onClick = {
+                                    actionError = if (PlatformFiles.revealInExplorer(path)) null
+                                    else "Could not reveal ${attachment.originalName} in Explorer. The file may be missing."
+                                },
+                                border = BorderStroke(1.dp, Color(0xFF4B5563))
+                            ) {
+                                Text("Reveal in Explorer", color = Color.White, fontSize = 12.sp)
+                            }
                         }
                         IconButton(onClick = onDismiss) {
                             Icon(

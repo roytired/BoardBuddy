@@ -52,7 +52,8 @@ import com.boardbuddy.model.AppSettings
 import com.boardbuddy.model.AttachmentConstants
 import com.boardbuddy.model.BackupExportResult
 import com.boardbuddy.model.BackupRestoreResult
-import com.boardbuddy.model.DesktopCapabilities
+import com.boardbuddy.model.NotificationPermissionStatus
+import com.boardbuddy.model.PlatformCapabilities
 import com.boardbuddy.model.ThemeMode
 import com.boardbuddy.model.ThemePreset
 import com.boardbuddy.platform.AppPaths
@@ -60,6 +61,8 @@ import com.boardbuddy.platform.PlatformFiles
 import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyWindowSize
+import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 import com.boardbuddy.ui.theme.resolveBoardBuddyPalette
 import kotlinx.coroutines.launch
 
@@ -71,14 +74,18 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
-    desktopCapabilities: DesktopCapabilities,
+    platformCapabilities: PlatformCapabilities,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onToggleWindowsStartup: suspend (Boolean) -> Result<Unit>,
     onSendTestNotification: () -> Unit,
     onExportBackup: suspend (String) -> BackupExportResult,
     onRestoreBackup: suspend (String) -> BackupRestoreResult,
+    onRequestNotificationPermission: () -> Unit = {},
+    onOpenNotificationSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val windowSize = LocalBoardBuddyWindowSize.current
+    val isCompact = windowSize == BoardBuddyWindowSize.COMPACT
     val coroutineScope = rememberCoroutineScope()
     var backupBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) } // isError to message
     var startupError by remember { mutableStateOf<String?>(null) }
@@ -91,7 +98,10 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(BoardBuddyColors.WorkspaceBg)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 32.dp, vertical = 26.dp),
+            .padding(
+                horizontal = if (isCompact) 16.dp else 32.dp,
+                vertical = if (isCompact) 16.dp else 26.dp
+            ),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         Column {
@@ -101,7 +111,11 @@ fun SettingsScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Customize appearance, configure offline reminders, Windows System Tray behavior, and portable .boardbuddy backups.",
+                text = if (platformCapabilities.showDesktopTrayCard) {
+                    "Customize appearance, configure offline reminders, Windows System Tray behavior, and portable .boardbuddy backups."
+                } else {
+                    "Customize appearance, configure offline reminders, and manage portable .boardbuddy backups."
+                },
                 style = MaterialTheme.typography.bodyMedium
             )
         }
@@ -148,7 +162,11 @@ fun SettingsScreen(
                         Column {
                             Text("Offline Reminders", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "Local Windows notifications for classes and deadlines (no internet required).",
+                                text = if (platformCapabilities.showDesktopTrayCard) {
+                                    "Local Windows notifications for classes and deadlines (no internet required)."
+                                } else {
+                                    "Local device notifications for classes and deadlines (no internet required)."
+                                },
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
@@ -162,6 +180,17 @@ fun SettingsScreen(
                     ) {
                         Text("Send Test Notification")
                     }
+                }
+
+                if (platformCapabilities.showAndroidNotificationCard &&
+                    platformCapabilities.notificationPermissionStatus != NotificationPermissionStatus.NOT_APPLICABLE
+                ) {
+                    HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
+                    AndroidNotificationStatusRow(
+                        status = platformCapabilities.notificationPermissionStatus,
+                        onRequestPermission = onRequestNotificationPermission,
+                        onOpenSettings = onOpenNotificationSettings
+                    )
                 }
 
                 HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
@@ -233,6 +262,7 @@ fun SettingsScreen(
         }
 
         // 2. Windows System Tray & Startup Card
+        if (platformCapabilities.showDesktopTrayCard) {
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = BoardBuddyColors.SurfaceCard,
@@ -248,13 +278,13 @@ fun SettingsScreen(
 
                 SettingToggleRow(
                     title = "Minimize to System Tray when closing window",
-                    subtitle = if (desktopCapabilities.isTraySupported) {
+                    subtitle = if (platformCapabilities.isTraySupported) {
                         "Clicking X hides BoardBuddy to the Windows System Tray so reminders keep running. Use Tray -> Quit to exit completely."
                     } else {
                         "System Tray is unavailable on this desktop session."
                     },
-                    checked = settings.minimizeToTrayOnClose && desktopCapabilities.isTraySupported,
-                    enabled = desktopCapabilities.isTraySupported,
+                    checked = settings.minimizeToTrayOnClose && platformCapabilities.isTraySupported,
+                    enabled = platformCapabilities.isTraySupported,
                     onCheckedChange = { enabled ->
                         onUpdateSettings { it.copy(minimizeToTrayOnClose = enabled) }
                     }
@@ -264,10 +294,10 @@ fun SettingsScreen(
 
                 SettingToggleRow(
                     title = "Launch minimized on Windows startup",
-                    subtitle = desktopCapabilities.startupToggleUnsupportedReason
+                    subtitle = platformCapabilities.startupToggleUnsupportedReason
                         ?: "Starts BoardBuddy quietly in the Windows System Tray when you sign in.",
-                    checked = settings.launchMinimizedOnStartup && desktopCapabilities.isStartupToggleSupported,
-                    enabled = desktopCapabilities.isStartupToggleSupported && !isStartupBusy,
+                    checked = settings.launchMinimizedOnStartup && platformCapabilities.isStartupToggleSupported,
+                    enabled = platformCapabilities.isStartupToggleSupported && !isStartupBusy,
                     onCheckedChange = { enabled ->
                         if (isStartupBusy) return@SettingToggleRow
                         isStartupBusy = true
@@ -313,6 +343,7 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         // 3. Backup & Restore (.boardbuddy) Card
         Surface(
@@ -333,26 +364,28 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Offline Data & Portable Backup (.boardbuddy)", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = "Export a single .boardbuddy ZIP containing your SQLite database and saved attachments for safekeeping or moving to Android later.",
+                            text = "Export a single .boardbuddy ZIP containing your SQLite database and saved attachments for safekeeping or moving across Windows and Android.",
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    OutlinedButton(
-                        onClick = {
-                            if (!PlatformFiles.openDirectoryInExplorer(AppPaths.rootDir)) {
-                                backupBanner = true to "Could not open ${AppPaths.rootDir} in Explorer."
-                            }
-                        },
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.FolderOpen,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Open Data Folder")
+                    if (platformCapabilities.supportsOpenFolder) {
+                        Spacer(modifier = Modifier.width(12.dp))
+                        OutlinedButton(
+                            onClick = {
+                                if (!PlatformFiles.openDirectoryInExplorer(AppPaths.rootDir)) {
+                                    backupBanner = true to "Could not open ${AppPaths.rootDir} in Explorer."
+                                }
+                            },
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = BoardBuddyIcons.FolderOpen,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Open Data Folder")
+                        }
                     }
                 }
 
@@ -366,8 +399,13 @@ fun SettingsScreen(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("Storage Root: ${AppPaths.rootDir}", style = MaterialTheme.typography.bodyMedium)
-                        Text("Safety Snapshots: ${AppPaths.backupsDir}", style = MaterialTheme.typography.bodyMedium)
+                        if (platformCapabilities.supportsOpenFolder) {
+                            Text("Storage Root: ${AppPaths.rootDir}", style = MaterialTheme.typography.bodyMedium)
+                            Text("Safety Snapshots: ${AppPaths.backupsDir}", style = MaterialTheme.typography.bodyMedium)
+                        } else {
+                            Text("Storage: Private offline app storage", style = MaterialTheme.typography.bodyMedium)
+                            Text("Safety Snapshots: Saved automatically before any restore", style = MaterialTheme.typography.bodyMedium)
+                        }
                         Text(
                             text = if (settings.lastBackupEpochMillis != null) {
                                 "Last Backup: Saved locally"
@@ -380,9 +418,9 @@ fun SettingsScreen(
                     }
                 }
 
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
                         enabled = !isBackupBusy,
@@ -511,8 +549,11 @@ fun SettingsScreen(
                             try {
                                 val res = onRestoreBackup(zipPath)
                                 backupBanner = when (res) {
-                                    is BackupRestoreResult.Success -> false to
+                                    is BackupRestoreResult.Success -> false to if (platformCapabilities.supportsOpenFolder) {
                                         "Restore complete (${res.restoredAttachmentCount} file(s) restored). Safety snapshot saved at ${res.safetyBackupPath ?: AppPaths.backupsDir}."
+                                    } else {
+                                        "Restore complete (${res.restoredAttachmentCount} file(s) restored). A safety snapshot was saved locally."
+                                    }
                                     is BackupRestoreResult.Failure -> true to "Restore failed: ${res.reason}"
                                 }
                             } finally {
@@ -577,6 +618,76 @@ private fun SettingToggleRow(
     }
 }
 
+@Composable
+private fun AndroidNotificationStatusRow(
+    status: NotificationPermissionStatus,
+    onRequestPermission: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val (title, subtitle, buttonLabel) = when (status) {
+        NotificationPermissionStatus.GRANTED -> Triple(
+            "Device Notifications: Enabled",
+            "Class and assignment reminders can be delivered locally.",
+            "System Settings"
+        )
+        NotificationPermissionStatus.NEEDS_PERMISSION -> Triple(
+            "Notification Permission Needed",
+            "Allow BoardBuddy to post local reminders for upcoming classes and deadlines.",
+            "Allow"
+        )
+        NotificationPermissionStatus.DISABLED_IN_SETTINGS -> Triple(
+            "Notifications Disabled in Settings",
+            "Turn on notifications in Android System Settings so reminders can appear.",
+            "Open Settings"
+        )
+        NotificationPermissionStatus.NOT_APPLICABLE -> return
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (status == NotificationPermissionStatus.GRANTED) {
+                    BoardBuddyColors.TextPrimary
+                } else {
+                    BoardBuddyColors.Warning
+                }
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = BoardBuddyColors.TextSecondary
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        if (status == NotificationPermissionStatus.NEEDS_PERMISSION) {
+            Button(
+                onClick = onRequestPermission,
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BoardBuddyColors.BrandPrimary,
+                    contentColor = BoardBuddyColors.OnBrandPrimary
+                )
+            ) {
+                Text(buttonLabel)
+            }
+        } else {
+            OutlinedButton(
+                onClick = onOpenSettings,
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text(buttonLabel)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppearanceSettingsCard(
@@ -624,7 +735,7 @@ private fun AppearanceSettingsCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Theme Mode", style = MaterialTheme.typography.labelLarge)
                     Text(
-                        text = "Also toggleable anytime via the Sun/Moon button in the left navigation rail.",
+                        text = "Also toggleable anytime via the Sun/Moon button in the navigation bar.",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }

@@ -1,5 +1,6 @@
 package com.boardbuddy.platform
 
+import androidx.compose.runtime.Composable
 import app.cash.sqldelight.db.SqlDriver
 import kotlinx.datetime.LocalDate
 
@@ -32,3 +33,9 @@ expect object PlatformUtil {
     fun currentMinuteOfDay(): Int
     fun currentDateAndMinute(): Pair<LocalDate, Int>
 }
+
+/**
+ * Intercepts system/predictive Back gestures on mobile targets (no-op on Desktop JVM).
+ */
+@Composable
+expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)

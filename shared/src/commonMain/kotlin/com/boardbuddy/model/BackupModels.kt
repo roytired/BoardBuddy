@@ -31,11 +31,26 @@ sealed interface BackupRestoreResult {
     data class Failure(val reason: String) : BackupRestoreResult
 }
 
+enum class NotificationPermissionStatus {
+    NOT_APPLICABLE,
+    GRANTED,
+    NEEDS_PERMISSION,
+    DISABLED_IN_SETTINGS
+}
+
 /**
- * Runtime capabilities reported by the Desktop host (Tray & packaged Windows startup).
+ * Cross-platform runtime capabilities reported by the host (Desktop JVM or Android).
  */
-data class DesktopCapabilities(
+data class PlatformCapabilities(
+    val platformName: String = "Desktop",
     val isTraySupported: Boolean = false,
     val isStartupToggleSupported: Boolean = false,
-    val startupToggleUnsupportedReason: String? = null
+    val startupToggleUnsupportedReason: String? = null,
+    val showDesktopTrayCard: Boolean = false,
+    val supportsOpenFolder: Boolean = false,
+    val supportsRevealInFileManager: Boolean = false,
+    val supportsFileDragAndDrop: Boolean = false,
+    val supportsKeyboardShortcuts: Boolean = false,
+    val showAndroidNotificationCard: Boolean = false,
+    val notificationPermissionStatus: NotificationPermissionStatus = NotificationPermissionStatus.NOT_APPLICABLE
 )
