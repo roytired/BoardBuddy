@@ -6,6 +6,8 @@ import com.boardbuddy.model.AttachmentTargetType
 import com.boardbuddy.model.NoteDraft
 import com.boardbuddy.model.SubjectDraft
 import com.boardbuddy.platform.DatabaseDriverFactory
+import com.boardbuddy.platform.PlatformFiles
+import com.boardbuddy.platform.StagedAttachmentResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -317,6 +319,53 @@ class NoteAndAttachmentRepositoryTest {
             )
         } finally {
             driver.close()
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stageIntoAttachmentsEnforcesCapLeavesNoTempFilesAndRejectsTraversal() {
+        val tempRoot = createTempDirectory("boardbuddy-stage-cap-test").toFile()
+        val sourceDir = File(tempRoot, "source").apply { mkdirs() }
+        val attachmentsDir = File(tempRoot, "attachments").apply { mkdirs() }
+        val outsideFile = File(tempRoot, "outside.txt").apply { writeText("do-not-touch") }
+
+        try {
+            val bigFile = File(sourceDir, "too-big.bin").apply { writeBytes(ByteArray(2048) { 5 }) }
+            val tooLarge = PlatformFiles.stageIntoAttachments(
+                sourcePath = bigFile.absolutePath,
+                attachmentsDir = attachmentsDir.absolutePath,
+                storedFilename = "att-big.bin",
+                maxBytes = 512L
+            )
+            assertTrue(tooLarge is StagedAttachmentResult.TooLarge)
+            assertTrue(
+                attachmentsDir.listFiles().orEmpty().isEmpty(),
+                "Expected zero leftover temp files after TooLarge staging failure"
+            )
+
+            val missing = PlatformFiles.stageIntoAttachments(
+                sourcePath = File(sourceDir, "missing.bin").absolutePath,
+                attachmentsDir = attachmentsDir.absolutePath,
+                storedFilename = "att-missing.bin",
+                maxBytes = 512L
+            )
+            assertTrue(missing is StagedAttachmentResult.Failure)
+            assertTrue(attachmentsDir.listFiles().orEmpty().isEmpty())
+
+            val traversal = PlatformFiles.stageIntoAttachments(
+                sourcePath = bigFile.absolutePath,
+                attachmentsDir = attachmentsDir.absolutePath,
+                storedFilename = "../escape.bin",
+                maxBytes = 4096L
+            )
+            assertTrue(traversal is StagedAttachmentResult.Failure)
+            assertFalse(File(tempRoot, "escape.bin").exists())
+
+            assertFalse(PlatformFiles.storedFileExists(attachmentsDir.absolutePath, "../outside.txt"))
+            assertFalse(PlatformFiles.deleteStoredAttachment(attachmentsDir.absolutePath, "../outside.txt"))
+            assertTrue(outsideFile.exists(), "Traversal delete must never touch files outside attachmentsDir")
+        } finally {
             tempRoot.deleteRecursively()
         }
     }

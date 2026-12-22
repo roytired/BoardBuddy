@@ -12,6 +12,7 @@ import com.boardbuddy.model.AttachmentLink
 import com.boardbuddy.model.AttachmentTargetType
 import com.boardbuddy.platform.PlatformFiles
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.platform.StagedAttachmentResult
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -89,57 +90,34 @@ class SqlDelightAttachmentRepository(
             )
         }
 
-        val sha256 = runCatching { PlatformFiles.computeSha256(sourcePath) }
-            .getOrElse { err ->
-                return@withContext AttachmentImportOutcome.Failure(
-                    fileName = probe.name,
-                    reason = err.message ?: "Unable to read file contents."
-                )
-            }
-
         val now = clockProvider()
-        // Fast-path deduplication checked and linked atomically under writeMutex so a concurrent
-        // unlinkAttachment cannot delete the attachment row between lookup and insertAttachmentLink.
-        val fastDedup = writeMutex.withLock {
-            database.transactionWithResult<Attachment?> {
-                val existing = queries.selectAttachmentBySha256(sha256).executeAsOneOrNull()?.let(::mapAttachment)
-                if (existing != null && PlatformFiles.storedFileExists(attachmentsDir, existing.storedFilename)) {
-                    queries.insertAttachmentLink(
-                        id = idProvider(),
-                        attachment_id = existing.id,
-                        target_type = targetType.dbValue,
-                        target_id = targetId,
-                        created_at = now
-                    )
-                    existing
-                } else {
-                    null
-                }
-            }
-        }
-        if (fastDedup != null) {
-            return@withContext AttachmentImportOutcome.Success(
-                attachment = fastDedup,
-                deduplicated = true
-            )
-        }
-
-        // Copy outside writeMutex to a unique filename so slow SAF/disk I/O never blocks DB writes
-        // or collides with concurrent imports.
+        // Stage and hash in a single capped pass outside writeMutex so unknown-size SAF streams
+        // are read only once and slow disk/SAF I/O never blocks DB writes or collides on temp files.
         val attachmentId = idProvider()
         val sanitizedExt = AttachmentConstants.sanitizeExtension(probe.extension)
         val storedFilename = if (sanitizedExt.isNotEmpty()) "$attachmentId.$sanitizedExt" else attachmentId
 
-        val copied = PlatformFiles.copyIntoAttachments(
+        val staged = PlatformFiles.stageIntoAttachments(
             sourcePath = sourcePath,
             attachmentsDir = attachmentsDir,
-            storedFilename = storedFilename
+            storedFilename = storedFilename,
+            maxBytes = maxFileSizeBytes
         )
-        if (!copied) {
-            return@withContext AttachmentImportOutcome.Failure(
-                fileName = probe.name,
-                reason = "Failed to copy file into BoardBuddy local storage."
-            )
+        val (actualSizeBytes, sha256) = when (staged) {
+            is StagedAttachmentResult.TooLarge -> {
+                return@withContext AttachmentImportOutcome.TooLarge(
+                    fileName = probe.name,
+                    sizeBytes = staged.observedBytes,
+                    maxBytes = maxFileSizeBytes
+                )
+            }
+            is StagedAttachmentResult.Failure -> {
+                return@withContext AttachmentImportOutcome.Failure(
+                    fileName = probe.name,
+                    reason = staged.reason
+                )
+            }
+            is StagedAttachmentResult.Staged -> staged.sizeBytes to staged.sha256
         }
 
         val attachment = Attachment(
@@ -147,7 +125,7 @@ class SqlDelightAttachmentRepository(
             originalName = probe.name,
             storedFilename = storedFilename,
             mimeType = AttachmentConstants.inferMimeType(probe.name),
-            sizeBytes = probe.sizeBytes,
+            sizeBytes = actualSizeBytes,
             sha256 = sha256,
             createdAt = now
         )

@@ -22,8 +22,26 @@ import java.awt.Frame
 import java.awt.datatransfer.DataFlavor
 import java.io.File
 import java.io.FileInputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.UUID
 import kotlin.coroutines.resume
+
+internal fun resolveSafeStoredFile(attachmentsDir: String, storedFilename: String): File? {
+    if (storedFilename.isBlank()) return null
+    if ('\u0000' in storedFilename || '/' in storedFilename || '\\' in storedFilename) return null
+    if (storedFilename == "." || storedFilename == "..") return null
+
+    val dirCanonical = File(attachmentsDir).canonicalPath
+    val candidate = File(attachmentsDir, storedFilename)
+    val candidateCanonical = candidate.canonicalPath
+    return if (candidateCanonical.startsWith(dirCanonical + File.separator)) {
+        candidate
+    } else {
+        null
+    }
+}
 
 actual object PlatformFiles {
 
@@ -121,7 +139,8 @@ actual object PlatformFiles {
         FileInputStream(File(sourcePath)).use { input ->
             while (true) {
                 val read = input.read(buffer)
-                if (read <= 0) break
+                if (read < 0) break
+                if (read == 0) continue
                 digest.update(buffer, 0, read)
             }
         }
@@ -135,26 +154,103 @@ actual object PlatformFiles {
         attachmentsDir: String,
         storedFilename: String
     ): Boolean = runCatching {
+        val target = resolveSafeStoredFile(attachmentsDir, storedFilename) ?: return false
         val source = File(sourcePath)
         if (!source.exists() || !source.isFile) return false
-        val dir = File(attachmentsDir)
-        dir.mkdirs()
-        val target = File(dir, storedFilename)
-        source.inputStream().use { input ->
-            target.outputStream().use { output ->
-                input.copyTo(output, bufferSize = 64 * 1024)
+        val dir = File(attachmentsDir).apply { mkdirs() }
+        val tempFile = File(dir, "$storedFilename.${UUID.randomUUID()}.tmp")
+        var committed = false
+        try {
+            source.inputStream().use { input ->
+                tempFile.outputStream().use { output ->
+                    input.copyTo(output, bufferSize = 64 * 1024)
+                }
+            }
+            moveOrReplace(tempFile, target)
+            committed = true
+            true
+        } finally {
+            if (!committed) {
+                tempFile.delete()
             }
         }
-        true
     }.getOrElse { false }
 
+    actual fun stageIntoAttachments(
+        sourcePath: String,
+        attachmentsDir: String,
+        storedFilename: String,
+        maxBytes: Long
+    ): StagedAttachmentResult {
+        val target = resolveSafeStoredFile(attachmentsDir, storedFilename)
+            ?: return StagedAttachmentResult.Failure("Invalid attachment filename.")
+        val source = File(sourcePath)
+        if (!source.exists() || !source.isFile) {
+            return StagedAttachmentResult.Failure("File does not exist or cannot be read.")
+        }
+
+        val dir = File(attachmentsDir).apply { mkdirs() }
+        val tempFile = File(dir, "$storedFilename.${UUID.randomUUID()}.tmp")
+        val limit = maxBytes.coerceAtLeast(0L)
+        var committed = false
+
+        return try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(64 * 1024)
+            var total = 0L
+
+            source.inputStream().use { input ->
+                tempFile.outputStream().use { output ->
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        if (read == 0) continue
+                        total += read
+                        if (total > limit) {
+                            return StagedAttachmentResult.TooLarge(total)
+                        }
+                        digest.update(buffer, 0, read)
+                        output.write(buffer, 0, read)
+                    }
+                    output.flush()
+                }
+            }
+
+            moveOrReplace(tempFile, target)
+            committed = true
+            val sha256 = digest.digest().joinToString("") { byte ->
+                ((byte.toInt() and 0xFF) + 0x100).toString(16).substring(1)
+            }
+            StagedAttachmentResult.Staged(sizeBytes = total, sha256 = sha256)
+        } catch (t: Throwable) {
+            StagedAttachmentResult.Failure(t.message ?: "Failed to copy file into BoardBuddy local storage.")
+        } finally {
+            if (!committed) {
+                tempFile.delete()
+            }
+        }
+    }
+
+    private fun moveOrReplace(tempFile: File, target: File) {
+        try {
+            Files.move(
+                tempFile.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        } catch (_: Throwable) {
+            tempFile.copyTo(target, overwrite = true)
+            tempFile.delete()
+        }
+    }
+
     actual fun storedFileExists(attachmentsDir: String, storedFilename: String): Boolean {
-        val file = File(attachmentsDir, storedFilename)
+        val file = resolveSafeStoredFile(attachmentsDir, storedFilename) ?: return false
         return file.exists() && file.isFile
     }
 
     actual fun deleteStoredAttachment(attachmentsDir: String, storedFilename: String): Boolean {
-        val file = File(attachmentsDir, storedFilename)
+        val file = resolveSafeStoredFile(attachmentsDir, storedFilename) ?: return false
         return if (file.exists()) file.delete() else true
     }
 

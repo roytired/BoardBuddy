@@ -1,5 +1,6 @@
 package com.boardbuddy.platform
 
+import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -15,6 +16,7 @@ import com.boardbuddy.model.AttachmentConstants
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
+import java.util.UUID
 
 actual object PlatformFiles {
 
@@ -106,18 +108,13 @@ actual object PlatformFiles {
             }
         }
 
-        val resolvedSize = queriedSize
+        val resolvedSize = queriedSize?.takeIf { it > 0L }
             ?: runCatching {
                 context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
-                    afd.length.takeIf { it >= 0L }
+                    afd.length.takeIf { it > 0L }
                 }
             }.getOrNull()
-            ?: runCatching {
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    measureStreamSizeCapped(stream, AttachmentConstants.MAX_FILE_SIZE_BYTES)
-                }
-            }.getOrNull()
-            ?: return null
+            ?: -1L
 
         val name = displayName?.takeIf { it.isNotBlank() } ?: extractDisplayNameFallback(sourcePath)
         return SourceFileProbe(
@@ -141,40 +138,92 @@ actual object PlatformFiles {
         attachmentsDir: String,
         storedFilename: String
     ): Boolean = runCatching {
+        val target = resolveSafeStoredFile(attachmentsDir, storedFilename) ?: return false
         val input = openSourceInputStream(sourcePath) ?: return false
         val dir = File(attachmentsDir).apply { mkdirs() }
-        val target = File(dir, storedFilename)
-        val tempFile = File(dir, "$storedFilename.tmp")
+        val tempFile = File(dir, "$storedFilename.${UUID.randomUUID()}.tmp")
+        var committed = false
 
-        val copied = input.use { stream ->
-            tempFile.outputStream().use { out ->
-                copyStreamCapped(stream, out, AttachmentConstants.MAX_FILE_SIZE_BYTES)
+        try {
+            val copied = input.use { stream ->
+                tempFile.outputStream().use { out ->
+                    copyStreamCapped(stream, out, AttachmentConstants.MAX_FILE_SIZE_BYTES)
+                }
+            }
+            if (!copied) {
+                return false
+            }
+
+            if (target.exists() && !target.delete()) {
+                return false
+            }
+            if (!tempFile.renameTo(target)) {
+                tempFile.copyTo(target, overwrite = true)
+                tempFile.delete()
+            }
+            committed = true
+            true
+        } finally {
+            if (!committed) {
+                tempFile.delete()
             }
         }
-
-        if (!copied) {
-            tempFile.delete()
-            return false
-        }
-
-        if (target.exists() && !target.delete()) {
-            tempFile.delete()
-            return false
-        }
-        if (!tempFile.renameTo(target)) {
-            tempFile.copyTo(target, overwrite = true)
-            tempFile.delete()
-        }
-        true
     }.getOrElse { false }
 
+    actual fun stageIntoAttachments(
+        sourcePath: String,
+        attachmentsDir: String,
+        storedFilename: String,
+        maxBytes: Long
+    ): StagedAttachmentResult {
+        val target = resolveSafeStoredFile(attachmentsDir, storedFilename)
+            ?: return StagedAttachmentResult.Failure("Invalid attachment filename.")
+        val input = openSourceInputStream(sourcePath)
+            ?: return StagedAttachmentResult.Failure("File does not exist or cannot be read.")
+        val dir = File(attachmentsDir).apply { mkdirs() }
+        val tempFile = File(dir, "$storedFilename.${UUID.randomUUID()}.tmp")
+        var committed = false
+
+        return try {
+            val result = input.use { stream ->
+                tempFile.outputStream().use { out ->
+                    copyAndHashStreamCapped(stream, out, maxBytes)
+                }
+            }
+            when (result) {
+                is CappedCopyHashResult.TooLarge ->
+                    StagedAttachmentResult.TooLarge(result.observedBytes)
+                is CappedCopyHashResult.Success -> {
+                    if (target.exists() && !target.delete()) {
+                        return StagedAttachmentResult.Failure("Failed to replace existing attachment file.")
+                    }
+                    if (!tempFile.renameTo(target)) {
+                        tempFile.copyTo(target, overwrite = true)
+                        tempFile.delete()
+                    }
+                    committed = true
+                    StagedAttachmentResult.Staged(
+                        sizeBytes = result.bytesCopied,
+                        sha256 = result.sha256
+                    )
+                }
+            }
+        } catch (t: Throwable) {
+            StagedAttachmentResult.Failure(t.message ?: "Failed to copy file into BoardBuddy local storage.")
+        } finally {
+            if (!committed) {
+                tempFile.delete()
+            }
+        }
+    }
+
     actual fun storedFileExists(attachmentsDir: String, storedFilename: String): Boolean {
-        val file = File(attachmentsDir, storedFilename)
+        val file = resolveSafeStoredFile(attachmentsDir, storedFilename) ?: return false
         return file.exists() && file.isFile
     }
 
     actual fun deleteStoredAttachment(attachmentsDir: String, storedFilename: String): Boolean {
-        val file = File(attachmentsDir, storedFilename)
+        val file = resolveSafeStoredFile(attachmentsDir, storedFilename) ?: return false
         return if (file.exists()) file.delete() else true
     }
 
@@ -255,6 +304,7 @@ actual object PlatformFiles {
         val mimeType = AttachmentConstants.inferMimeType(file.name)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(contentUri, mimeType)
+            clipData = ClipData.newRawUri("", contentUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)

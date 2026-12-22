@@ -3,8 +3,11 @@ package com.boardbuddy.platform
 import com.boardbuddy.model.AttachmentConstants
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
+import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -107,6 +110,106 @@ class AndroidFileHelpersTest {
         assertEquals(2, calculateInSampleSize(4096, 3072, maxDimensionPx = 2048))
         assertEquals(4, calculateInSampleSize(8192, 6144, maxDimensionPx = 2048))
         assertEquals(1, calculateInSampleSize(0, 1000, maxDimensionPx = 2048))
+        val maxSample = calculateInSampleSize(Int.MAX_VALUE, Int.MAX_VALUE, maxDimensionPx = 2048)
+        assertTrue(maxSample > 0, "Expected positive sampleSize without Int overflow, got $maxSample")
+        assertEquals(0, maxSample and (maxSample - 1), "Expected power-of-two sampleSize, got $maxSample")
+    }
+
+    @Test
+    fun copyAndHashStreamCappedHandlesNormalExactAndOversizedStreams() {
+        val maxBytes = AttachmentConstants.MAX_FILE_SIZE_BYTES
+
+        val payload = "hello".toByteArray(Charsets.UTF_8)
+        val okOut = ByteArrayOutputStream()
+        val okResult = copyAndHashStreamCapped(ByteArrayInputStream(payload), okOut, maxBytes)
+        assertTrue(okResult is CappedCopyHashResult.Success)
+        assertEquals(payload.size.toLong(), okResult.bytesCopied)
+        assertEquals(
+            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+            okResult.sha256
+        )
+        assertContentEquals(payload, okOut.toByteArray())
+
+        val exactOut = NullOutputStream()
+        val exactStream = SyntheticByteStream(maxBytes)
+        val exactResult = copyAndHashStreamCapped(exactStream, exactOut, maxBytes)
+        assertTrue(exactResult is CappedCopyHashResult.Success)
+        assertEquals(maxBytes, exactResult.bytesCopied)
+        assertEquals(maxBytes, exactOut.bytesWritten)
+
+        val oversizedOut = NullOutputStream()
+        val oversizedStream = SyntheticByteStream(80L * 1024L * 1024L)
+        val oversizedResult = copyAndHashStreamCapped(oversizedStream, oversizedOut, maxBytes)
+        assertTrue(oversizedResult is CappedCopyHashResult.TooLarge)
+        assertTrue(oversizedResult.observedBytes > maxBytes)
+        assertTrue(oversizedOut.bytesWritten <= maxBytes)
+        assertTrue(oversizedStream.bytesRead <= maxBytes + 64L * 1024L)
+    }
+
+    @Test
+    fun streamHelpersDoNotTruncateOnTransientZeroByteReads() {
+        val payload = "boardbuddy-zero-chunk-test".toByteArray(Charsets.UTF_8)
+        val expectedHash = computeSha256Capped(ByteArrayInputStream(payload), 1024L)
+        assertNotNull(expectedHash)
+
+        assertEquals(payload.size.toLong(), measureStreamSizeCapped(ZeroChunkInputStream(payload), 1024L))
+
+        val copyOut = ByteArrayOutputStream()
+        assertTrue(copyStreamCapped(ZeroChunkInputStream(payload), copyOut, 1024L))
+        assertContentEquals(payload, copyOut.toByteArray())
+
+        assertEquals(expectedHash, computeSha256Capped(ZeroChunkInputStream(payload), 1024L))
+
+        val combinedOut = ByteArrayOutputStream()
+        val combinedRes = copyAndHashStreamCapped(ZeroChunkInputStream(payload), combinedOut, 1024L)
+        assertTrue(combinedRes is CappedCopyHashResult.Success)
+        assertEquals(payload.size.toLong(), combinedRes.bytesCopied)
+        assertEquals(expectedHash, combinedRes.sha256)
+        assertContentEquals(payload, combinedOut.toByteArray())
+    }
+
+    @Test
+    fun resolveSafeStoredFileRejectsTraversalAndAcceptsPlainFilenames() {
+        val tempRoot = createTempDirectory("boardbuddy-safe-stored-test").toFile()
+        try {
+            val attachmentsDir = File(tempRoot, "attachments").apply { mkdirs() }
+            assertNull(resolveSafeStoredFile(attachmentsDir.absolutePath, ""))
+            assertNull(resolveSafeStoredFile(attachmentsDir.absolutePath, "."))
+            assertNull(resolveSafeStoredFile(attachmentsDir.absolutePath, ".."))
+            assertNull(resolveSafeStoredFile(attachmentsDir.absolutePath, "../outside.txt"))
+            assertNull(resolveSafeStoredFile(attachmentsDir.absolutePath, "sub/file.pdf"))
+            assertNull(resolveSafeStoredFile(attachmentsDir.absolutePath, "sub\\file.pdf"))
+            assertNull(resolveSafeStoredFile(attachmentsDir.absolutePath, "bad\u0000name.pdf"))
+            val valid = resolveSafeStoredFile(attachmentsDir.absolutePath, "att-123.pdf")
+            assertNotNull(valid)
+            assertEquals("att-123.pdf", valid.name)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    private class ZeroChunkInputStream(private val data: ByteArray) : InputStream() {
+        private var pos = 0
+        private var emitZero = true
+
+        override fun read(): Int {
+            if (pos >= data.size) return -1
+            return data[pos++].toInt() and 0xFF
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (len == 0) return 0
+            if (pos >= data.size) return -1
+            if (emitZero) {
+                emitZero = false
+                return 0
+            }
+            emitZero = true
+            val count = minOf(5, len, data.size - pos)
+            System.arraycopy(data, pos, b, off, count)
+            pos += count
+            return count
+        }
     }
 
     private class SyntheticByteStream(private val totalSize: Long) : InputStream() {

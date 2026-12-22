@@ -13,6 +13,15 @@ data class SourceFileProbe(
 )
 
 /**
+ * Outcome of single-pass capped staging and SHA-256 hashing into local BoardBuddy storage.
+ */
+sealed interface StagedAttachmentResult {
+    data class Staged(val sizeBytes: Long, val sha256: String) : StagedAttachmentResult
+    data class TooLarge(val observedBytes: Long) : StagedAttachmentResult
+    data class Failure(val reason: String) : StagedAttachmentResult
+}
+
+/**
  * Platform-specific file picking, hashing, copying, image decoding, and native open/reveal operations.
  */
 expect object PlatformFiles {
@@ -22,6 +31,12 @@ expect object PlatformFiles {
     fun probeSourceFile(sourcePath: String): SourceFileProbe?
     fun computeSha256(sourcePath: String): String
     fun copyIntoAttachments(sourcePath: String, attachmentsDir: String, storedFilename: String): Boolean
+    fun stageIntoAttachments(
+        sourcePath: String,
+        attachmentsDir: String,
+        storedFilename: String,
+        maxBytes: Long
+    ): StagedAttachmentResult
     fun storedFileExists(attachmentsDir: String, storedFilename: String): Boolean
     fun deleteStoredAttachment(attachmentsDir: String, storedFilename: String): Boolean
     fun resolveStoredPath(attachmentsDir: String, storedFilename: String): String
