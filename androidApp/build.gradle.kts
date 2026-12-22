@@ -20,8 +20,22 @@ android {
         applicationId = "com.boardbuddy.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        val resolvedVersionName = providers.gradleProperty("versionName").orNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: "1.0.0"
+        val resolvedVersionCode = providers.gradleProperty("versionCode").orNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { raw ->
+                raw.toIntOrNull()?.takeIf { it > 0 }
+                    ?: throw GradleException(
+                        "Invalid Gradle property 'versionCode': '$raw' (expected a positive integer)."
+                    )
+            }
+            ?: 1
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
     }
 
     signingConfigs {
