@@ -1,6 +1,7 @@
 package com.boardbuddy.desktop
 
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /**
  * Safely manages user-level Windows startup (`HKCU\...\Run`) only for packaged builds.
@@ -10,6 +11,39 @@ object WindowsStartupManager {
 
     private const val RUN_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
     private const val VALUE_NAME = "BoardBuddy"
+
+    private fun resolveRegExecutable(): String {
+        val systemRoot = System.getenv("SystemRoot")?.takeIf { it.isNotBlank() }
+        if (systemRoot != null) {
+            val candidate = File(systemRoot, "System32\\reg.exe")
+            if (candidate.isFile) return candidate.absolutePath
+        }
+        return "reg"
+    }
+
+    private fun runRegCommand(args: List<String>, timeoutSeconds: Long = 10L): Pair<Int, String> {
+        val process = ProcessBuilder(args)
+            .redirectErrorStream(true)
+            .start()
+        val outputBuilder = StringBuilder()
+        val readerThread = Thread {
+            runCatching {
+                outputBuilder.append(process.inputStream.bufferedReader().readText())
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+        val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+        if (!finished) {
+            process.destroyForcibly()
+            process.waitFor(2, TimeUnit.SECONDS)
+            readerThread.join(1_000L)
+            error("Windows registry command timed out after ${timeoutSeconds}s.")
+        }
+        readerThread.join(2_000L)
+        return process.exitValue() to outputBuilder.toString().trim()
+    }
 
     private fun packagedExecutablePath(): File? {
         val osName = System.getProperty("os.name").orEmpty().lowercase()
@@ -34,29 +68,38 @@ object WindowsStartupManager {
     fun setLaunchMinimizedOnStartup(enabled: Boolean): Result<Unit> = runCatching {
         val exe = packagedExecutablePath()
             ?: error("Startup toggle is only available in packaged Windows builds.")
-        val args = if (enabled) {
-            listOf(
-                "reg", "add", RUN_KEY,
-                "/v", VALUE_NAME,
-                "/t", "REG_SZ",
-                "/d", "\\\"${exe.absolutePath}\\\" --start-minimized",
-                "/f"
+        val regExe = resolveRegExecutable()
+        if (enabled) {
+            val (exit, output) = runRegCommand(
+                listOf(
+                    regExe, "add", RUN_KEY,
+                    "/v", VALUE_NAME,
+                    "/t", "REG_SZ",
+                    "/d", "\\\"${exe.absolutePath}\\\" --start-minimized",
+                    "/f"
+                )
             )
+            if (exit != 0) {
+                error("Windows registry update failed ($exit): $output")
+            }
         } else {
-            listOf(
-                "reg", "delete", RUN_KEY,
-                "/v", VALUE_NAME,
-                "/f"
+            val (queryExit, _) = runRegCommand(
+                listOf(regExe, "query", RUN_KEY, "/v", VALUE_NAME)
             )
-        }
-        val process = ProcessBuilder(args)
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader().readText().trim()
-        val exit = process.waitFor()
-        // `reg delete` returns exit 1 when the key wasn't present, which is safe when disabling
-        if (exit != 0 && enabled) {
-            error("Windows registry update failed ($exit): $output")
+            if (queryExit != 0) {
+                // Value is already absent.
+                return@runCatching
+            }
+            val (exit, output) = runRegCommand(
+                listOf(
+                    regExe, "delete", RUN_KEY,
+                    "/v", VALUE_NAME,
+                    "/f"
+                )
+            )
+            if (exit != 0) {
+                error("Windows registry update failed ($exit): $output")
+            }
         }
     }
 }

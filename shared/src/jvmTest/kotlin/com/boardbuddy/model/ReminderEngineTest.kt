@@ -408,4 +408,103 @@ class ReminderEngineTest {
         assertNotNull(next)
         assertEquals(17 * 60, next.triggerMinute)
     }
+
+    @Test
+    fun zeroLeadAndDelayedClassRemindersFireWhileInProgressAndStopOnceEnded() {
+        val zeroLeadClass = ScheduleBlock(
+            id = "blk-zero",
+            subjectId = subjectCs.id,
+            title = "Morning Standup",
+            location = "Room 1",
+            isRecurring = false,
+            dayOfWeek = null,
+            specificDate = today,
+            startMinute = 9 * 60, // 09:00
+            endMinute = 10 * 60,  // 10:00
+            colorHex = "#1565C0",
+            reminderMinutesBefore = 0,
+            reminderMuted = false,
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+        val settings = AppSettings()
+
+        // 1 minute past start -> still in progress, must still fire and be scheduled
+        val dueAt901 = ReminderEngine.evaluateDueReminders(
+            blocks = listOf(zeroLeadClass),
+            overrides = emptyList(),
+            assignments = emptyList(),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = settings,
+            today = today,
+            currentMinute = 9 * 60 + 1,
+            firedKeys = emptySet(),
+            lookbackMinutes = 5
+        )
+        assertEquals(1, dueAt901.size)
+        assertEquals(zeroLeadClass.id, dueAt901.first().targetId)
+        assertTrue(dueAt901.first().title.contains("Starting now"))
+
+        val nextAt901 = ReminderEngine.findNextReminderTrigger(
+            blocks = listOf(zeroLeadClass),
+            overrides = emptyList(),
+            assignments = emptyList(),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = settings,
+            today = today,
+            currentMinute = 9 * 60 + 1,
+            firedKeys = emptySet(),
+            lookbackMinutes = 65
+        )
+        assertNotNull(nextAt901)
+        assertEquals(9 * 60, nextAt901.triggerMinute)
+
+        // Short-lead class (09:00–09:30, 5m lead -> trigger 08:55) delayed by Doze to 09:10 vs ended at 09:30
+        val shortClass = zeroLeadClass.copy(
+            id = "blk-short",
+            title = "Quick Quiz",
+            endMinute = 9 * 60 + 30,
+            reminderMinutesBefore = 5
+        )
+
+        val dueAt910 = ReminderEngine.evaluateDueReminders(
+            blocks = listOf(shortClass),
+            overrides = emptyList(),
+            assignments = emptyList(),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = settings,
+            today = today,
+            currentMinute = 9 * 60 + 10,
+            firedKeys = emptySet(),
+            lookbackMinutes = 65
+        )
+        assertEquals(1, dueAt910.size)
+        assertEquals(shortClass.id, dueAt910.first().targetId)
+
+        val dueAt930 = ReminderEngine.evaluateDueReminders(
+            blocks = listOf(shortClass),
+            overrides = emptyList(),
+            assignments = emptyList(),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = settings,
+            today = today,
+            currentMinute = 9 * 60 + 30,
+            firedKeys = emptySet(),
+            lookbackMinutes = 65
+        )
+        assertTrue(dueAt930.isEmpty())
+
+        val nextAt930 = ReminderEngine.findNextReminderTrigger(
+            blocks = listOf(shortClass),
+            overrides = emptyList(),
+            assignments = emptyList(),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = settings,
+            today = today,
+            currentMinute = 9 * 60 + 30,
+            firedKeys = emptySet(),
+            lookbackMinutes = 65
+        )
+        assertNull(nextAt930)
+    }
 }

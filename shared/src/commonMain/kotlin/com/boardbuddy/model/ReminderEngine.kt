@@ -81,11 +81,12 @@ object ReminderEngine {
             val leadMinutes = (inst.reminderMinutesBefore ?: settings.defaultClassReminderMinutes)
                 .coerceAtLeast(0)
             val startAbs = epochDayMinute(inst.effectiveDate, inst.startMinute)
+            val endAbs = epochDayMinute(inst.effectiveDate, inst.endMinute)
             val triggerAbs = startAbs - leadMinutes
             val key = "class:${inst.blockId}:${inst.originalOccurrenceDate}:${inst.effectiveDate}:${inst.startMinute}:$leadMinutes"
             if (key !in firedKeys &&
                 triggerAbs in windowStart..horizonEndAbs &&
-                (triggerAbs >= nowAbs || nowAbs <= startAbs)
+                (triggerAbs >= nowAbs || isWithinClassDeliveryWindow(nowAbs, startAbs, endAbs))
             ) {
                 val (triggerDate, triggerMinute) = epochDayMinuteToLocalDateAndMinute(triggerAbs)
                 candidates += ScheduledReminderTrigger(
@@ -155,9 +156,10 @@ object ReminderEngine {
             val leadMinutes = (inst.reminderMinutesBefore ?: settings.defaultClassReminderMinutes)
                 .coerceAtLeast(0)
             val startAbs = epochDayMinute(inst.effectiveDate, inst.startMinute)
+            val endAbs = epochDayMinute(inst.effectiveDate, inst.endMinute)
             val triggerAbs = startAbs - leadMinutes
 
-            if (triggerAbs in windowStart..nowAbs && nowAbs <= startAbs) {
+            if (triggerAbs in windowStart..nowAbs && isWithinClassDeliveryWindow(nowAbs, startAbs, endAbs)) {
                 val key = "class:${inst.blockId}:${inst.originalOccurrenceDate}:${inst.effectiveDate}:${inst.startMinute}:$leadMinutes"
                 if (key !in firedKeys) {
                     val timeText = ScheduleEngine.formatTimeRange(inst.startMinute, inst.endMinute)
@@ -208,6 +210,9 @@ object ReminderEngine {
 
         return due.sortedBy { it.triggerEpochMinute }
     }
+
+    private fun isWithinClassDeliveryWindow(nowAbs: Long, startAbs: Long, endAbs: Long): Boolean =
+        if (endAbs > startAbs) nowAbs < endAbs else nowAbs <= startAbs
 
     fun formatLeadLabel(minutes: Int): String = when {
         minutes <= 0 -> "now"
