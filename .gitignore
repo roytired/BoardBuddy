@@ -49,3 +49,56 @@ Desktop.ini
 *.db-journal
 *.sqlite
 *.boardbuddy
+
+# Secrets, environment files & signing keys
+.env
+.env.*
+secrets.properties
+signing.properties
+*.p12
+*.pfx
+*.pk8
+*.pem
+*.key
+*.bks
+*.b64
+*.base64
+
+# Crash / memory dumps & profiler captures
+*.hprof
+*.dmp
+*.trace
+*.perfetto-trace
+
+# Additional SQLite & extracted backup data (root-anchored to avoid Kotlin packages)
+*.db3
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+/attachments/
+/backups/
+
+# Local AI tool state & private notes
+.claude/
+.cursor/
+.windsurf/
+.codex/
+.gemini/
+.antigravity/
+*.local.md
+
+# OS, editor backups & local release staging
+desktop.ini
+._*
+*~
+*.swp
+*.swo
+.history/
+dist-artifacts/
+release-assets/
+*.msi
+*.exe
