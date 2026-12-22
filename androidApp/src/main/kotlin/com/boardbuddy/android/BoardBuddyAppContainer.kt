@@ -91,22 +91,24 @@ class BoardBuddyAppContainer(
         _pendingDeepLink.value = null
     }
 
-    suspend fun exportBackup(outputZipPath: String): BackupExportResult = lifecycleMutex.withLock {
-        val currentSession = _session.value
-            ?: return@withLock BackupExportResult.Failure("Database is currently unavailable.")
+    suspend fun exportBackup(outputZipPath: String): BackupExportResult = appScope.async {
+        lifecycleMutex.withLock {
+            val currentSession = _session.value
+                ?: return@withLock BackupExportResult.Failure("Database is currently unavailable.")
 
-        val result = currentSession.writeMutex.withLock {
-            BackupService.exportBackup(
-                dbPath = AppPaths.databasePath(),
-                attachmentsDir = AppPaths.attachmentsDir,
-                outputZipPath = outputZipPath
-            )
+            val result = currentSession.writeMutex.withLock {
+                BackupService.exportBackup(
+                    dbPath = AppPaths.databasePath(),
+                    attachmentsDir = AppPaths.attachmentsDir,
+                    outputZipPath = outputZipPath
+                )
+            }
+            if (result is BackupExportResult.Success) {
+                currentSession.settingsRepository.recordBackupTimestamp(PlatformUtil.currentTimeMillis())
+            }
+            result
         }
-        if (result is BackupExportResult.Success) {
-            currentSession.settingsRepository.recordBackupTimestamp(PlatformUtil.currentTimeMillis())
-        }
-        result
-    }
+    }.await()
 
     suspend fun restoreBackup(zipPath: String): BackupRestoreResult = appScope.async {
         lifecycleMutex.withLock {
@@ -159,8 +161,9 @@ class BoardBuddyAppContainer(
             }
         },
         reopenDriver = {
+            val newSession = createSession(nextGeneration++)
             withContext(NonCancellable + Dispatchers.Main.immediate) {
-                _session.value = createSession(nextGeneration++)
+                _session.value = newSession
             }
         }
     )

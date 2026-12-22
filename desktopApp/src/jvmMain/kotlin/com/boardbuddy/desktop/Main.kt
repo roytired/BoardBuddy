@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -11,7 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,8 +49,13 @@ import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.BoardBuddyApp
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -66,7 +71,11 @@ fun main(args: Array<String>) = application {
     val isSmokeTest = args.contains("--smoke-test")
     val startMinimized = !isSmokeTest && args.contains("--start-minimized")
     val windowState = rememberWindowState(width = 1280.dp, height = 820.dp)
-    val appScope = rememberCoroutineScope()
+    val backgroundScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
+    val backupLifecycleMutex = remember { Mutex() }
+    DisposableEffect(Unit) {
+        onDispose { backgroundScope.cancel() }
+    }
 
     val smokeTestAttachmentsDir = remember {
         if (isSmokeTest) Files.createTempDirectory("boardbuddy-smoke-attachments").toFile() else null
@@ -154,6 +163,7 @@ fun main(args: Array<String>) = application {
     }
 
     fun closeAndQuit() {
+        backgroundScope.cancel()
         activeDriver?.close()
         activeDriver = null
         smokeTestAttachmentsDir?.deleteRecursively()
@@ -172,8 +182,10 @@ fun main(args: Array<String>) = application {
                     if (settings.remindersMuted) "Resume Reminders" else "Mute Reminders",
                     onClick = {
                         val repo = settingsRepository ?: return@Item
-                        appScope.launch {
-                            repo.updateSettings { it.copy(remindersMuted = !it.remindersMuted) }
+                        backgroundScope.launch {
+                            runCatching {
+                                repo.updateSettings { it.copy(remindersMuted = !it.remindersMuted) }
+                            }
                         }
                     }
                 )
@@ -194,7 +206,7 @@ fun main(args: Array<String>) = application {
             delay(500L)
             var previousAbsMinute: Long? = null
             while (isActive) {
-                runCatching {
+                try {
                     val (nowDate, nowMinute) = PlatformUtil.currentDateAndMinute()
                     val nowAbs = ReminderEngine.epochDayMinute(nowDate, nowMinute)
                     val dynamicLookback = previousAbsMinute?.let { prev ->
@@ -248,6 +260,9 @@ fun main(args: Array<String>) = application {
                             }
                         }
                     }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
                 }
                 delay(30_000L)
             }
@@ -344,63 +359,70 @@ fun main(args: Array<String>) = application {
                         if (isSmokeTest) {
                             BackupExportResult.Failure("Export is disabled in smoke-test mode.")
                         } else {
-                            val result = dbWriteMutex.withLock {
-                                BackupService.exportBackup(
-                                    dbPath = AppPaths.databasePath(),
-                                    attachmentsDir = AppPaths.attachmentsDir,
-                                    outputZipPath = outputZipPath
-                                )
-                            }
-                            if (result is BackupExportResult.Success) {
-                                settingsRepository.recordBackupTimestamp(PlatformUtil.currentTimeMillis())
-                            }
-                            result
+                            backgroundScope.async {
+                                backupLifecycleMutex.withLock {
+                                    val result = dbWriteMutex.withLock {
+                                        BackupService.exportBackup(
+                                            dbPath = AppPaths.databasePath(),
+                                            attachmentsDir = AppPaths.attachmentsDir,
+                                            outputZipPath = outputZipPath
+                                        )
+                                    }
+                                    if (result is BackupExportResult.Success) {
+                                        settingsRepository.recordBackupTimestamp(PlatformUtil.currentTimeMillis())
+                                    }
+                                    result
+                                }
+                            }.await()
                         }
                     },
                     onRestoreBackup = { zipPath ->
                         if (isSmokeTest) {
                             com.boardbuddy.model.BackupRestoreResult.Failure("Restore is disabled in smoke-test mode.")
                         } else {
-                            appScope.async {
-                                var driverWasClosed = false
-                                val result = dbWriteMutex.withLock {
-                                    BackupService.restoreBackup(
-                                        zipPath = zipPath,
-                                        dbPath = AppPaths.databasePath(),
-                                        attachmentsDir = AppPaths.attachmentsDir,
-                                        backupsDir = AppPaths.backupsDir,
-                                        closeActiveDriver = {
-                                            withContext(Dispatchers.Main) {
-                                                driverWasClosed = true
-                                                val old = activeDriver
-                                                activeDriver = null
-                                                delay(50L)
-                                                old?.close()
+                            backgroundScope.async {
+                                backupLifecycleMutex.withLock {
+                                    var driverWasClosed = false
+                                    val result = dbWriteMutex.withLock {
+                                        BackupService.restoreBackup(
+                                            zipPath = zipPath,
+                                            dbPath = AppPaths.databasePath(),
+                                            attachmentsDir = AppPaths.attachmentsDir,
+                                            backupsDir = AppPaths.backupsDir,
+                                            closeActiveDriver = {
+                                                withContext(NonCancellable + Dispatchers.Main) {
+                                                    driverWasClosed = true
+                                                    val old = activeDriver
+                                                    activeDriver = null
+                                                    delay(50L)
+                                                    old?.close()
+                                                }
+                                            },
+                                            reopenDriver = {
+                                                val newDriver = DatabaseDriverFactory().createDriver(dbPath = AppPaths.databasePath())
+                                                withContext(NonCancellable + Dispatchers.Main) {
+                                                    activeDriver = newDriver
+                                                    databaseGeneration++
+                                                }
                                             }
-                                        },
-                                        reopenDriver = {
-                                            withContext(Dispatchers.Main) {
-                                                activeDriver = DatabaseDriverFactory().createDriver(dbPath = AppPaths.databasePath())
-                                                databaseGeneration++
-                                            }
-                                        }
-                                    )
-                                }
-                                withContext(Dispatchers.Main) {
-                                    when (result) {
-                                        is com.boardbuddy.model.BackupRestoreResult.Success -> {
-                                            pendingPostRestoreMessage =
-                                                "Backup restored cleanly (${result.restoredAttachmentCount} attachment(s))."
-                                        }
-                                        is com.boardbuddy.model.BackupRestoreResult.Failure -> {
-                                            if (driverWasClosed) {
+                                        )
+                                    }
+                                    withContext(NonCancellable + Dispatchers.Main) {
+                                        when (result) {
+                                            is com.boardbuddy.model.BackupRestoreResult.Success -> {
                                                 pendingPostRestoreMessage =
-                                                    "Backup restore failed: ${result.reason}"
+                                                    "Backup restored cleanly (${result.restoredAttachmentCount} attachment(s))."
+                                            }
+                                            is com.boardbuddy.model.BackupRestoreResult.Failure -> {
+                                                if (driverWasClosed) {
+                                                    pendingPostRestoreMessage =
+                                                        "Backup restore failed: ${result.reason}"
+                                                }
                                             }
                                         }
                                     }
+                                    result
                                 }
-                                result
                             }.await()
                         }
                     }
