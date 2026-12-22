@@ -21,6 +21,10 @@ internal object BackupArchiveHelper {
         ignoreUnknownKeys = true
     }
 
+    const val MAX_ARCHIVE_ENTRIES = 10_000
+    const val MAX_ARCHIVE_ENTRY_BYTES = 256L * 1024L * 1024L
+    const val MAX_ARCHIVE_TOTAL_BYTES = 2L * 1024L * 1024L * 1024L
+
     val requiredTables = setOf(
         "subject",
         "schedule_block",
@@ -96,16 +100,28 @@ internal object BackupArchiveHelper {
     fun extractAndValidateArchive(
         zipInput: InputStream,
         stagingDir: File,
-        currentSchemaVersion: Long
+        currentSchemaVersion: Long,
+        maxEntries: Int = MAX_ARCHIVE_ENTRIES,
+        maxEntryBytes: Long = MAX_ARCHIVE_ENTRY_BYTES,
+        maxTotalBytes: Long = MAX_ARCHIVE_TOTAL_BYTES
     ): ExtractionResult {
         stagingDir.mkdirs()
         val stagingCanonical = stagingDir.canonicalPath
         var sawEntry = false
+        var entryCount = 0
+        var totalBytes = 0L
+        val buffer = ByteArray(64 * 1024)
 
         ZipInputStream(zipInput.buffered()).use { zis ->
             while (true) {
                 val entry = zis.nextEntry ?: break
                 sawEntry = true
+                entryCount++
+                if (entryCount > maxEntries) {
+                    return ExtractionResult.Failure(
+                        "Backup archive exceeds maximum allowed entry count ($maxEntries)."
+                    )
+                }
                 val outFile = resolveSafeZipEntry(stagingDir, entry.name)
                     ?: return ExtractionResult.Failure("Unsafe archive entry path: ${entry.name}")
                 if (entry.isDirectory) {
@@ -115,8 +131,26 @@ internal object BackupArchiveHelper {
                         return ExtractionResult.Failure("Unsafe archive entry path: ${entry.name}")
                     }
                     outFile.parentFile?.mkdirs()
+                    var entryBytes = 0L
                     FileOutputStream(outFile).use { out ->
-                        zis.copyTo(out, bufferSize = 64 * 1024)
+                        while (true) {
+                            val read = zis.read(buffer)
+                            if (read < 0) break
+                            if (read == 0) continue
+                            entryBytes += read
+                            if (entryBytes > maxEntryBytes) {
+                                return ExtractionResult.Failure(
+                                    "Backup archive entry '${entry.name}' exceeds maximum allowed size ($maxEntryBytes bytes)."
+                                )
+                            }
+                            totalBytes += read
+                            if (totalBytes > maxTotalBytes) {
+                                return ExtractionResult.Failure(
+                                    "Backup archive exceeds maximum allowed extracted size ($maxTotalBytes bytes)."
+                                )
+                            }
+                            out.write(buffer, 0, read)
+                        }
                     }
                 }
                 zis.closeEntry()

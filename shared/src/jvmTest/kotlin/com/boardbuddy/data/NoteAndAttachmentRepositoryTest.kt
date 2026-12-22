@@ -8,6 +8,7 @@ import com.boardbuddy.model.SubjectDraft
 import com.boardbuddy.platform.DatabaseDriverFactory
 import com.boardbuddy.platform.PlatformFiles
 import com.boardbuddy.platform.StagedAttachmentResult
+import com.boardbuddy.platform.computeDesktopDownscaledDimensions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -379,5 +380,15 @@ class NoteAndAttachmentRepositoryTest {
         } finally {
             tempRoot.deleteRecursively()
         }
+    }
+
+    @Test
+    fun computeDesktopDownscaledDimensionsCapsLargeImagesAndPreservesAspectRatio() {
+        assertEquals(null, computeDesktopDownscaledDimensions(0, 1000, 2048))
+        assertEquals(null, computeDesktopDownscaledDimensions(1920, 1080, 2048))
+        assertEquals(null, computeDesktopDownscaledDimensions(2048, 2048, 2048))
+        assertEquals(2048 to 1024, computeDesktopDownscaledDimensions(4096, 2048, 2048))
+        assertEquals(1024 to 2048, computeDesktopDownscaledDimensions(2000, 4000, 2048))
+        assertEquals(1 to 2048, computeDesktopDownscaledDimensions(1, 5000, 2048))
     }
 }

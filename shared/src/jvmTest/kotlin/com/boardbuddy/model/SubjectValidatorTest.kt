@@ -1,6 +1,7 @@
 package com.boardbuddy.model
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -59,5 +60,34 @@ class SubjectValidatorTest {
         assertNotNull(result.roomError)
         assertNotNull(result.colorError)
         assertNotNull(result.descriptionError)
+    }
+
+    @Test
+    fun resolveValidSubjectFilterClearsDeletedIdsAndRespectsPreserveValue() {
+        val subjects = listOf(
+            Subject(
+                id = "sub-1",
+                code = "CS 101",
+                name = "Algorithms",
+                instructor = "",
+                room = "",
+                colorHex = "#1565C0",
+                description = "",
+                createdAt = 1L,
+                updatedAt = 1L
+            )
+        )
+        assertNull(resolveValidSubjectFilter(null, subjects))
+        assertEquals("sub-1", resolveValidSubjectFilter("sub-1", subjects))
+        assertNull(resolveValidSubjectFilter("deleted-id", subjects))
+        assertEquals(
+            AssignmentEngine.STANDALONE_FILTER_KEY,
+            resolveValidSubjectFilter(
+                selectedSubjectId = AssignmentEngine.STANDALONE_FILTER_KEY,
+                subjects = subjects,
+                preserveValue = AssignmentEngine.STANDALONE_FILTER_KEY
+            )
+        )
+        assertNull(resolveValidSubjectFilter("sub-1", emptyList()))
     }
 }

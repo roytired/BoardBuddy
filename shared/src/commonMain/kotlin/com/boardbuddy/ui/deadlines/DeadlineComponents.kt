@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -125,38 +126,45 @@ fun AssignmentRowCard(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                    .padding(start = 7.dp, end = 16.dp, top = 13.dp, bottom = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                // 1-click Done toggle button
+                // 1-click Done toggle button with 40.dp touch target preserving desktop visual alignment
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(
-                            if (isDone) BoardBuddyColors.Success else Color.Transparent
-                        )
-                        .border(
-                            width = 1.8.dp,
-                            color = if (isDone) BoardBuddyColors.Success else BoardBuddyColors.BorderStrong,
-                            shape = RoundedCornerShape(6.dp)
-                        )
-                        .clickable(onClick = onToggleDone),
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Checkbox, onClick = onToggleDone),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (isDone) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.Check,
-                            contentDescription = "Completed",
-                            tint = BoardBuddyColors.OnSuccess,
-                            modifier = Modifier.size(14.dp)
-                        )
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(
+                                if (isDone) BoardBuddyColors.Success else Color.Transparent
+                            )
+                            .border(
+                                width = 1.8.dp,
+                                color = if (isDone) BoardBuddyColors.Success else BoardBuddyColors.BorderStrong,
+                                shape = RoundedCornerShape(6.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isDone) {
+                            Icon(
+                                imageVector = BoardBuddyIcons.Check,
+                                contentDescription = "Completed",
+                                tint = BoardBuddyColors.OnSuccess,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
 
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).padding(end = 9.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(

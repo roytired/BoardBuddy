@@ -104,4 +104,47 @@ class AssignmentRepositoryTest {
             driver.close()
         }
     }
+
+    @Test
+    fun malformedDueDateRowIsSkippedWithoutCrashingObserversOrStatusUpdates() = runTest {
+        val driver = DatabaseDriverFactory().createDriver(dbPath = null)
+        try {
+            val database = BoardBuddyDatabase(driver)
+            val assignmentRepo = SqlDelightAssignmentRepository(database = database)
+
+            val valid = assignmentRepo.createAssignment(
+                AssignmentDraft(
+                    title = "Valid Homework",
+                    dueDate = LocalDate(2026, 12, 22),
+                    dueMinute = 18 * 60
+                )
+            )
+            driver.execute(
+                identifier = null,
+                sql = """
+                    INSERT INTO assignment (
+                        id, subject_id, title, description, due_date, due_minute,
+                        status, priority, reminder_offsets_csv, reminder_muted,
+                        completed_at, created_at, updated_at
+                    ) VALUES (
+                        'bad-due-date', NULL, 'Corrupt Row', '', 'not-a-date', 600,
+                        'TODO', 'MEDIUM', NULL, 0, NULL, 1000, 1000
+                    );
+                """.trimIndent(),
+                parameters = 0
+            )
+
+            val observed = assignmentRepo.observeAllAssignments().first()
+            assertEquals(listOf(valid.id), observed.map { it.id })
+            assertNull(assignmentRepo.getAssignmentById("bad-due-date"))
+            assertNull(assignmentRepo.updateAssignmentStatus("bad-due-date", AssignmentStatus.DONE))
+            val statusAfter = database.boardBuddyQueries
+                .selectAssignmentById("bad-due-date")
+                .executeAsOneOrNull()
+                ?.status
+            assertEquals("TODO", statusAfter)
+        } finally {
+            driver.close()
+        }
+    }
 }

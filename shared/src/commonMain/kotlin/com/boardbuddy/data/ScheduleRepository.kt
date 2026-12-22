@@ -63,7 +63,7 @@ class SqlDelightScheduleRepository(
         return queries.selectAllScheduleOverrides()
             .asFlow()
             .mapToList(ioDispatcher)
-            .map { rows -> rows.map(::mapOverride) }
+            .map { rows -> rows.mapNotNull(::mapOverride) }
     }
 
     override suspend fun getBlockById(id: String): ScheduleBlock? = withContext(ioDispatcher) {
@@ -259,7 +259,7 @@ class SqlDelightScheduleRepository(
                     blockId = blockId,
                     occurrenceDate = occurrenceDate,
                     isCanceled = true,
-                    overrideDate = existing?.override_date?.let(LocalDate::parse),
+                    overrideDate = parseDateOrNull(existing?.override_date),
                     overrideTitle = existing?.override_title,
                     overrideLocation = existing?.override_location,
                     overrideStartMinute = existing?.override_start_minute?.toInt(),
@@ -287,6 +287,9 @@ class SqlDelightScheduleRepository(
         }
     }
 
+    private fun parseDateOrNull(raw: String?): LocalDate? =
+        raw?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
     private fun mapBlock(row: Schedule_block): ScheduleBlock = ScheduleBlock(
         id = row.id,
         subjectId = row.subject_id,
@@ -294,7 +297,7 @@ class SqlDelightScheduleRepository(
         location = row.location,
         isRecurring = row.is_recurring != 0L,
         dayOfWeek = row.day_of_week?.toInt(),
-        specificDate = row.specific_date?.let(LocalDate::parse),
+        specificDate = parseDateOrNull(row.specific_date),
         startMinute = row.start_minute.toInt(),
         endMinute = row.end_minute.toInt(),
         colorHex = row.color_hex,
@@ -304,17 +307,20 @@ class SqlDelightScheduleRepository(
         updatedAt = row.updated_at
     )
 
-    private fun mapOverride(row: Schedule_override): ScheduleOverride = ScheduleOverride(
-        id = row.id,
-        blockId = row.block_id,
-        occurrenceDate = LocalDate.parse(row.occurrence_date),
-        isCanceled = row.is_canceled != 0L,
-        overrideDate = row.override_date?.let(LocalDate::parse),
-        overrideTitle = row.override_title,
-        overrideLocation = row.override_location,
-        overrideStartMinute = row.override_start_minute?.toInt(),
-        overrideEndMinute = row.override_end_minute?.toInt(),
-        createdAt = row.created_at,
-        updatedAt = row.updated_at
-    )
+    private fun mapOverride(row: Schedule_override): ScheduleOverride? {
+        val occurrenceDate = parseDateOrNull(row.occurrence_date) ?: return null
+        return ScheduleOverride(
+            id = row.id,
+            blockId = row.block_id,
+            occurrenceDate = occurrenceDate,
+            isCanceled = row.is_canceled != 0L,
+            overrideDate = parseDateOrNull(row.override_date),
+            overrideTitle = row.override_title,
+            overrideLocation = row.override_location,
+            overrideStartMinute = row.override_start_minute?.toInt(),
+            overrideEndMinute = row.override_end_minute?.toInt(),
+            createdAt = row.created_at,
+            updatedAt = row.updated_at
+        )
+    }
 }

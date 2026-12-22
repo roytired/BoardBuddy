@@ -36,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +54,7 @@ import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.ScheduleInstance
 import com.boardbuddy.model.ScheduleOverride
 import com.boardbuddy.model.Subject
+import com.boardbuddy.model.resolveValidSubjectFilter
 import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.components.enumOrdinalSaver
 import com.boardbuddy.ui.components.localDateSaver
@@ -87,6 +89,7 @@ fun ScheduleScreen(
     onOpenInstance: (ScheduleInstance) -> Unit,
     onCreateFromSlot: (date: LocalDate, startMinute: Int, preselectedSubjectId: String?) -> Unit,
     onRestoreOccurrence: (blockId: String, occurrenceDate: LocalDate) -> Unit,
+    subjectsLoaded: Boolean = true,
     today: LocalDate = PlatformUtil.todayLocalDate(),
     currentMinute: Int = PlatformUtil.currentMinuteOfDay(),
     modifier: Modifier = Modifier
@@ -106,29 +109,43 @@ fun ScheduleScreen(
     }
     var selectedSubjectId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCanceledPanel by remember { mutableStateOf(false) }
+    val effectiveSubjectId = remember(selectedSubjectId, subjects, subjectsLoaded) {
+        if (subjectsLoaded) resolveValidSubjectFilter(selectedSubjectId, subjects) else selectedSubjectId
+    }
+    LaunchedEffect(subjectsLoaded, selectedSubjectId, effectiveSubjectId) {
+        if (subjectsLoaded && selectedSubjectId != effectiveSubjectId) {
+            selectedSubjectId = effectiveSubjectId
+        }
+    }
 
     val weekEnd = remember(weekStart) { weekStart.plus(6, DateTimeUnit.DAY) }
     val weekDates = remember(weekStart) { ScheduleEngine.weekDates(weekStart) }
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
 
-    val visibleInstances = remember(blocks, overrides, subjectsById, weekStart, weekEnd, selectedSubjectId) {
+    val visibleInstances = remember(blocks, overrides, subjectsById, weekStart, weekEnd, effectiveSubjectId) {
         ScheduleEngine.expandRange(
             blocks = blocks,
             overrides = overrides,
             subjectsById = subjectsById,
             startDate = weekStart,
             endDate = weekEnd
-        ).filter { selectedSubjectId == null || it.subjectId == selectedSubjectId }
+        ).filter { effectiveSubjectId == null || it.subjectId == effectiveSubjectId }
     }
 
-    val canceledInstances = remember(blocks, overrides, subjectsById, weekStart, weekEnd, selectedSubjectId) {
+    val canceledInstances = remember(blocks, overrides, subjectsById, weekStart, weekEnd, effectiveSubjectId) {
         ScheduleEngine.canceledOccurrencesInRange(
             blocks = blocks,
             overrides = overrides,
             subjectsById = subjectsById,
             startDate = weekStart,
             endDate = weekEnd
-        ).filter { selectedSubjectId == null || it.subjectId == selectedSubjectId }
+        ).filter { effectiveSubjectId == null || it.subjectId == effectiveSubjectId }
+    }
+
+    LaunchedEffect(canceledInstances.isEmpty()) {
+        if (canceledInstances.isEmpty()) {
+            showCanceledPanel = false
+        }
     }
 
     val minHour = remember(visibleInstances) {
@@ -212,7 +229,7 @@ fun ScheduleScreen(
                             isCompact = true,
                             onClick = {
                                 val targetDate = if (compactMode == ScheduleCompactMode.DAY) selectedDate else today
-                                onCreateFromSlot(targetDate, 9 * 60, selectedSubjectId)
+                                onCreateFromSlot(targetDate, 9 * 60, effectiveSubjectId)
                             }
                         )
                     }
@@ -313,7 +330,7 @@ fun ScheduleScreen(
 
                         NewBlockButton(
                             isCompact = false,
-                            onClick = { onCreateFromSlot(today, 9 * 60, selectedSubjectId) }
+                            onClick = { onCreateFromSlot(today, 9 * 60, effectiveSubjectId) }
                         )
                     }
                 }
@@ -334,7 +351,7 @@ fun ScheduleScreen(
                     ) {
                         SubjectFilterChips(
                             subjects = subjects,
-                            selectedSubjectId = selectedSubjectId,
+                            selectedSubjectId = effectiveSubjectId,
                             onSelectSubject = { selectedSubjectId = it }
                         )
                     }
@@ -345,7 +362,7 @@ fun ScheduleScreen(
                     ) {
                         SubjectFilterChips(
                             subjects = subjects,
-                            selectedSubjectId = selectedSubjectId,
+                            selectedSubjectId = effectiveSubjectId,
                             onSelectSubject = { selectedSubjectId = it }
                         )
                     }
@@ -536,7 +553,7 @@ fun ScheduleScreen(
                                         gridHeight = gridHeight,
                                         onOpenInstance = onOpenInstance,
                                         onCreateSlot = { hour ->
-                                            onCreateFromSlot(date, hour * 60, selectedSubjectId)
+                                            onCreateFromSlot(date, hour * 60, effectiveSubjectId)
                                         },
                                         modifier = Modifier.width(COMPACT_WEEK_DAY_WIDTH)
                                     )
@@ -554,7 +571,7 @@ fun ScheduleScreen(
                                     gridHeight = gridHeight,
                                     onOpenInstance = onOpenInstance,
                                     onCreateSlot = { hour ->
-                                        onCreateFromSlot(date, hour * 60, selectedSubjectId)
+                                        onCreateFromSlot(date, hour * 60, effectiveSubjectId)
                                     },
                                     modifier = Modifier.weight(1f)
                                 )

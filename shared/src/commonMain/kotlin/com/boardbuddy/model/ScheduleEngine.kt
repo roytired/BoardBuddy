@@ -108,6 +108,55 @@ object ScheduleEngine {
     }
 
     /**
+     * Applies [durationMinutes] starting at [startMinute], pulling [startMinute] earlier when
+     * the requested duration would otherwise run past midnight (`1440`).
+     */
+    fun applyDurationPreset(startMinute: Int, durationMinutes: Int): Pair<Int, Int> {
+        val clampedDuration = durationMinutes.coerceIn(15, 1440)
+        val clampedStart = startMinute.coerceIn(0, 1440 - 15)
+        val newEnd = (clampedStart + clampedDuration).coerceAtMost(1440)
+        val newStart = if (newEnd - clampedStart < clampedDuration) {
+            (newEnd - clampedDuration).coerceAtLeast(0)
+        } else {
+            clampedStart
+        }
+        return newStart to newEnd
+    }
+
+    /**
+     * Resolves an active (non-canceled) occurrence date for [block] starting from the current
+     * week of [today], searching up to [maxWeeks] before returning `null`.
+     */
+    fun findActiveOccurrenceDateForBlock(
+        block: ScheduleBlock,
+        overrides: List<ScheduleOverride>,
+        today: LocalDate,
+        maxWeeks: Int = 52
+    ): LocalDate? {
+        if (!block.isRecurring) {
+            return block.specificDate
+        }
+        val dayOfWeek = block.dayOfWeek ?: return null
+        if (dayOfWeek !in 1..7) return null
+        val safeMaxWeeks = maxWeeks.coerceAtLeast(1)
+        val canceledDates = overrides
+            .asSequence()
+            .filter { it.blockId == block.id && it.isCanceled }
+            .map { it.occurrenceDate }
+            .toSet()
+
+        val thisWeekStart = weekStartMonday(today)
+        var candidate = thisWeekStart.plus(dayOfWeek - 1, DateTimeUnit.DAY)
+        repeat(safeMaxWeeks) {
+            if (candidate !in canceledDates) {
+                return candidate
+            }
+            candidate = candidate.plus(7, DateTimeUnit.DAY)
+        }
+        return null
+    }
+
+    /**
      * Expands all recurring and one-off [blocks] across [startDate]..[endDate] inclusive,
      * applying per-date [overrides] including cross-date moves and cancellations.
      */

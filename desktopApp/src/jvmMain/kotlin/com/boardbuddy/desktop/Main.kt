@@ -6,7 +6,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -119,7 +118,7 @@ fun main(args: Array<String>) = application {
     val traySupported = remember { !isSmokeTest && isTraySupported }
     val trayState = rememberTrayState()
     var isWindowVisible by remember { mutableStateOf(!startMinimized || !traySupported) }
-    var awtWindowRef by remember { mutableStateOf<java.awt.Window?>(null) }
+    var focusRequestToken by remember { mutableStateOf(0) }
     var pendingPostRestoreMessage by remember { mutableStateOf<String?>(null) }
     var toggleQuickSearchAction by remember { mutableStateOf<() -> Unit>({}) }
     var handleEscapeAction by remember { mutableStateOf<() -> Boolean>({ false }) }
@@ -128,11 +127,7 @@ fun main(args: Array<String>) = application {
     fun showAndFocusWindow() {
         isWindowVisible = true
         windowState.isMinimized = false
-        (awtWindowRef as? java.awt.Frame)?.let { frame ->
-            frame.extendedState = frame.extendedState and java.awt.Frame.ICONIFIED.inv()
-        }
-        awtWindowRef?.toFront()
-        awtWindowRef?.requestFocus()
+        focusRequestToken++
     }
 
     val platformCapabilities = remember(traySupported) {
@@ -223,19 +218,24 @@ fun main(args: Array<String>) = application {
 
                         if (due.isNotEmpty()) {
                             val keys = mutableSetOf<String>()
-                            for (reminder in due) {
-                                trayState.sendNotification(
-                                    Notification(
-                                        title = reminder.title,
-                                        message = reminder.message,
-                                        type = Notification.Type.Info
+                            try {
+                                for (reminder in due) {
+                                    trayState.sendNotification(
+                                        Notification(
+                                            title = reminder.title,
+                                            message = reminder.message,
+                                            type = Notification.Type.Info
+                                        )
                                     )
-                                )
-                                keys += reminder.dedupKey
-                                delay(250L)
-                            }
-                            if (keys.isNotEmpty()) {
-                                repos.settings.recordFiredReminderKeys(keys)
+                                    keys += reminder.dedupKey
+                                    delay(250L)
+                                }
+                            } finally {
+                                if (keys.isNotEmpty()) {
+                                    withContext(NonCancellable) {
+                                        runCatching { repos.settings.recordFiredReminderKeys(keys) }
+                                    }
+                                }
                             }
                         }
                     }
@@ -288,8 +288,13 @@ fun main(args: Array<String>) = application {
             }
         }
     ) {
-        SideEffect {
-            awtWindowRef = window
+        LaunchedEffect(window, focusRequestToken, isWindowVisible) {
+            if (focusRequestToken == 0 || !isWindowVisible) return@LaunchedEffect
+            SwingUtilities.invokeLater {
+                window.extendedState = window.extendedState and java.awt.Frame.ICONIFIED.inv()
+                window.toFront()
+                window.requestFocus()
+            }
         }
         window.minimumSize = Dimension(960, 640)
 

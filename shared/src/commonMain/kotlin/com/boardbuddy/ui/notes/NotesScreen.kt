@@ -38,6 +38,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +58,7 @@ import com.boardbuddy.model.Note
 import com.boardbuddy.model.ScheduleBlock
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
+import com.boardbuddy.model.resolveValidSubjectFilter
 import com.boardbuddy.ui.components.EmptyWorkspaceCard
 import com.boardbuddy.ui.components.SubjectChipSelector
 import com.boardbuddy.ui.components.enumOrdinalSaver
@@ -85,6 +87,7 @@ fun NotesScreen(
     noteAttachmentCountById: Map<String, Int>,
     onOpenNote: (String) -> Unit,
     onCreateNote: (preselectedSubjectId: String?) -> Unit,
+    subjectsLoaded: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val isCompact = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
@@ -93,12 +96,20 @@ fun NotesScreen(
         mutableStateOf(NoteScopeFilter.ALL)
     }
     var selectedSubjectId by rememberSaveable { mutableStateOf<String?>(null) }
+    val effectiveSubjectId = remember(selectedSubjectId, subjects, subjectsLoaded) {
+        if (subjectsLoaded) resolveValidSubjectFilter(selectedSubjectId, subjects) else selectedSubjectId
+    }
+    LaunchedEffect(subjectsLoaded, selectedSubjectId, effectiveSubjectId) {
+        if (subjectsLoaded && selectedSubjectId != effectiveSubjectId) {
+            selectedSubjectId = effectiveSubjectId
+        }
+    }
 
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
     val assignmentsById = remember(assignments) { assignments.associateBy { it.id } }
     val blocksById = remember(scheduleBlocks) { scheduleBlocks.associateBy { it.id } }
 
-    val filteredNotes = remember(notes, searchQuery, scopeFilter, selectedSubjectId, subjectsById) {
+    val filteredNotes = remember(notes, searchQuery, scopeFilter, effectiveSubjectId, subjectsById) {
         val q = searchQuery.trim().lowercase()
         notes.filter { note ->
             val matchesScope = when (scopeFilter) {
@@ -110,7 +121,7 @@ fun NotesScreen(
             }
             if (!matchesScope) return@filter false
 
-            if (selectedSubjectId != null && note.subjectId != selectedSubjectId) {
+            if (effectiveSubjectId != null && note.subjectId != effectiveSubjectId) {
                 return@filter false
             }
 
@@ -184,7 +195,7 @@ fun NotesScreen(
         }
         val primaryAction: @Composable () -> Unit = {
             Button(
-                onClick = { onCreateNote(selectedSubjectId) },
+                onClick = { onCreateNote(effectiveSubjectId) },
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = BoardBuddyColors.BrandPrimary,
@@ -275,9 +286,9 @@ fun NotesScreen(
 
                 SubjectChipSelector(
                     subjects = subjects,
-                    selectedSubjectId = selectedSubjectId,
+                    selectedSubjectId = effectiveSubjectId,
                     onSelectSubject = { subj ->
-                        selectedSubjectId = if (selectedSubjectId == subj.id) null else subj.id
+                        selectedSubjectId = if (effectiveSubjectId == subj.id) null else subj.id
                         if (selectedSubjectId != null && scopeFilter == NoteScopeFilter.STANDALONE) {
                             scopeFilter = NoteScopeFilter.ALL
                         }

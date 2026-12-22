@@ -1,9 +1,12 @@
 package com.boardbuddy.model
 
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ScheduleEngineTest {
@@ -343,5 +346,77 @@ class ScheduleEngineTest {
     fun shiftRangeClampsOverlongDurationWithoutThrowing() {
         assertEquals(0 to 1440, ScheduleEngine.shiftRange(0, 1500, delta = 30))
         assertEquals(0 to 1440, ScheduleEngine.shiftRange(10, 1600, delta = -30))
+    }
+
+    @Test
+    fun applyDurationPresetPreservesFullDurationNearMidnight() {
+        assertEquals(540 to 630, ScheduleEngine.applyDurationPreset(startMinute = 540, durationMinutes = 90))
+        assertEquals(1380 to 1440, ScheduleEngine.applyDurationPreset(startMinute = 1410, durationMinutes = 60))
+        assertEquals(1320 to 1440, ScheduleEngine.applyDurationPreset(startMinute = 1425, durationMinutes = 120))
+    }
+
+    @Test
+    fun findActiveOccurrenceDateForBlockSkipsCanceledAndRespectsMaxWeeksCap() {
+        val monBlock = recurringBlock(id = "blk-mon", dayOfWeek = 1)
+        val week1Mon = LocalDate(2026, 12, 14)
+        val week2Mon = LocalDate(2026, 12, 21)
+
+        // Returns current week's occurrence when not canceled
+        assertEquals(
+            week1Mon,
+            ScheduleEngine.findActiveOccurrenceDateForBlock(
+                block = monBlock,
+                overrides = emptyList(),
+                today = LocalDate(2026, 12, 16)
+            )
+        )
+
+        // Skips canceled week 1 and lands on week 2
+        val cancelWeek1 = ScheduleOverride(
+            id = "ov-1",
+            blockId = monBlock.id,
+            occurrenceDate = week1Mon,
+            isCanceled = true,
+            overrideDate = null,
+            overrideTitle = null,
+            overrideLocation = null,
+            overrideStartMinute = null,
+            overrideEndMinute = null,
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+        assertEquals(
+            week2Mon,
+            ScheduleEngine.findActiveOccurrenceDateForBlock(
+                block = monBlock,
+                overrides = listOf(cancelWeek1),
+                today = LocalDate(2026, 12, 16)
+            )
+        )
+
+        // Stops at maxWeeks (52) and returns null if all occurrences in range are canceled
+        val allCanceled = (0 until 52).map { weekOffset ->
+            ScheduleOverride(
+                id = "ov-all-$weekOffset",
+                blockId = monBlock.id,
+                occurrenceDate = week1Mon.plus(weekOffset * 7, DateTimeUnit.DAY),
+                isCanceled = true,
+                overrideDate = null,
+                overrideTitle = null,
+                overrideLocation = null,
+                overrideStartMinute = null,
+                overrideEndMinute = null,
+                createdAt = 1L,
+                updatedAt = 1L
+            )
+        }
+        assertNull(
+            ScheduleEngine.findActiveOccurrenceDateForBlock(
+                block = monBlock,
+                overrides = allCanceled,
+                today = LocalDate(2026, 12, 16),
+                maxWeeks = 52
+            )
+        )
     }
 }

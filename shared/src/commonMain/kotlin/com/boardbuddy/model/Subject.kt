@@ -45,3 +45,17 @@ data class SubjectDraft(
         description = description.trim()
     )
 }
+
+/**
+ * Returns [selectedSubjectId] if it still matches a loaded subject (or equals [preserveValue]),
+ * otherwise returns `null` so stale filters clear cleanly after deletion.
+ */
+fun resolveValidSubjectFilter(
+    selectedSubjectId: String?,
+    subjects: List<Subject>,
+    preserveValue: String? = null
+): String? {
+    if (selectedSubjectId == null) return null
+    if (preserveValue != null && selectedSubjectId == preserveValue) return selectedSubjectId
+    return if (subjects.any { it.id == selectedSubjectId }) selectedSubjectId else null
+}

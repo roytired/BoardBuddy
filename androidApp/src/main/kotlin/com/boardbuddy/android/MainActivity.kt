@@ -61,7 +61,9 @@ class MainActivity : ComponentActivity() {
         AppPaths.ensureDirectories()
         ReminderChannels.ensureChannels(applicationContext)
 
-        SafFilePickerBridge(this).also {
+        val container = (application as BoardBuddyApplication).container
+
+        SafFilePickerBridge(this, container).also {
             safPickerBridge = it
             AndroidPlatformContext.attachFilePickerBridge(it)
         }
@@ -88,7 +90,6 @@ class MainActivity : ComponentActivity() {
         }
         notificationPermissionStatusState.value = resolveNotificationPermissionStatus()
 
-        val container = (application as BoardBuddyApplication).container
         handleDeepLinkIntent(intent, container)
 
         val lightNavDarkScrim = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
@@ -100,6 +101,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val activeSession by container.session.collectAsState()
             val postRestoreMessage by container.pendingPostRestoreMessage.collectAsState()
+            val pendingRestoreTarget by container.pendingRestoreConfirmation.collectAsState()
             val pendingDeepLink by container.pendingDeepLink.collectAsState()
             val whiteboardState by container.whiteboardState.collectAsState()
             val permissionStatus by notificationPermissionStatusState
@@ -181,6 +183,9 @@ class MainActivity : ComponentActivity() {
                         onConsumeInitialBannerMessage = container::consumePostRestoreMessage,
                         pendingDeepLink = pendingDeepLink,
                         onConsumeDeepLink = container::consumeDeepLink,
+                        pendingRestoreTarget = pendingRestoreTarget,
+                        onConsumePendingRestoreTarget = container::consumePendingRestoreConfirmation,
+                        onActiveAttachmentTargetChanged = container::updateActiveAttachmentTarget,
                         clockRefreshTrigger = clockRefreshTrigger,
                         externalWhiteboardState = whiteboardState,
                         onExternalWhiteboardStateChange = container::updateWhiteboardState,
@@ -247,7 +252,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         safPickerBridge?.let { bridge ->
             AndroidPlatformContext.detachFilePickerBridge(bridge)
-            bridge.cancelPending()
+            bridge.onDestroy(isChangingConfigurations)
         }
         safPickerBridge = null
         requestNotificationPermissionLauncher = null

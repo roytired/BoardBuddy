@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -30,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -82,6 +84,7 @@ import com.boardbuddy.ui.theme.LocalPlatformCapabilities
 import com.boardbuddy.ui.theme.resolveWindowSize
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -115,7 +118,8 @@ sealed interface BoardBuddySlideOver {
         val noteId: String? = null,
         val initialSubjectId: String? = null,
         val initialScheduleBlockId: String? = null,
-        val initialAssignmentId: String? = null
+        val initialAssignmentId: String? = null,
+        val fallbackNote: Note? = null
     ) : BoardBuddySlideOver
 }
 
@@ -135,6 +139,7 @@ internal data class WorkspaceSnapshot(
     val subjectsWithStats: List<SubjectWithStats>,
     val subjects: List<Subject>,
     val subjectsById: Map<String, Subject>,
+    val subjectsLoaded: Boolean = true,
     val scheduleBlocks: List<ScheduleBlock>,
     val scheduleOverrides: List<ScheduleOverride>,
     val assignments: List<Assignment>,
@@ -162,9 +167,12 @@ fun BoardBuddyApp(
     onConsumeInitialBannerMessage: () -> Unit = {},
     pendingDeepLink: BoardBuddyDeepLink? = null,
     onConsumeDeepLink: () -> Unit = {},
+    pendingRestoreTarget: Pair<String, String>? = null,
+    onConsumePendingRestoreTarget: () -> Unit = {},
+    onActiveAttachmentTargetChanged: ((Pair<AttachmentTargetType, String>?) -> Unit)? = null,
     clockRefreshTrigger: Int = 0,
     externalWhiteboardState: WhiteboardState? = null,
-    onExternalWhiteboardStateChange: ((WhiteboardState) -> Unit)? = null,
+    onExternalWhiteboardStateChange: (((WhiteboardState) -> WhiteboardState) -> Unit)? = null,
     onReminderDataChanged: () -> Unit = {},
     onRegisterShortcuts: (
         toggleQuickSearch: () -> Unit,
@@ -183,7 +191,9 @@ fun BoardBuddyApp(
         BackupRestoreResult.Failure("Backup restore is not supported on this platform.")
     }
 ) {
-    val subjectsWithStats by repositories.subjects.observeSubjectsWithStats().collectAsState(initial = emptyList())
+    val subjectsWithStatsState by repositories.subjects.observeSubjectsWithStats().collectAsState(initial = null)
+    val subjectsLoaded = subjectsWithStatsState != null
+    val subjectsWithStats = subjectsWithStatsState.orEmpty()
     val scheduleBlocks by repositories.schedule.observeAllBlocks().collectAsState(initial = emptyList())
     val scheduleOverrides by repositories.schedule.observeAllOverrides().collectAsState(initial = emptyList())
     val assignments by repositories.assignments.observeAllAssignments().collectAsState(initial = emptyList())
@@ -223,6 +233,7 @@ fun BoardBuddyApp(
         subjectsWithStats,
         subjects,
         subjectsById,
+        subjectsLoaded,
         scheduleBlocks,
         scheduleOverrides,
         assignments,
@@ -238,6 +249,7 @@ fun BoardBuddyApp(
             subjectsWithStats = subjectsWithStats,
             subjects = subjects,
             subjectsById = subjectsById,
+            subjectsLoaded = subjectsLoaded,
             scheduleBlocks = scheduleBlocks,
             scheduleOverrides = scheduleOverrides,
             assignments = assignments,
@@ -253,6 +265,23 @@ fun BoardBuddyApp(
 
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val actionQueue = remember(coroutineScope, snackbarHostState) {
+        SequentialActionQueue(
+            scope = coroutineScope,
+            onError = { errorPrefix, throwable ->
+                coroutineScope.launch {
+                    runCatching {
+                        snackbarHostState.showSnackbar(
+                            "$errorPrefix: ${throwable.message ?: "Unexpected error"}"
+                        )
+                    }
+                }
+            }
+        )
+    }
+    DisposableEffect(actionQueue) {
+        onDispose { actionQueue.close() }
+    }
 
     val initialNow = remember { PlatformUtil.currentDateAndMinute() }
     var today by remember { mutableStateOf(initialNow.first) }
@@ -293,14 +322,30 @@ fun BoardBuddyApp(
     var slideOverStack by remember { mutableStateOf(SlideOverStack<BoardBuddySlideOver>()) }
     var showQuickSearch by remember { mutableStateOf(false) }
     var lightboxAttachment by remember { mutableStateOf<Attachment?>(null) }
-    var localWhiteboardState by remember { mutableStateOf(WhiteboardState()) }
-    val whiteboardState = externalWhiteboardState ?: localWhiteboardState
-    val updateWhiteboardState: (WhiteboardState) -> Unit = { next ->
-        if (onExternalWhiteboardStateChange != null) {
-            onExternalWhiteboardStateChange(next)
-        } else {
-            localWhiteboardState = next
+    val localWhiteboardState = remember { mutableStateOf(WhiteboardState()) }
+    val whiteboardState = externalWhiteboardState ?: localWhiteboardState.value
+    val currentExternalWhiteboardUpdater by rememberUpdatedState(onExternalWhiteboardStateChange)
+    val updateWhiteboardState: ((WhiteboardState) -> WhiteboardState) -> Unit = remember {
+        { transform ->
+            val externalUpdater = currentExternalWhiteboardUpdater
+            if (externalUpdater != null) {
+                externalUpdater(transform)
+            } else {
+                localWhiteboardState.value = transform(localWhiteboardState.value)
+            }
         }
+    }
+
+    val currentActiveTargetCallback by rememberUpdatedState(onActiveAttachmentTargetChanged)
+    LaunchedEffect(slideOverStack.top) {
+        val activeTarget = when (val top = slideOverStack.top) {
+            is BoardBuddySlideOver.SubjectDetail -> AttachmentTargetType.SUBJECT to top.subjectId
+            is BoardBuddySlideOver.ScheduleDetail -> AttachmentTargetType.SCHEDULE_BLOCK to top.blockId
+            is BoardBuddySlideOver.AssignmentDetail -> AttachmentTargetType.ASSIGNMENT to top.assignmentId
+            is BoardBuddySlideOver.NoteEditor -> top.noteId?.let { AttachmentTargetType.NOTE to it }
+            else -> null
+        }
+        currentActiveTargetCallback?.invoke(activeTarget)
     }
 
     LaunchedEffect(pendingDeepLink) {
@@ -335,20 +380,24 @@ fun BoardBuddyApp(
         val isWhiteboardFocused = selectedDestination == NavDestination.WHITEBOARD &&
             !showQuickSearch &&
             lightboxAttachment == null &&
-            slideOverStack.isEmpty &&
-            whiteboardState.activeStroke == null
+            slideOverStack.isEmpty
         if (!isWhiteboardFocused) return false
-        return if (isRedo) {
-            if (whiteboardState.canRedo) {
-                updateWhiteboardState(WhiteboardReducer.redo(whiteboardState))
-                true
-            } else false
-        } else {
-            if (whiteboardState.canUndo) {
-                updateWhiteboardState(WhiteboardReducer.undo(whiteboardState))
-                true
-            } else false
+        var handled = false
+        updateWhiteboardState { current ->
+            handled = false
+            if (current.activeStroke != null) {
+                current
+            } else if (isRedo && current.canRedo) {
+                handled = true
+                WhiteboardReducer.redo(current)
+            } else if (!isRedo && current.canUndo) {
+                handled = true
+                WhiteboardReducer.undo(current)
+            } else {
+                current
+            }
         }
+        return handled
     }
 
     fun dismissTopOverlay(): Boolean = when {
@@ -367,7 +416,7 @@ fun BoardBuddyApp(
     }
 
     fun toggleAssignmentDone(assignment: Assignment) {
-        coroutineScope.launchSafely(snackbarHostState, "Failed to update assignment") {
+        actionQueue.enqueue("Failed to update assignment") {
             val nextStatus = AssignmentEngine.toggleDoneStatus(assignment.status)
             repositories.assignments.updateAssignmentStatus(assignment.id, nextStatus)
             onReminderDataChanged()
@@ -503,7 +552,9 @@ fun BoardBuddyApp(
                         onRequestNotificationPermission = onRequestNotificationPermission,
                         onOpenNotificationSettings = onOpenNotificationSettings,
                         onExportBackup = onExportBackup,
-                        onRestoreBackup = onRestoreBackup
+                        onRestoreBackup = onRestoreBackup,
+                        externalPendingRestoreTarget = pendingRestoreTarget,
+                        onConsumeExternalPendingRestoreTarget = onConsumePendingRestoreTarget
                     )
                 }
 
@@ -516,6 +567,7 @@ fun BoardBuddyApp(
                         currentMinute = currentMinute,
                         repositories = repositories,
                         coroutineScope = coroutineScope,
+                        actionQueue = actionQueue,
                         snackbarHostState = snackbarHostState,
                         importPathsForTarget = ::importPathsForTarget,
                         removeAttachmentFromTarget = ::removeAttachmentFromTarget,
@@ -654,6 +706,39 @@ fun BoardBuddyApp(
                 }
             }
         }
+    }
+}
+
+internal class SequentialActionQueue(
+    scope: CoroutineScope,
+    private val onError: (errorPrefix: String, throwable: Throwable) -> Unit
+) {
+    private data class QueuedAction(
+        val errorPrefix: String,
+        val block: suspend () -> Unit
+    )
+
+    private val channel = Channel<QueuedAction>(capacity = Channel.UNLIMITED)
+
+    init {
+        scope.launch {
+            for (action in channel) {
+                try {
+                    action.block()
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    onError(action.errorPrefix, t)
+                }
+            }
+        }
+    }
+
+    fun enqueue(errorPrefix: String, block: suspend () -> Unit): Boolean =
+        channel.trySend(QueuedAction(errorPrefix, block)).isSuccess
+
+    fun close() {
+        channel.close()
     }
 }
 
