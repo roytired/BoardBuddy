@@ -1,6 +1,10 @@
 package com.boardbuddy.data
 
 import com.boardbuddy.model.BackupManifest
+import com.boardbuddy.model.BackupRestoreResult
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileInputStream
@@ -36,7 +40,7 @@ internal object AndroidBackupArchiveHelper {
     }
 
     fun resolveSafeZipEntry(stagingDir: File, entryName: String): File? {
-        if (entryName.isBlank()) return null
+        if (entryName.isBlank() || '\u0000' in entryName) return null
         if (entryName.startsWith("/") || entryName.startsWith("\\")) return null
         val segments = entryName.split('/', '\\')
         if (segments.any { it == ".." }) return null
@@ -188,5 +192,139 @@ internal object AndroidBackupArchiveHelper {
             return "Backup database is missing required BoardBuddy tables: ${missing.joinToString(", ")}."
         }
         return null
+    }
+
+    suspend fun executeRestoreSwap(
+        manifest: BackupManifest,
+        stagedDb: File,
+        stagingDir: File,
+        rollbackDir: File,
+        liveDb: File,
+        liveAttachments: File,
+        safetyBackupPath: String?,
+        closeActiveDriver: suspend () -> Unit,
+        reopenDriver: suspend () -> Unit,
+        copyDbToRollback: (liveDb: File, rollbackDb: File) -> Unit = ::defaultCopyDbToRollback,
+        copyAttachmentsToRollback: (liveAttachments: File, rollbackAttachments: File) -> Unit =
+            ::defaultCopyAttachmentsToRollback,
+        copyRestoredAttachments: (stagedFiles: List<File>, liveAttachments: File) -> Unit =
+            ::defaultCopyRestoredAttachments
+    ): BackupRestoreResult = withContext(NonCancellable) {
+        var swapped = false
+        var rollbackDbReady = false
+        var rollbackAttachmentsReady = false
+        var dbMutated = false
+        var attachmentsMutated = false
+        val hadExistingDb = liveDb.exists()
+        val hadExistingAttachments = liveAttachments.exists()
+
+        try {
+            closeActiveDriver()
+
+            val rollbackDb = File(rollbackDir, "boardbuddy.db")
+            if (hadExistingDb) {
+                copyDbToRollback(liveDb, rollbackDb)
+                rollbackDbReady = true
+            }
+            val rollbackAttachments = File(rollbackDir, "attachments")
+            if (hadExistingAttachments) {
+                copyAttachmentsToRollback(liveAttachments, rollbackAttachments)
+                rollbackAttachmentsReady = true
+            }
+
+            dbMutated = true
+            deleteSqliteSidecars(liveDb)
+            liveDb.parentFile?.mkdirs()
+            stagedDb.copyTo(liveDb, overwrite = true)
+
+            attachmentsMutated = true
+            if (liveAttachments.exists() && !liveAttachments.deleteRecursively()) {
+                error("Could not clear existing attachments directory before restore.")
+            }
+            liveAttachments.mkdirs()
+
+            val stagedAttachments = File(stagingDir, "attachments")
+            val restoredFiles = stagedAttachments
+                .takeIf { it.exists() && it.isDirectory }
+                ?.listFiles()
+                ?.filter { it.isFile }
+                .orEmpty()
+
+            copyRestoredAttachments(restoredFiles, liveAttachments)
+
+            reopenDriver()
+            swapped = true
+
+            BackupRestoreResult.Success(
+                manifest = manifest,
+                safetyBackupPath = safetyBackupPath,
+                restoredAttachmentCount = restoredFiles.size
+            )
+        } catch (t: Throwable) {
+            if (!swapped) {
+                runCatching {
+                    if (dbMutated) {
+                        val rollbackDb = File(rollbackDir, "boardbuddy.db")
+                        if (hadExistingDb && rollbackDbReady && rollbackDb.exists()) {
+                            deleteSqliteSidecars(liveDb)
+                            rollbackDb.copyTo(liveDb, overwrite = true)
+                            val rollbackWal = File(rollbackDb.absolutePath + "-wal")
+                            if (rollbackWal.exists() && rollbackWal.isFile) {
+                                rollbackWal.copyTo(File(liveDb.absolutePath + "-wal"), overwrite = true)
+                            }
+                        } else if (!hadExistingDb) {
+                            deleteSqliteSidecars(liveDb)
+                            liveDb.delete()
+                        }
+                    }
+
+                    if (attachmentsMutated) {
+                        val rollbackAtt = File(rollbackDir, "attachments")
+                        if (hadExistingAttachments && rollbackAttachmentsReady && rollbackAtt.exists()) {
+                            liveAttachments.deleteRecursively()
+                            rollbackAtt.copyRecursively(
+                                target = liveAttachments,
+                                overwrite = true,
+                                onError = { _, _ -> OnErrorAction.SKIP }
+                            )
+                        } else if (!hadExistingAttachments) {
+                            liveAttachments.deleteRecursively()
+                        }
+                    }
+                }
+                runCatching {
+                    reopenDriver()
+                }
+            }
+            if (t is CancellationException) throw t
+            BackupRestoreResult.Failure(t.message ?: "Failed while restoring backup files.")
+        }
+    }
+
+    internal fun deleteSqliteSidecars(dbFile: File) {
+        listOf("-wal", "-shm", "-journal").forEach { suffix ->
+            val sidecar = File(dbFile.absolutePath + suffix)
+            if (sidecar.exists() && !sidecar.delete()) {
+                error("Could not delete stale SQLite sidecar ${sidecar.name}.")
+            }
+        }
+    }
+
+    private fun defaultCopyDbToRollback(liveDb: File, rollbackDb: File) {
+        liveDb.copyTo(rollbackDb, overwrite = true)
+        val liveWal = File(liveDb.absolutePath + "-wal")
+        if (liveWal.exists() && liveWal.isFile && liveWal.length() > 0L) {
+            liveWal.copyTo(File(rollbackDb.absolutePath + "-wal"), overwrite = true)
+        }
+    }
+
+    private fun defaultCopyAttachmentsToRollback(liveAttachments: File, rollbackAttachments: File) {
+        liveAttachments.copyRecursively(rollbackAttachments, overwrite = true)
+    }
+
+    private fun defaultCopyRestoredAttachments(stagedFiles: List<File>, liveAttachments: File) {
+        for (attFile in stagedFiles) {
+            attFile.copyTo(File(liveAttachments, attFile.name), overwrite = true)
+        }
     }
 }

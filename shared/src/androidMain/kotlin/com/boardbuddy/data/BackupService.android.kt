@@ -10,7 +10,6 @@ import com.boardbuddy.model.BackupRestoreResult
 import com.boardbuddy.platform.AndroidPlatformContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
@@ -48,7 +47,7 @@ actual object BackupService {
             val schemaVersion = SQLiteDatabase.openDatabase(
                 snapshotDb.absolutePath,
                 null,
-                SQLiteDatabase.OPEN_READONLY
+                SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
             ).use { db ->
                 db.rawQuery("PRAGMA user_version", null).use { cursor ->
                     if (cursor.moveToFirst()) cursor.getLong(0) else BoardBuddyDatabase.Schema.version
@@ -89,8 +88,21 @@ actual object BackupService {
                 )
             } else {
                 val targetFile = File(outputZipPath)
-                targetFile.parentFile?.mkdirs()
-                tempZip.copyTo(targetFile, overwrite = true)
+                val parentDir = targetFile.parentFile?.apply { mkdirs() }
+                val siblingTemp = File(parentDir, "${targetFile.name}.${UUID.randomUUID()}.tmp")
+                var moved = false
+                try {
+                    tempZip.copyTo(siblingTemp, overwrite = true)
+                    if (!siblingTemp.renameTo(targetFile)) {
+                        siblingTemp.copyTo(targetFile, overwrite = true)
+                        siblingTemp.delete()
+                    }
+                    moved = true
+                } finally {
+                    if (!moved) {
+                        siblingTemp.delete()
+                    }
+                }
                 BackupExportResult.Success(
                     outputPath = targetFile.absolutePath,
                     attachmentCount = attachmentCount,
@@ -167,93 +179,17 @@ actual object BackupService {
                 }
             }
 
-            withContext(NonCancellable) {
-                var swapped = false
-                val hadExistingDb = liveDb.exists()
-                val liveAttachments = File(attachmentsDir)
-                val hadExistingAttachments = liveAttachments.exists()
-
-                try {
-                    closeActiveDriver()
-
-                    val rollbackDb = File(rollbackDir, "boardbuddy.db")
-                    if (hadExistingDb) {
-                        liveDb.copyTo(rollbackDb, overwrite = true)
-                        val liveWal = File(liveDb.absolutePath + "-wal")
-                        if (liveWal.exists() && liveWal.isFile && liveWal.length() > 0L) {
-                            liveWal.copyTo(File(rollbackDb.absolutePath + "-wal"), overwrite = true)
-                        }
-                    }
-                    val rollbackAttachments = File(rollbackDir, "attachments")
-                    if (hadExistingAttachments) {
-                        liveAttachments.copyRecursively(rollbackAttachments, overwrite = true)
-                    }
-
-                    deleteSqliteSidecars(liveDb)
-                    liveDb.parentFile?.mkdirs()
-                    stagedDb.copyTo(liveDb, overwrite = true)
-
-                    if (liveAttachments.exists() && !liveAttachments.deleteRecursively()) {
-                        error("Could not clear existing attachments directory before restore.")
-                    }
-                    liveAttachments.mkdirs()
-
-                    val stagedAttachments = File(stagingDir, "attachments")
-                    val restoredFiles = stagedAttachments
-                        .takeIf { it.exists() && it.isDirectory }
-                        ?.listFiles()
-                        ?.filter { it.isFile }
-                        .orEmpty()
-
-                    for (attFile in restoredFiles) {
-                        attFile.copyTo(File(liveAttachments, attFile.name), overwrite = true)
-                    }
-
-                    reopenDriver()
-                    swapped = true
-
-                    BackupRestoreResult.Success(
-                        manifest = manifest,
-                        safetyBackupPath = safetyBackupPath,
-                        restoredAttachmentCount = restoredFiles.size
-                    )
-                } catch (t: Throwable) {
-                    if (!swapped) {
-                        runCatching {
-                            val rollbackDb = File(rollbackDir, "boardbuddy.db")
-                            if (hadExistingDb && rollbackDb.exists()) {
-                                deleteSqliteSidecars(liveDb)
-                                rollbackDb.copyTo(liveDb, overwrite = true)
-                                val rollbackWal = File(rollbackDb.absolutePath + "-wal")
-                                if (rollbackWal.exists() && rollbackWal.isFile) {
-                                    rollbackWal.copyTo(File(liveDb.absolutePath + "-wal"), overwrite = true)
-                                }
-                            } else if (!hadExistingDb) {
-                                deleteSqliteSidecars(liveDb)
-                                liveDb.delete()
-                            }
-
-                            val rollbackAtt = File(rollbackDir, "attachments")
-                            val liveAtt = File(attachmentsDir)
-                            if (hadExistingAttachments && rollbackAtt.exists()) {
-                                liveAtt.deleteRecursively()
-                                rollbackAtt.copyRecursively(
-                                    target = liveAtt,
-                                    overwrite = true,
-                                    onError = { _, _ -> OnErrorAction.SKIP }
-                                )
-                            } else if (!hadExistingAttachments) {
-                                liveAtt.deleteRecursively()
-                            }
-                        }
-                        runCatching {
-                            reopenDriver()
-                        }
-                    }
-                    if (t is CancellationException) throw t
-                    BackupRestoreResult.Failure(t.message ?: "Failed while restoring backup files.")
-                }
-            }
+            AndroidBackupArchiveHelper.executeRestoreSwap(
+                manifest = manifest,
+                stagedDb = stagedDb,
+                stagingDir = stagingDir,
+                rollbackDir = rollbackDir,
+                liveDb = liveDb,
+                liveAttachments = File(attachmentsDir),
+                safetyBackupPath = safetyBackupPath,
+                closeActiveDriver = closeActiveDriver,
+                reopenDriver = reopenDriver
+            )
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
             BackupRestoreResult.Failure(t.message ?: "Failed to read backup archive.")
@@ -266,14 +202,14 @@ actual object BackupService {
     private fun createConsistentSnapshot(sourceDb: File, snapshotDb: File) {
         snapshotDb.parentFile?.mkdirs()
         if (snapshotDb.exists()) snapshotDb.delete()
-        deleteSqliteSidecars(snapshotDb)
+        AndroidBackupArchiveHelper.deleteSqliteSidecars(snapshotDb)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val escapedSnapshotPath = snapshotDb.absolutePath.replace("'", "''")
             SQLiteDatabase.openDatabase(
                 sourceDb.absolutePath,
                 null,
-                SQLiteDatabase.OPEN_READWRITE
+                SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS
             ).use { db ->
                 db.rawQuery("PRAGMA busy_timeout = 5000", null).use { it.moveToFirst() }
                 db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
@@ -287,7 +223,7 @@ actual object BackupService {
             SQLiteDatabase.openDatabase(
                 sourceDb.absolutePath,
                 null,
-                SQLiteDatabase.OPEN_READWRITE
+                SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS
             ).use { db ->
                 db.rawQuery("PRAGMA busy_timeout = 5000", null).use { it.moveToFirst() }
                 db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
@@ -300,7 +236,7 @@ actual object BackupService {
             SQLiteDatabase.openDatabase(
                 snapshotDb.absolutePath,
                 null,
-                SQLiteDatabase.OPEN_READWRITE
+                SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS
             ).use { copyDb ->
                 copyDb.rawQuery("PRAGMA busy_timeout = 5000", null).use { it.moveToFirst() }
                 copyDb.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
@@ -312,7 +248,7 @@ actual object BackupService {
                     "Snapshot database failed integrity check ($integrity)."
                 }
             }
-            deleteSqliteSidecars(snapshotDb)
+            AndroidBackupArchiveHelper.deleteSqliteSidecars(snapshotDb)
         }
     }
 
@@ -320,7 +256,7 @@ actual object BackupService {
         SQLiteDatabase.openDatabase(
             dbFile.absolutePath,
             null,
-            SQLiteDatabase.OPEN_READONLY
+            SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
         ).use { db ->
             val integrity = db.rawQuery("PRAGMA integrity_check", null).use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0) else null
@@ -343,14 +279,5 @@ actual object BackupService {
         }
     }.getOrElse { err ->
         "Could not validate backup database: ${err.message}"
-    }
-
-    private fun deleteSqliteSidecars(dbFile: File) {
-        listOf("-wal", "-shm", "-journal").forEach { suffix ->
-            val sidecar = File(dbFile.absolutePath + suffix)
-            if (sidecar.exists() && !sidecar.delete()) {
-                error("Could not delete stale SQLite sidecar ${sidecar.name}.")
-            }
-        }
     }
 }
