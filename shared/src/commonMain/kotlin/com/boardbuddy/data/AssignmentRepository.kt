@@ -25,7 +25,6 @@ import kotlinx.datetime.LocalDate
  */
 interface AssignmentRepository {
     fun observeAllAssignments(): Flow<List<Assignment>>
-    fun observeAssignmentsForSubject(subjectId: String): Flow<List<Assignment>>
     suspend fun getAssignmentById(id: String): Assignment?
     suspend fun createAssignment(draft: AssignmentDraft): Assignment
     suspend fun updateAssignment(id: String, draft: AssignmentDraft): Assignment?
@@ -48,13 +47,6 @@ class SqlDelightAssignmentRepository(
 
     override fun observeAllAssignments(): Flow<List<Assignment>> {
         return queries.selectAllAssignments()
-            .asFlow()
-            .mapToList(ioDispatcher)
-            .map { rows -> rows.map(::mapAssignment) }
-    }
-
-    override fun observeAssignmentsForSubject(subjectId: String): Flow<List<Assignment>> {
-        return queries.selectAssignmentsBySubject(subjectId)
             .asFlow()
             .mapToList(ioDispatcher)
             .map { rows -> rows.map(::mapAssignment) }

@@ -40,4 +40,8 @@ data class SlideOverStack<T>(
     }
 
     fun clear(): SlideOverStack<T> = if (layers.isEmpty()) this else copy(layers = emptyList())
+
+    companion object {
+        fun <T> single(layer: T): SlideOverStack<T> = SlideOverStack(layers = listOf(layer))
+    }
 }

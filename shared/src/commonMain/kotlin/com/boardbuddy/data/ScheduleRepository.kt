@@ -26,7 +26,6 @@ import kotlinx.datetime.LocalDate
 interface ScheduleRepository {
     fun observeAllBlocks(): Flow<List<ScheduleBlock>>
     fun observeAllOverrides(): Flow<List<ScheduleOverride>>
-    fun observeBlocksForSubject(subjectId: String): Flow<List<ScheduleBlock>>
     suspend fun getBlockById(id: String): ScheduleBlock?
     suspend fun createBlock(draft: ScheduleBlockDraft): ScheduleBlock
     suspend fun updateBlock(id: String, draft: ScheduleBlockDraft): ScheduleBlock?
@@ -65,13 +64,6 @@ class SqlDelightScheduleRepository(
             .asFlow()
             .mapToList(ioDispatcher)
             .map { rows -> rows.map(::mapOverride) }
-    }
-
-    override fun observeBlocksForSubject(subjectId: String): Flow<List<ScheduleBlock>> {
-        return queries.selectScheduleBlocksBySubject(subjectId)
-            .asFlow()
-            .mapToList(ioDispatcher)
-            .map { rows -> rows.map(::mapBlock) }
     }
 
     override suspend fun getBlockById(id: String): ScheduleBlock? = withContext(ioDispatcher) {

@@ -2,14 +2,11 @@ package com.boardbuddy.ui.subjects
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -30,22 +26,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,26 +45,23 @@ import com.boardbuddy.model.Assignment
 import com.boardbuddy.model.AssignmentEngine
 import com.boardbuddy.model.Attachment
 import com.boardbuddy.model.AttachmentImportOutcome
-import com.boardbuddy.model.AttachmentLink
-import com.boardbuddy.model.AttachmentTargetType
 import com.boardbuddy.model.Note
 import com.boardbuddy.model.ScheduleBlock
 import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
-import com.boardbuddy.model.SubjectDraft
-import com.boardbuddy.model.SubjectValidationErrors
-import com.boardbuddy.model.SubjectValidator
 import com.boardbuddy.model.SubjectWithStats
 import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.attachments.AttachmentSection
+import com.boardbuddy.ui.components.ConfirmDeleteDialog
+import com.boardbuddy.ui.components.DetailKeyValueRow
+import com.boardbuddy.ui.components.SlideOverNotFoundState
 import com.boardbuddy.ui.deadlines.AssignmentRowCard
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.notes.NoteSummaryCard
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
-import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
 private enum class SubjectDetailTab(val label: String) {
@@ -93,7 +82,7 @@ fun SubjectDetailSlideOver(
     assignmentsForSubject: List<Assignment>,
     notesForSubject: List<Note>,
     attachmentsForSubject: List<Attachment>,
-    allAttachmentLinks: List<AttachmentLink>,
+    noteAttachmentCountById: Map<String, Int>,
     today: LocalDate = PlatformUtil.todayLocalDate(),
     currentMinute: Int = PlatformUtil.currentMinuteOfDay(),
     resolveAttachmentPath: (Attachment) -> String,
@@ -112,30 +101,7 @@ fun SubjectDetailSlideOver(
     onRemoveAttachmentFromSubject: (subjectId: String, Attachment) -> Unit
 ) {
     if (subjectWithStats == null) {
-        Box(
-            modifier = Modifier.fillMaxSize().padding(24.dp)
-        ) {
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier.align(Alignment.TopEnd)
-            ) {
-                Icon(
-                    imageVector = BoardBuddyIcons.Close,
-                    contentDescription = "Close panel",
-                    tint = BoardBuddyColors.TextSecondary
-                )
-            }
-            Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("Subject not found.", style = MaterialTheme.typography.bodyMedium)
-                OutlinedButton(onClick = onClose, shape = RoundedCornerShape(8.dp)) {
-                    Text("Close")
-                }
-            }
-        }
+        SlideOverNotFoundState(message = "Subject not found.", onClose = onClose)
         return
     }
 
@@ -283,7 +249,7 @@ fun SubjectDetailSlideOver(
                 SubjectDetailTab.NOTES -> SubjectNotesTab(
                     subject = subject,
                     notes = notesForSubject,
-                    attachmentLinks = allAttachmentLinks,
+                    noteAttachmentCountById = noteAttachmentCountById,
                     onAddNote = { onAddNote(subject.id) },
                     onOpenNote = onOpenNote
                 )
@@ -300,33 +266,13 @@ fun SubjectDetailSlideOver(
     }
 
     if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete ${subject.code}?") },
-            text = {
-                Text(
-                    "\"${subject.name}\" will be removed from your subjects list. Any linked items will remain unlinked.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteDialog = false
-                        onDeleteConfirmed(subject.id)
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = BoardBuddyColors.Danger,
-                        contentColor = BoardBuddyColors.OnDanger
-                    )
-                ) {
-                    Text("Delete")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Cancel")
-                }
+        ConfirmDeleteDialog(
+            title = "Delete ${subject.code}?",
+            message = "\"${subject.name}\" will be removed from your subjects list. Any linked items will remain unlinked.",
+            onDismiss = { showDeleteDialog = false },
+            onConfirm = {
+                showDeleteDialog = false
+                onDeleteConfirmed(subject.id)
             }
         )
     }
@@ -370,9 +316,9 @@ private fun SubjectOverviewTab(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            DetailInfoRow("Instructor", subject.instructor.ifBlank { "Not specified" })
+            DetailKeyValueRow("Instructor", subject.instructor.ifBlank { "Not specified" })
             HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
-            DetailInfoRow("Room / Location", subject.room.ifBlank { "Not specified" })
+            DetailKeyValueRow("Room / Location", subject.room.ifBlank { "Not specified" })
             HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -447,39 +393,19 @@ private fun SummaryStatBox(
 }
 
 @Composable
-private fun DetailInfoRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelLarge,
-            color = BoardBuddyColors.TextPrimary,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-@Composable
-private fun SubjectScheduleTab(
-    subjectCode: String,
-    blocks: List<ScheduleBlock>,
-    onAddBlock: () -> Unit,
-    onEditBlock: (String) -> Unit
+private fun SubjectTabHeader(
+    title: String,
+    actionLabel: String,
+    onAction: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("Class Schedule", style = MaterialTheme.typography.titleMedium)
+        Text(title, style = MaterialTheme.typography.titleMedium)
         Button(
-            onClick = onAddBlock,
+            onClick = onAction,
             shape = RoundedCornerShape(8.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = BoardBuddyColors.BrandPrimary,
@@ -492,12 +418,22 @@ private fun SubjectScheduleTab(
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Add Class Block", fontWeight = FontWeight.SemiBold)
+            Text(actionLabel, fontWeight = FontWeight.SemiBold)
         }
     }
+}
+
+@Composable
+private fun SubjectScheduleTab(
+    subjectCode: String,
+    blocks: List<ScheduleBlock>,
+    onAddBlock: () -> Unit,
+    onEditBlock: (String) -> Unit
+) {
+    SubjectTabHeader(title = "Class Schedule", actionLabel = "Add Class Block", onAction = onAddBlock)
 
     if (blocks.isEmpty()) {
-        DetailMilestonePlaceholder(
+        DetailEmptySectionCard(
             title = "No class blocks yet",
             description = "Add recurring lectures, labs, or one-off sessions for $subjectCode to see them on your weekly schedule."
         )
@@ -583,32 +519,10 @@ private fun SubjectDeadlinesTab(
         )
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("Assignments & Deadlines", style = MaterialTheme.typography.titleMedium)
-        Button(
-            onClick = onAddAssignment,
-            shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = BoardBuddyColors.BrandPrimary,
-                contentColor = BoardBuddyColors.OnBrandPrimary
-            )
-        ) {
-            Icon(
-                imageVector = BoardBuddyIcons.Add,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Add Assignment", fontWeight = FontWeight.SemiBold)
-        }
-    }
+    SubjectTabHeader(title = "Assignments & Deadlines", actionLabel = "Add Assignment", onAction = onAddAssignment)
 
     if (sortedAssignments.isEmpty()) {
-        DetailMilestonePlaceholder(
+        DetailEmptySectionCard(
             title = "No assignments yet",
             description = "Add homework, labs, or exam deadlines for ${subject.code} to track them here and in Today's stream."
         )
@@ -632,43 +546,14 @@ private fun SubjectDeadlinesTab(
 private fun SubjectNotesTab(
     subject: Subject,
     notes: List<Note>,
-    attachmentLinks: List<AttachmentLink>,
+    noteAttachmentCountById: Map<String, Int>,
     onAddNote: () -> Unit,
     onOpenNote: (String) -> Unit
 ) {
-    val attachmentCounts = remember(attachmentLinks) {
-        attachmentLinks
-            .filter { it.targetType == AttachmentTargetType.NOTE }
-            .groupingBy { it.targetId }
-            .eachCount()
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("Course Notes", style = MaterialTheme.typography.titleMedium)
-        Button(
-            onClick = onAddNote,
-            shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = BoardBuddyColors.BrandPrimary,
-                contentColor = BoardBuddyColors.OnBrandPrimary
-            )
-        ) {
-            Icon(
-                imageVector = BoardBuddyIcons.Add,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Add Note", fontWeight = FontWeight.SemiBold)
-        }
-    }
+    SubjectTabHeader(title = "Course Notes", actionLabel = "Add Note", onAction = onAddNote)
 
     if (notes.isEmpty()) {
-        DetailMilestonePlaceholder(
+        DetailEmptySectionCard(
             title = "No notes for ${subject.code} yet",
             description = "Write Markdown lecture summaries, study checklists, or attach images and PDFs to ${subject.code}."
         )
@@ -683,7 +568,7 @@ private fun SubjectNotesTab(
                         note.scheduleBlockId != null -> "Class Note"
                         else -> null
                     },
-                    attachmentCount = attachmentCounts[note.id] ?: 0,
+                    attachmentCount = noteAttachmentCountById[note.id] ?: 0,
                     onClick = { onOpenNote(note.id) }
                 )
             }
@@ -711,7 +596,7 @@ private fun SubjectFilesTab(
 }
 
 @Composable
-private fun DetailMilestonePlaceholder(
+private fun DetailEmptySectionCard(
     title: String,
     description: String
 ) {

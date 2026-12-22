@@ -241,28 +241,6 @@ private fun MobileShellScaffoldPreview(
 }
 
 @Preview(name = "Today 320dp 2x", widthDp = 320, heightDp = 760, fontScale = 2.0f, showBackground = true)
-@Composable
-fun TodayPhoneNarrowLargeFontPreview() {
-    MobileShellScaffoldPreview(destination = NavDestination.TODAY) {
-        TodayScreen(
-            blocks = sampleBlocks,
-            overrides = emptyList(),
-            assignments = sampleAssignments,
-            subjects = sampleSubjects,
-            today = previewToday,
-            currentMinute = PREVIEW_MINUTE,
-            onOpenScheduleInstance = {},
-            onOpenAssignment = {},
-            onToggleAssignmentDone = {},
-            onQuickAddAssignment = {},
-            onQuickAddScheduleBlock = {},
-            onQuickAddSubject = {},
-            onNavigateSchedule = {},
-            onNavigateDeadlines = {}
-        )
-    }
-}
-
 @Preview(name = "Today 411dp Light", widthDp = 411, heightDp = 891, showBackground = true)
 @Preview(
     name = "Today 411dp Dark",
@@ -272,7 +250,7 @@ fun TodayPhoneNarrowLargeFontPreview() {
     showBackground = true
 )
 @Composable
-fun TodayPhoneStandardPreview() {
+fun TodayPhonePreview() {
     MobileShellScaffoldPreview(destination = NavDestination.TODAY) {
         TodayScreen(
             blocks = sampleBlocks,
@@ -349,7 +327,7 @@ fun NoteEditorPhonePreview() {
                 isStackedLayer = false,
                 onClose = {},
                 onSave = { _, _ -> },
-                onTogglePreviewCheckboxPersist = { _, _, _ -> },
+                onTogglePreviewCheckboxPersist = { _, _ -> },
                 onDeleteConfirmed = {},
                 onImportFilesForNote = { _, _ -> emptyList() },
                 onOpenLightbox = {},

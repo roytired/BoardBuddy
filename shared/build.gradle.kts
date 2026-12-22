@@ -39,10 +39,6 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             api(libs.sqldelight.coroutines.extensions)
         }
-        commonTest.dependencies {
-            implementation(kotlin("test"))
-            implementation(libs.kotlinx.coroutines.test)
-        }
         jvmMain.dependencies {
             implementation(libs.sqldelight.sqlite.driver)
         }

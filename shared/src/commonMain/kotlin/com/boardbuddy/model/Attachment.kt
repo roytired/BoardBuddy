@@ -55,8 +55,6 @@ object AttachmentConstants {
     const val MAX_FILE_SIZE_BYTES: Long = 50L * 1024L * 1024L
     const val MAX_FILE_SIZE_LABEL: String = "50 MB"
 
-    private val imageExtensions = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp")
-
     fun inferMimeType(fileName: String): String {
         val ext = fileName.substringAfterLast('.', "").lowercase()
         return when (ext) {
@@ -77,9 +75,6 @@ object AttachmentConstants {
             else -> "application/octet-stream"
         }
     }
-
-    fun isImageExtension(fileName: String): Boolean =
-        fileName.substringAfterLast('.', "").lowercase() in imageExtensions
 
     fun sanitizeExtension(ext: String): String {
         val cleaned = ext.trim().lowercase().filter { it.isLetterOrDigit() }

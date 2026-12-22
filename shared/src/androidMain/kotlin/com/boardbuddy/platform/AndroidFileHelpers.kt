@@ -57,60 +57,6 @@ internal fun extractExtensionFromName(fileName: String): String {
     return fileName.substring(dotIndex + 1).lowercase()
 }
 
-internal fun measureStreamSizeCapped(input: InputStream, maxBytes: Long): Long {
-    val limit = maxBytes.coerceAtLeast(0L)
-    val buffer = ByteArray(STREAM_BUFFER_BYTES)
-    var total = 0L
-    while (true) {
-        val read = input.read(buffer)
-        if (read < 0) break
-        if (read == 0) continue
-        total += read
-        if (total > limit) {
-            return limit + 1L
-        }
-    }
-    return total
-}
-
-internal fun copyStreamCapped(input: InputStream, output: OutputStream, maxBytes: Long): Boolean {
-    val limit = maxBytes.coerceAtLeast(0L)
-    val buffer = ByteArray(STREAM_BUFFER_BYTES)
-    var total = 0L
-    while (true) {
-        val read = input.read(buffer)
-        if (read < 0) break
-        if (read == 0) continue
-        total += read
-        if (total > limit) {
-            return false
-        }
-        output.write(buffer, 0, read)
-    }
-    output.flush()
-    return true
-}
-
-internal fun computeSha256Capped(input: InputStream, maxBytes: Long): String? {
-    val limit = maxBytes.coerceAtLeast(0L)
-    val digest = MessageDigest.getInstance("SHA-256")
-    val buffer = ByteArray(STREAM_BUFFER_BYTES)
-    var total = 0L
-    while (true) {
-        val read = input.read(buffer)
-        if (read < 0) break
-        if (read == 0) continue
-        total += read
-        if (total > limit) {
-            return null
-        }
-        digest.update(buffer, 0, read)
-    }
-    return digest.digest().joinToString("") { byte ->
-        ((byte.toInt() and 0xFF) + 0x100).toString(16).substring(1)
-    }
-}
-
 internal fun copyAndHashStreamCapped(
     input: InputStream,
     output: OutputStream,

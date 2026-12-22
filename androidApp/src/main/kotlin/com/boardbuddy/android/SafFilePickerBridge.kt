@@ -53,63 +53,57 @@ class SafFilePickerBridge(
             deferred?.complete(uri?.toString())
         }
 
-    override suspend fun pickFilesForImport(): List<String> = pickerMutex.withLock {
-        val deferred = CompletableDeferred<List<String>>()
-        pendingImportFiles = deferred
+    private suspend fun <T> runPicker(
+        fallback: T,
+        setPending: (CompletableDeferred<T>?) -> Unit,
+        getPending: () -> CompletableDeferred<T>?,
+        launch: () -> Unit
+    ): T = pickerMutex.withLock {
+        val deferred = CompletableDeferred<T>()
+        setPending(deferred)
         try {
-            withContext(Dispatchers.Main.immediate) {
-                openMultipleDocumentsLauncher.launch(arrayOf("*/*"))
-            }
+            withContext(Dispatchers.Main.immediate) { launch() }
             deferred.await()
         } catch (t: Throwable) {
-            if (pendingImportFiles === deferred) {
-                pendingImportFiles = null
+            if (getPending() === deferred) {
+                setPending(null)
             }
             if (t is CancellationException) throw t
-            emptyList()
+            fallback
         }
     }
 
-    override suspend fun pickBackupExportPath(suggestedFileName: String): String? = pickerMutex.withLock {
+    override suspend fun pickFilesForImport(): List<String> = runPicker(
+        fallback = emptyList(),
+        setPending = { pendingImportFiles = it },
+        getPending = { pendingImportFiles },
+        launch = { openMultipleDocumentsLauncher.launch(arrayOf("*/*")) }
+    )
+
+    override suspend fun pickBackupExportPath(suggestedFileName: String): String? {
         val normalizedName = if (suggestedFileName.endsWith(".boardbuddy", ignoreCase = true)) {
             suggestedFileName
         } else {
             "$suggestedFileName.boardbuddy"
         }
-        val deferred = CompletableDeferred<String?>()
-        pendingBackupExport = deferred
-        try {
-            withContext(Dispatchers.Main.immediate) {
-                createBackupDocumentLauncher.launch(normalizedName)
-            }
-            deferred.await()
-        } catch (t: Throwable) {
-            if (pendingBackupExport === deferred) {
-                pendingBackupExport = null
-            }
-            if (t is CancellationException) throw t
-            null
-        }
+        return runPicker(
+            fallback = null,
+            setPending = { pendingBackupExport = it },
+            getPending = { pendingBackupExport },
+            launch = { createBackupDocumentLauncher.launch(normalizedName) }
+        )
     }
 
-    override suspend fun pickBackupImportPath(): String? = pickerMutex.withLock {
-        val deferred = CompletableDeferred<String?>()
-        pendingBackupImport = deferred
-        try {
-            withContext(Dispatchers.Main.immediate) {
-                openBackupDocumentLauncher.launch(
-                    arrayOf("application/octet-stream", "application/zip", "*/*")
-                )
-            }
-            deferred.await()
-        } catch (t: Throwable) {
-            if (pendingBackupImport === deferred) {
-                pendingBackupImport = null
-            }
-            if (t is CancellationException) throw t
-            null
+    override suspend fun pickBackupImportPath(): String? = runPicker(
+        fallback = null,
+        setPending = { pendingBackupImport = it },
+        getPending = { pendingBackupImport },
+        launch = {
+            openBackupDocumentLauncher.launch(
+                arrayOf("application/octet-stream", "application/zip", "*/*")
+            )
         }
-    }
+    )
 
     fun cancelPending() {
         pendingImportFiles?.complete(emptyList())

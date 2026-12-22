@@ -83,7 +83,7 @@ object ReminderEngine {
             val startAbs = epochDayMinute(inst.effectiveDate, inst.startMinute)
             val endAbs = epochDayMinute(inst.effectiveDate, inst.endMinute)
             val triggerAbs = startAbs - leadMinutes
-            val key = "class:${inst.blockId}:${inst.originalOccurrenceDate}:${inst.effectiveDate}:${inst.startMinute}:$leadMinutes"
+            val key = classDedupKey(inst, leadMinutes)
             if (key !in firedKeys &&
                 triggerAbs in windowStart..horizonEndAbs &&
                 (triggerAbs >= nowAbs || isWithinClassDeliveryWindow(nowAbs, startAbs, endAbs))
@@ -107,7 +107,7 @@ object ReminderEngine {
             for (offset in offsets) {
                 if (offset < 0) continue
                 val triggerAbs = dueAbs - offset
-                val key = "asg:${assignment.id}:${assignment.dueDate}:${assignment.dueMinute}:$offset"
+                val key = assignmentDedupKey(assignment, offset)
                 if (key !in firedKeys && triggerAbs in windowStart..horizonEndAbs) {
                     val (triggerDate, triggerMinute) = epochDayMinuteToLocalDateAndMinute(triggerAbs)
                     candidates += ScheduledReminderTrigger(
@@ -161,7 +161,7 @@ object ReminderEngine {
             val triggerAbs = startAbs - leadMinutes
 
             if (triggerAbs in windowStart..nowAbs && isWithinClassDeliveryWindow(nowAbs, startAbs, endAbs)) {
-                val key = "class:${inst.blockId}:${inst.originalOccurrenceDate}:${inst.effectiveDate}:${inst.startMinute}:$leadMinutes"
+                val key = classDedupKey(inst, leadMinutes)
                 if (key !in firedKeys) {
                     val timeText = ScheduleEngine.formatTimeRange(inst.startMinute, inst.endMinute)
                     val locationSuffix = inst.location.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
@@ -190,7 +190,7 @@ object ReminderEngine {
                 if (offset < 0) continue
                 val triggerAbs = dueAbs - offset
                 if (triggerAbs in windowStart..nowAbs) {
-                    val key = "asg:${assignment.id}:${assignment.dueDate}:${assignment.dueMinute}:$offset"
+                    val key = assignmentDedupKey(assignment, offset)
                     if (key !in firedKeys) {
                         val subjectPrefix = subject?.code?.let { "$it • " }.orEmpty()
                         val leadText = if (offset == 0) "Due now" else "Due in ${formatLeadLabel(offset)}"
@@ -211,6 +211,12 @@ object ReminderEngine {
 
         return due.sortedBy { it.triggerEpochMinute }
     }
+
+    private fun classDedupKey(inst: ScheduleInstance, leadMinutes: Int): String =
+        "class:${inst.blockId}:${inst.originalOccurrenceDate}:${inst.effectiveDate}:${inst.startMinute}:$leadMinutes"
+
+    private fun assignmentDedupKey(assignment: Assignment, offset: Int): String =
+        "asg:${assignment.id}:${assignment.dueDate}:${assignment.dueMinute}:$offset"
 
     private fun maxClassLeadDays(blocks: List<ScheduleBlock>, settings: AppSettings): Int {
         val maxLeadMinutes = maxOf(

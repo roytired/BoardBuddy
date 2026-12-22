@@ -1,8 +1,6 @@
 package com.boardbuddy.ui.schedule
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,10 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -39,8 +35,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +47,8 @@ import com.boardbuddy.model.ScheduleValidator
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.ui.components.SubjectChipSelector
+import com.boardbuddy.ui.components.SubjectColorSwatchPicker
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
@@ -311,41 +307,18 @@ fun ScheduleBlockFormSlideOver(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    FilterChip(
-                        selected = subjectId == null,
-                        onClick = { subjectId = null },
-                        label = { Text("None (Custom)") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                            selectedLabelColor = BoardBuddyColors.BrandPrimary
-                        )
+                    SubjectChipSelector(
+                        subjects = subjects,
+                        selectedSubjectId = subjectId,
+                        nullOptionLabel = "None (Custom)",
+                        onSelectNull = { subjectId = null },
+                        onSelectSubject = { subj ->
+                            subjectId = subj.id
+                            colorHex = subj.colorHex
+                            if (title.isBlank()) title = "${subj.code} Lecture"
+                            if (location.isBlank() && subj.room.isNotBlank()) location = subj.room
+                        }
                     )
-                    subjects.forEach { subj ->
-                        val selected = subjectId == subj.id
-                        val swatch = SubjectColorPalette.parseHexColor(subj.colorHex)
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                subjectId = subj.id
-                                colorHex = subj.colorHex
-                                if (title.isBlank()) title = "${subj.code} Lecture"
-                                if (location.isBlank() && subj.room.isNotBlank()) location = subj.room
-                            },
-                            leadingIcon = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(swatch)
-                                )
-                            },
-                            label = { Text(subj.code) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = swatch.copy(alpha = 0.14f),
-                                selectedLabelColor = BoardBuddyColors.TextPrimary
-                            )
-                        )
-                    }
                 }
             }
 
@@ -430,42 +403,13 @@ fun ScheduleBlockFormSlideOver(
             }
 
             // Accent Color Picker
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Block Color", style = MaterialTheme.typography.labelLarge)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    SubjectColorPalette.swatches.forEach { swatch ->
-                        val swatchColor = SubjectColorPalette.parseHexColor(swatch.hex)
-                        val selected = colorHex.equals(swatch.hex, ignoreCase = true)
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(swatchColor)
-                                .then(
-                                    if (selected) {
-                                        Modifier.border(3.dp, BoardBuddyColors.TextPrimary, CircleShape)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .clickable { colorHex = swatch.hex },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (selected) {
-                                Icon(
-                                    imageVector = BoardBuddyIcons.Check,
-                                    contentDescription = swatch.name,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            SubjectColorSwatchPicker(
+                label = "Block Color",
+                selectedHex = colorHex,
+                onSelectHex = { colorHex = it },
+                swatchSize = 32.dp,
+                checkIconSize = 15.dp
+            )
 
             // Reminder Offset Selector
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

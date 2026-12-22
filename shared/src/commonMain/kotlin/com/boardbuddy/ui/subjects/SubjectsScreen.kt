@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.model.SubjectWithStats
+import com.boardbuddy.ui.components.EmptyWorkspaceCard
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
@@ -96,6 +97,78 @@ fun SubjectsScreen(
             )
     ) {
         // Header Row
+        val titleWithBadge: @Composable () -> Unit = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp)
+            ) {
+                Text(
+                    text = "Subjects",
+                    style = if (isCompact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium
+                )
+                Surface(
+                    color = BoardBuddyColors.BrandPrimarySoft,
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    Text(
+                        text = "${subjects.size}",
+                        color = BoardBuddyColors.BrandPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        }
+        val filterField: @Composable (Modifier) -> Unit = { fieldModifier ->
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Filter subjects...", fontSize = 13.sp) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = BoardBuddyIcons.Search,
+                        contentDescription = null,
+                        tint = BoardBuddyColors.TextMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                singleLine = true,
+                modifier = fieldModifier,
+                shape = RoundedCornerShape(8.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = BoardBuddyColors.SurfaceCard,
+                    unfocusedContainerColor = BoardBuddyColors.SurfaceCard,
+                    focusedBorderColor = BoardBuddyColors.BrandPrimary,
+                    unfocusedBorderColor = BoardBuddyColors.BorderSubtle
+                )
+            )
+        }
+        val primaryAction: @Composable () -> Unit = {
+            Button(
+                onClick = onCreateSubject,
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BoardBuddyColors.BrandPrimary,
+                    contentColor = BoardBuddyColors.OnBrandPrimary
+                ),
+                contentPadding = if (isCompact) {
+                    PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                } else {
+                    PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                },
+                modifier = if (isCompact) Modifier.heightIn(min = 44.dp) else Modifier
+            ) {
+                Icon(
+                    imageVector = BoardBuddyIcons.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(if (isCompact) 16.dp else 18.dp)
+                )
+                Spacer(modifier = Modifier.width(if (isCompact) 6.dp else 8.dp))
+                Text("New Subject", fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+
         if (isCompact) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 FlowRow(
@@ -104,71 +177,11 @@ fun SubjectsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     itemVerticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Subjects",
-                            style = MaterialTheme.typography.headlineSmall
-                        )
-                        Surface(
-                            color = BoardBuddyColors.BrandPrimarySoft,
-                            shape = RoundedCornerShape(999.dp)
-                        ) {
-                            Text(
-                                text = "${subjects.size}",
-                                color = BoardBuddyColors.BrandPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = onCreateSubject,
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = BoardBuddyColors.BrandPrimary,
-                            contentColor = BoardBuddyColors.OnBrandPrimary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                        modifier = Modifier.heightIn(min = 44.dp)
-                    ) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("New Subject", fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    }
+                    titleWithBadge()
+                    primaryAction()
                 }
-
                 if (subjects.isNotEmpty()) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Filter subjects...", fontSize = 13.sp) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = BoardBuddyIcons.Search,
-                                contentDescription = null,
-                                tint = BoardBuddyColors.TextMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = BoardBuddyColors.SurfaceCard,
-                            unfocusedContainerColor = BoardBuddyColors.SurfaceCard,
-                            focusedBorderColor = BoardBuddyColors.BrandPrimary,
-                            unfocusedBorderColor = BoardBuddyColors.BorderSubtle
-                        )
-                    )
+                    filterField(Modifier.fillMaxWidth())
                 }
             }
         } else {
@@ -178,82 +191,22 @@ fun SubjectsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "Subjects",
-                            style = MaterialTheme.typography.headlineMedium
-                        )
-                        Surface(
-                            color = BoardBuddyColors.BrandPrimarySoft,
-                            shape = RoundedCornerShape(999.dp)
-                        ) {
-                            Text(
-                                text = "${subjects.size}",
-                                color = BoardBuddyColors.BrandPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
+                    titleWithBadge()
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Manage your courses, instructors, rooms, and linked coursework offline.",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
-
                 Spacer(modifier = Modifier.width(16.dp))
-
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (subjects.isNotEmpty()) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text("Filter subjects...", fontSize = 13.sp) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = BoardBuddyIcons.Search,
-                                    contentDescription = null,
-                                    tint = BoardBuddyColors.TextMuted,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            singleLine = true,
-                            modifier = Modifier.widthIn(min = 240.dp, max = 300.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = BoardBuddyColors.SurfaceCard,
-                                unfocusedContainerColor = BoardBuddyColors.SurfaceCard,
-                                focusedBorderColor = BoardBuddyColors.BrandPrimary,
-                                unfocusedBorderColor = BoardBuddyColors.BorderSubtle
-                            )
-                        )
+                        filterField(Modifier.widthIn(min = 240.dp, max = 300.dp))
                     }
-
-                    Button(
-                        onClick = onCreateSubject,
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = BoardBuddyColors.BrandPrimary,
-                            contentColor = BoardBuddyColors.OnBrandPrimary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("New Subject", fontWeight = FontWeight.SemiBold)
-                    }
+                    primaryAction()
                 }
             }
         }
@@ -262,8 +215,12 @@ fun SubjectsScreen(
 
         when {
             subjects.isEmpty() -> {
-                EmptySubjectsState(
-                    onCreateSubject = onCreateSubject,
+                EmptyWorkspaceCard(
+                    icon = BoardBuddyIcons.Subjects,
+                    title = "Add your first subject",
+                    description = "Organize your semester courses with color-coded cards. Once added, you can attach schedules, deadlines, notes, and study files to each subject.",
+                    actionLabel = "Create Subject",
+                    onAction = onCreateSubject,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -436,71 +393,6 @@ private fun StatChip(label: String) {
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium
     )
-}
-
-@Composable
-private fun EmptySubjectsState(
-    onCreateSubject: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = BoardBuddyColors.SurfaceCard,
-            border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle),
-            modifier = Modifier.widthIn(max = 460.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = BoardBuddyColors.BrandPrimarySoft,
-                    modifier = Modifier.size(52.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.Subjects,
-                            contentDescription = null,
-                            tint = BoardBuddyColors.BrandPrimary,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "Add your first subject",
-                    style = MaterialTheme.typography.titleLarge
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Organize your semester courses with color-coded cards. Once added, you can attach schedules, deadlines, notes, and study files to each subject.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(modifier = Modifier.height(20.dp))
-                Button(
-                    onClick = onCreateSubject,
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = BoardBuddyColors.BrandPrimary,
-                        contentColor = BoardBuddyColors.OnBrandPrimary
-                    )
-                ) {
-                    Icon(
-                        imageVector = BoardBuddyIcons.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Create Subject", fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-    }
 }
 
 @Composable

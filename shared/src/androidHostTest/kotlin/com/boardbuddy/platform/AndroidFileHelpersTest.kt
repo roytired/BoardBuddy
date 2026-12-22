@@ -49,61 +49,6 @@ class AndroidFileHelpersTest {
     }
 
     @Test
-    fun measureStreamSizeCappedDetectsExactLimitAndStopsImmediatelyOver50Mb() {
-        val maxBytes = AttachmentConstants.MAX_FILE_SIZE_BYTES
-
-        // Under limit
-        val underBytes = ByteArray(128) { 7 }
-        assertEquals(128L, measureStreamSizeCapped(ByteArrayInputStream(underBytes), maxBytes))
-
-        // Exact 50 MB limit via synthetic zero-allocation stream
-        val exactStream = SyntheticByteStream(maxBytes)
-        assertEquals(maxBytes, measureStreamSizeCapped(exactStream, maxBytes))
-        assertEquals(maxBytes, exactStream.bytesRead)
-
-        // Unbounded / oversized stream (e.g. 80 MB unknown-size SAF stream) must abort right after 50 MB + 1
-        val oversizedStream = SyntheticByteStream(80L * 1024L * 1024L)
-        assertEquals(maxBytes + 1L, measureStreamSizeCapped(oversizedStream, maxBytes))
-        assertTrue(
-            oversizedStream.bytesRead <= maxBytes + 64L * 1024L,
-            "Expected early abort near 50 MB cap, but read ${oversizedStream.bytesRead} bytes"
-        )
-    }
-
-    @Test
-    fun copyStreamCappedEnforces50MbLimit() {
-        val maxBytes = AttachmentConstants.MAX_FILE_SIZE_BYTES
-
-        val okOut = ByteArrayOutputStream()
-        assertTrue(copyStreamCapped(ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)), okOut, maxBytes))
-        assertEquals(4, okOut.size())
-
-        val nullOut = NullOutputStream()
-        val oversizedStream = SyntheticByteStream(maxBytes + 1024L)
-        assertFalse(copyStreamCapped(oversizedStream, nullOut, maxBytes))
-        assertTrue(nullOut.bytesWritten <= maxBytes)
-    }
-
-    @Test
-    fun computeSha256CappedComputesValidHashAndAbortsOver50Mb() {
-        val maxBytes = AttachmentConstants.MAX_FILE_SIZE_BYTES
-
-        val validHash = computeSha256Capped(ByteArrayInputStream("hello".toByteArray(Charsets.UTF_8)), maxBytes)
-        assertNotNull(validHash)
-        assertEquals(
-            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
-            validHash
-        )
-
-        val oversizedStream = SyntheticByteStream(80L * 1024L * 1024L)
-        assertNull(computeSha256Capped(oversizedStream, maxBytes))
-        assertTrue(
-            oversizedStream.bytesRead <= maxBytes + 64L * 1024L,
-            "Expected early abort near 50 MB cap, but read ${oversizedStream.bytesRead} bytes"
-        )
-    }
-
-    @Test
     fun calculateInSampleSizeDownsamplesLargeImagesByPowersOfTwo() {
         assertEquals(1, calculateInSampleSize(800, 600, maxDimensionPx = 2048))
         assertEquals(1, calculateInSampleSize(2048, 2048, maxDimensionPx = 2048))
@@ -149,22 +94,17 @@ class AndroidFileHelpersTest {
     @Test
     fun streamHelpersDoNotTruncateOnTransientZeroByteReads() {
         val payload = "boardbuddy-zero-chunk-test".toByteArray(Charsets.UTF_8)
-        val expectedHash = computeSha256Capped(ByteArrayInputStream(payload), 1024L)
-        assertNotNull(expectedHash)
-
-        assertEquals(payload.size.toLong(), measureStreamSizeCapped(ZeroChunkInputStream(payload), 1024L))
-
-        val copyOut = ByteArrayOutputStream()
-        assertTrue(copyStreamCapped(ZeroChunkInputStream(payload), copyOut, 1024L))
-        assertContentEquals(payload, copyOut.toByteArray())
-
-        assertEquals(expectedHash, computeSha256Capped(ZeroChunkInputStream(payload), 1024L))
+        val baselineOut = ByteArrayOutputStream()
+        val baselineRes = copyAndHashStreamCapped(ByteArrayInputStream(payload), baselineOut, 1024L)
+        assertTrue(baselineRes is CappedCopyHashResult.Success)
+        assertEquals(payload.size.toLong(), baselineRes.bytesCopied)
+        assertContentEquals(payload, baselineOut.toByteArray())
 
         val combinedOut = ByteArrayOutputStream()
         val combinedRes = copyAndHashStreamCapped(ZeroChunkInputStream(payload), combinedOut, 1024L)
         assertTrue(combinedRes is CappedCopyHashResult.Success)
         assertEquals(payload.size.toLong(), combinedRes.bytesCopied)
-        assertEquals(expectedHash, combinedRes.sha256)
+        assertEquals(baselineRes.sha256, combinedRes.sha256)
         assertContentEquals(payload, combinedOut.toByteArray())
     }
 

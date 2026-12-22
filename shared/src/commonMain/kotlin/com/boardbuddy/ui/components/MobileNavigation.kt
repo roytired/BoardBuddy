@@ -41,6 +41,16 @@ import com.boardbuddy.model.ThemeMode
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
 
+private val mobilePrimaryTabs by lazy {
+    listOf(
+        NavDestination.TODAY to BoardBuddyIcons.Today,
+        NavDestination.SUBJECTS to BoardBuddyIcons.Subjects,
+        NavDestination.SCHEDULE to BoardBuddyIcons.Schedule,
+        NavDestination.DEADLINES to BoardBuddyIcons.Deadlines,
+        NavDestination.NOTES to BoardBuddyIcons.Notes
+    )
+}
+
 /**
  * Compact Blackboard-dark Top App Bar for phone and medium layouts with emblem,
  * ellipsized title, Quick Search, Whiteboard, Settings, and Sun/Moon toggle.
@@ -149,14 +159,6 @@ fun MobileBottomNavBar(
     onSelectDestination: (NavDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val primaryTabs = listOf(
-        NavDestination.TODAY to BoardBuddyIcons.Today,
-        NavDestination.SUBJECTS to BoardBuddyIcons.Subjects,
-        NavDestination.SCHEDULE to BoardBuddyIcons.Schedule,
-        NavDestination.DEADLINES to BoardBuddyIcons.Deadlines,
-        NavDestination.NOTES to BoardBuddyIcons.Notes
-    )
-
     Column(modifier = modifier.fillMaxWidth()) {
         HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
         NavigationBar(
@@ -164,7 +166,7 @@ fun MobileBottomNavBar(
             tonalElevation = 0.dp,
             windowInsets = NavigationBarDefaults.windowInsets
         ) {
-            primaryTabs.forEach { (destination, icon) ->
+            mobilePrimaryTabs.forEach { (destination, icon) ->
                 val isSelected = selectedDestination == destination
                 NavigationBarItem(
                     selected = isSelected,

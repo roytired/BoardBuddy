@@ -38,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -225,9 +224,13 @@ private fun QuickSearchResultRow(
     result: QuickSearchResult,
     onClick: () -> Unit
 ) {
-    val accent = SubjectColorPalette.parseHexColor(result.accentHex)
+    val isDark = BoardBuddyColors.IsDark
+    val accent = remember(result.accentHex) { SubjectColorPalette.parseHexColor(result.accentHex) }
+    val readableSubjectAccent = remember(accent, isDark) {
+        SubjectColorPalette.readableOnSurface(accent, isDark)
+    }
     val kindColor = when (result.kind) {
-        SearchResultKind.SUBJECT -> SubjectColorPalette.readableOnSurface(accent, BoardBuddyColors.IsDark)
+        SearchResultKind.SUBJECT -> readableSubjectAccent
         SearchResultKind.ASSIGNMENT -> BoardBuddyColors.BrandPrimary
         SearchResultKind.NOTE -> BoardBuddyColors.NoteTag
         SearchResultKind.ATTACHMENT -> BoardBuddyColors.AttachmentTag

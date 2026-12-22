@@ -21,7 +21,6 @@ import kotlinx.coroutines.withContext
  */
 interface NoteRepository {
     fun observeAllNotes(): Flow<List<Note>>
-    suspend fun getNoteById(id: String): Note?
     suspend fun createNote(draft: NoteDraft): Note
     suspend fun updateNote(id: String, draft: NoteDraft): Note?
     suspend fun deleteNote(id: String): Boolean
@@ -45,10 +44,6 @@ class SqlDelightNoteRepository(
             .asFlow()
             .mapToList(ioDispatcher)
             .map { rows -> rows.map(::mapNote) }
-    }
-
-    override suspend fun getNoteById(id: String): Note? = withContext(ioDispatcher) {
-        queries.selectNoteById(id).executeAsOneOrNull()?.let(::mapNote)
     }
 
     override suspend fun createNote(draft: NoteDraft): Note = withContext(ioDispatcher) {

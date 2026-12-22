@@ -7,7 +7,6 @@ import com.boardbuddy.data.SettingsRepository
 import com.boardbuddy.model.AppSettings
 import com.boardbuddy.model.Assignment
 import com.boardbuddy.model.Attachment
-import com.boardbuddy.model.AttachmentLink
 import com.boardbuddy.model.AttachmentTargetType
 import com.boardbuddy.model.BackupExportResult
 import com.boardbuddy.model.BackupRestoreResult
@@ -44,7 +43,7 @@ internal fun BoardBuddyWorkspaceContent(
     scheduleOverrides: List<ScheduleOverride>,
     assignments: List<Assignment>,
     notes: List<Note>,
-    attachmentLinks: List<AttachmentLink>,
+    noteAttachmentCountById: Map<String, Int>,
     appSettings: AppSettings,
     platformCapabilities: PlatformCapabilities,
     today: LocalDate,
@@ -77,52 +76,42 @@ internal fun BoardBuddyWorkspaceContent(
             currentMinute = currentMinute,
             onOpenScheduleInstance = { instance ->
                 onSetSlideOverStack(
-                    SlideOverStack(
-                        layers = listOf(
-                            BoardBuddySlideOver.ScheduleDetail(
-                                blockId = instance.blockId,
-                                originalOccurrenceDate = instance.originalOccurrenceDate
-                            )
+                    SlideOverStack.single(
+                        BoardBuddySlideOver.ScheduleDetail(
+                            blockId = instance.blockId,
+                            originalOccurrenceDate = instance.originalOccurrenceDate
                         )
                     )
                 )
             },
             onOpenAssignment = { assignmentId ->
                 onSetSlideOverStack(
-                    SlideOverStack(
-                        layers = listOf(BoardBuddySlideOver.AssignmentDetail(assignmentId))
-                    )
+                    SlideOverStack.single(BoardBuddySlideOver.AssignmentDetail(assignmentId))
                 )
             },
             onToggleAssignmentDone = onToggleAssignmentDone,
             onQuickAddAssignment = { dueDate ->
                 onSetSlideOverStack(
-                    SlideOverStack(
-                        layers = listOf(
-                            BoardBuddySlideOver.AssignmentForm(initialDueDate = dueDate)
-                        )
+                    SlideOverStack.single(
+                        BoardBuddySlideOver.AssignmentForm(initialDueDate = dueDate)
                     )
                 )
             },
             onQuickAddScheduleBlock = { date ->
                 onSetSlideOverStack(
-                    SlideOverStack(
-                        layers = listOf(
-                            BoardBuddySlideOver.ScheduleBlockForm(
-                                initialDayOfWeek = ScheduleEngine.isoDayOfWeek(date),
-                                initialDate = date,
-                                initialStartMinute = 9 * 60,
-                                initialEndMinute = 10 * 60
-                            )
+                    SlideOverStack.single(
+                        BoardBuddySlideOver.ScheduleBlockForm(
+                            initialDayOfWeek = ScheduleEngine.isoDayOfWeek(date),
+                            initialDate = date,
+                            initialStartMinute = 9 * 60,
+                            initialEndMinute = 10 * 60
                         )
                     )
                 )
             },
             onQuickAddSubject = {
                 onSetSlideOverStack(
-                    SlideOverStack(
-                        layers = listOf(BoardBuddySlideOver.SubjectForm(editingSubjectId = null))
-                    )
+                    SlideOverStack.single(BoardBuddySlideOver.SubjectForm(editingSubjectId = null))
                 )
             },
             onNavigateSchedule = {
@@ -139,16 +128,12 @@ internal fun BoardBuddyWorkspaceContent(
             subjects = subjectsWithStats,
             onOpenSubject = { subjectId ->
                 onSetSlideOverStack(
-                    SlideOverStack(
-                        layers = listOf(BoardBuddySlideOver.SubjectDetail(subjectId))
-                    )
+                    SlideOverStack.single(BoardBuddySlideOver.SubjectDetail(subjectId))
                 )
             },
             onCreateSubject = {
                 onSetSlideOverStack(
-                    SlideOverStack(
-                        layers = listOf(BoardBuddySlideOver.SubjectForm(editingSubjectId = null))
-                    )
+                    SlideOverStack.single(BoardBuddySlideOver.SubjectForm(editingSubjectId = null))
                 )
             }
         )
@@ -161,27 +146,23 @@ internal fun BoardBuddyWorkspaceContent(
             currentMinute = currentMinute,
             onOpenInstance = { instance ->
                 onSetSlideOverStack(
-                    SlideOverStack(
-                        layers = listOf(
-                            BoardBuddySlideOver.ScheduleDetail(
-                                blockId = instance.blockId,
-                                originalOccurrenceDate = instance.originalOccurrenceDate
-                            )
+                    SlideOverStack.single(
+                        BoardBuddySlideOver.ScheduleDetail(
+                            blockId = instance.blockId,
+                            originalOccurrenceDate = instance.originalOccurrenceDate
                         )
                     )
                 )
             },
             onCreateFromSlot = { date, startMinute, preselectedSubjectId ->
                 onSetSlideOverStack(
-                    SlideOverStack(
-                        layers = listOf(
-                            BoardBuddySlideOver.ScheduleBlockForm(
-                                initialSubjectId = preselectedSubjectId,
-                                initialDayOfWeek = ScheduleEngine.isoDayOfWeek(date),
-                                initialDate = date,
-                                initialStartMinute = startMinute,
-                                initialEndMinute = (startMinute + 60).coerceAtMost(1440)
-                            )
+                    SlideOverStack.single(
+                        BoardBuddySlideOver.ScheduleBlockForm(
+                            initialSubjectId = preselectedSubjectId,
+                            initialDayOfWeek = ScheduleEngine.isoDayOfWeek(date),
+                            initialDate = date,
+                            initialStartMinute = startMinute,
+                            initialEndMinute = (startMinute + 60).coerceAtMost(1440)
                         )
                     )
                 )
@@ -204,17 +185,13 @@ internal fun BoardBuddyWorkspaceContent(
             currentMinute = currentMinute,
             onOpenAssignment = { assignmentId ->
                 onSetSlideOverStack(
-                    SlideOverStack(
-                        layers = listOf(BoardBuddySlideOver.AssignmentDetail(assignmentId))
-                    )
+                    SlideOverStack.single(BoardBuddySlideOver.AssignmentDetail(assignmentId))
                 )
             },
             onCreateAssignment = { preselectedSubjectId ->
                 onSetSlideOverStack(
-                    SlideOverStack(
-                        layers = listOf(
-                            BoardBuddySlideOver.AssignmentForm(initialSubjectId = preselectedSubjectId)
-                        )
+                    SlideOverStack.single(
+                        BoardBuddySlideOver.AssignmentForm(initialSubjectId = preselectedSubjectId)
                     )
                 )
             },
@@ -226,20 +203,16 @@ internal fun BoardBuddyWorkspaceContent(
             subjects = subjects,
             assignments = assignments,
             scheduleBlocks = scheduleBlocks,
-            attachmentLinks = attachmentLinks,
+            noteAttachmentCountById = noteAttachmentCountById,
             onOpenNote = { noteId ->
                 onSetSlideOverStack(
-                    SlideOverStack(
-                        layers = listOf(BoardBuddySlideOver.NoteEditor(noteId = noteId))
-                    )
+                    SlideOverStack.single(BoardBuddySlideOver.NoteEditor(noteId = noteId))
                 )
             },
             onCreateNote = { preselectedSubjectId ->
                 onSetSlideOverStack(
-                    SlideOverStack(
-                        layers = listOf(
-                            BoardBuddySlideOver.NoteEditor(initialSubjectId = preselectedSubjectId)
-                        )
+                    SlideOverStack.single(
+                        BoardBuddySlideOver.NoteEditor(initialSubjectId = preselectedSubjectId)
                     )
                 )
             }
@@ -318,27 +291,15 @@ internal fun handleQuickSearchResult(
     when (result.kind) {
         SearchResultKind.SUBJECT -> {
             onSelectDestination(NavDestination.SUBJECTS)
-            onSetSlideOverStack(
-                SlideOverStack(
-                    layers = listOf(BoardBuddySlideOver.SubjectDetail(result.id))
-                )
-            )
+            onSetSlideOverStack(SlideOverStack.single(BoardBuddySlideOver.SubjectDetail(result.id)))
         }
         SearchResultKind.ASSIGNMENT -> {
             onSelectDestination(NavDestination.DEADLINES)
-            onSetSlideOverStack(
-                SlideOverStack(
-                    layers = listOf(BoardBuddySlideOver.AssignmentDetail(result.id))
-                )
-            )
+            onSetSlideOverStack(SlideOverStack.single(BoardBuddySlideOver.AssignmentDetail(result.id)))
         }
         SearchResultKind.NOTE -> {
             onSelectDestination(NavDestination.NOTES)
-            onSetSlideOverStack(
-                SlideOverStack(
-                    layers = listOf(BoardBuddySlideOver.NoteEditor(noteId = result.id))
-                )
-            )
+            onSetSlideOverStack(SlideOverStack.single(BoardBuddySlideOver.NoteEditor(noteId = result.id)))
         }
         SearchResultKind.ATTACHMENT -> {
             val att = attachmentsById[result.id]
@@ -348,27 +309,15 @@ internal fun handleQuickSearchResult(
                 when (result.linkedTargetType) {
                     AttachmentTargetType.SUBJECT -> if (result.linkedTargetId != null) {
                         onSelectDestination(NavDestination.SUBJECTS)
-                        onSetSlideOverStack(
-                            SlideOverStack(
-                                layers = listOf(BoardBuddySlideOver.SubjectDetail(result.linkedTargetId))
-                            )
-                        )
+                        onSetSlideOverStack(SlideOverStack.single(BoardBuddySlideOver.SubjectDetail(result.linkedTargetId)))
                     }
                     AttachmentTargetType.ASSIGNMENT -> if (result.linkedTargetId != null) {
                         onSelectDestination(NavDestination.DEADLINES)
-                        onSetSlideOverStack(
-                            SlideOverStack(
-                                layers = listOf(BoardBuddySlideOver.AssignmentDetail(result.linkedTargetId))
-                            )
-                        )
+                        onSetSlideOverStack(SlideOverStack.single(BoardBuddySlideOver.AssignmentDetail(result.linkedTargetId)))
                     }
                     AttachmentTargetType.NOTE -> if (result.linkedTargetId != null) {
                         onSelectDestination(NavDestination.NOTES)
-                        onSetSlideOverStack(
-                            SlideOverStack(
-                                layers = listOf(BoardBuddySlideOver.NoteEditor(noteId = result.linkedTargetId))
-                            )
-                        )
+                        onSetSlideOverStack(SlideOverStack.single(BoardBuddySlideOver.NoteEditor(noteId = result.linkedTargetId)))
                     }
                     AttachmentTargetType.SCHEDULE_BLOCK -> if (result.linkedTargetId != null) {
                         onSelectDestination(NavDestination.SCHEDULE)
@@ -382,12 +331,10 @@ internal fun handleQuickSearchResult(
                             today
                         }
                         onSetSlideOverStack(
-                            SlideOverStack(
-                                layers = listOf(
-                                    BoardBuddySlideOver.ScheduleDetail(
-                                        blockId = result.linkedTargetId,
-                                        originalOccurrenceDate = occDate
-                                    )
+                            SlideOverStack.single(
+                                BoardBuddySlideOver.ScheduleDetail(
+                                    blockId = result.linkedTargetId,
+                                    originalOccurrenceDate = occDate
                                 )
                             )
                         )

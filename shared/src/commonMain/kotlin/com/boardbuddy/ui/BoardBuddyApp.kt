@@ -178,6 +178,30 @@ fun BoardBuddyApp(
     val subjects = remember(subjectsWithStats) { subjectsWithStats.map { it.subject } }
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
     val attachmentsById = remember(attachments) { attachments.associateBy { it.id } }
+    val attachmentsByTarget = remember(attachments, attachmentLinks) {
+        val targetsByAttId = HashMap<String, MutableList<Pair<AttachmentTargetType, String>>>()
+        for (link in attachmentLinks) {
+            targetsByAttId.getOrPut(link.attachmentId) { mutableListOf() }
+                .add(link.targetType to link.targetId)
+        }
+        val result = HashMap<Pair<AttachmentTargetType, String>, MutableList<Attachment>>()
+        for (att in attachments) {
+            val targets = targetsByAttId[att.id] ?: continue
+            val seenTargets = HashSet<Pair<AttachmentTargetType, String>>()
+            for (target in targets) {
+                if (seenTargets.add(target)) {
+                    result.getOrPut(target) { mutableListOf() }.add(att)
+                }
+            }
+        }
+        result
+    }
+    val noteAttachmentCountById = remember(attachmentLinks) {
+        attachmentLinks
+            .filter { it.targetType == AttachmentTargetType.NOTE }
+            .groupingBy { it.targetId }
+            .eachCount()
+    }
 
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -239,19 +263,17 @@ fun BoardBuddyApp(
         when (link) {
             is BoardBuddyDeepLink.OpenScheduleBlock -> {
                 selectedDestination = NavDestination.SCHEDULE
-                slideOverStack = SlideOverStack(
-                    layers = listOf(
-                        BoardBuddySlideOver.ScheduleDetail(
-                            blockId = link.blockId,
-                            originalOccurrenceDate = link.originalOccurrenceDate
-                        )
+                slideOverStack = SlideOverStack.single(
+                    BoardBuddySlideOver.ScheduleDetail(
+                        blockId = link.blockId,
+                        originalOccurrenceDate = link.originalOccurrenceDate
                     )
                 )
             }
             is BoardBuddyDeepLink.OpenAssignment -> {
                 selectedDestination = NavDestination.DEADLINES
-                slideOverStack = SlideOverStack(
-                    layers = listOf(BoardBuddySlideOver.AssignmentDetail(link.assignmentId))
+                slideOverStack = SlideOverStack.single(
+                    BoardBuddySlideOver.AssignmentDetail(link.assignmentId)
                 )
             }
             is BoardBuddyDeepLink.OpenDestination -> {
@@ -281,17 +303,17 @@ fun BoardBuddyApp(
         }
     }
 
+    fun dismissTopOverlay(): Boolean = when {
+        lightboxAttachment != null -> { lightboxAttachment = null; true }
+        showQuickSearch -> { showQuickSearch = false; true }
+        !slideOverStack.isEmpty -> { slideOverStack = slideOverStack.pop(); true }
+        else -> false
+    }
+
     SideEffect {
         onRegisterShortcuts(
             { showQuickSearch = !showQuickSearch },
-            {
-                when {
-                    lightboxAttachment != null -> { lightboxAttachment = null; true }
-                    showQuickSearch -> { showQuickSearch = false; true }
-                    !slideOverStack.isEmpty -> { slideOverStack = slideOverStack.pop(); true }
-                    else -> false
-                }
-            },
+            ::dismissTopOverlay,
             ::handleWhiteboardUndoRedo
         )
     }
@@ -304,13 +326,8 @@ fun BoardBuddyApp(
         }
     }
 
-    fun attachmentsForTarget(targetType: AttachmentTargetType, targetId: String): List<Attachment> {
-        val ids = attachmentLinks
-            .filter { it.targetType == targetType && it.targetId == targetId }
-            .map { it.attachmentId }
-            .toSet()
-        return attachments.filter { it.id in ids }
-    }
+    fun attachmentsForTarget(targetType: AttachmentTargetType, targetId: String): List<Attachment> =
+        attachmentsByTarget[targetType to targetId].orEmpty()
 
     suspend fun importPathsForTarget(
         targetType: AttachmentTargetType,
@@ -355,12 +372,11 @@ fun BoardBuddyApp(
                 (windowSize != BoardBuddyWindowSize.EXPANDED && selectedDestination != NavDestination.TODAY)
 
             PlatformBackHandler(enabled = shouldInterceptBack) {
-                when {
-                    lightboxAttachment != null -> lightboxAttachment = null
-                    showQuickSearch -> showQuickSearch = false
-                    !slideOverStack.isEmpty -> slideOverStack = slideOverStack.pop()
-                    windowSize != BoardBuddyWindowSize.EXPANDED && selectedDestination != NavDestination.TODAY ->
-                        selectedDestination = NavDestination.TODAY
+                if (!dismissTopOverlay() &&
+                    windowSize != BoardBuddyWindowSize.EXPANDED &&
+                    selectedDestination != NavDestination.TODAY
+                ) {
+                    selectedDestination = NavDestination.TODAY
                 }
             }
 
@@ -382,15 +398,7 @@ fun BoardBuddyApp(
                     .onKeyEvent { keyEvent ->
                         if (keyEvent.type == KeyEventType.KeyDown) {
                             when {
-                                keyEvent.key == Key.Escape && lightboxAttachment != null -> {
-                                    lightboxAttachment = null; true
-                                }
-                                keyEvent.key == Key.Escape && showQuickSearch -> {
-                                    showQuickSearch = false; true
-                                }
-                                keyEvent.key == Key.Escape && !slideOverStack.isEmpty -> {
-                                    slideOverStack = slideOverStack.pop(); true
-                                }
+                                keyEvent.key == Key.Escape -> dismissTopOverlay()
                                 keyEvent.isCtrlPressed && !keyEvent.isAltPressed && keyEvent.key == Key.Z ->
                                     handleWhiteboardUndoRedo(keyEvent.isShiftPressed)
                                 keyEvent.isCtrlPressed && !keyEvent.isAltPressed && !keyEvent.isShiftPressed && keyEvent.key == Key.Y ->
@@ -437,7 +445,7 @@ fun BoardBuddyApp(
                         scheduleOverrides = scheduleOverrides,
                         assignments = assignments,
                         notes = notes,
-                        attachmentLinks = attachmentLinks,
+                        noteAttachmentCountById = noteAttachmentCountById,
                         appSettings = appSettings,
                         platformCapabilities = platformCapabilities,
                         today = today,
@@ -473,7 +481,7 @@ fun BoardBuddyApp(
                         scheduleOverrides = scheduleOverrides,
                         assignments = assignments,
                         notes = notes,
-                        attachmentLinks = attachmentLinks,
+                        noteAttachmentCountById = noteAttachmentCountById,
                         appSettings = appSettings,
                         today = today,
                         currentMinute = currentMinute,

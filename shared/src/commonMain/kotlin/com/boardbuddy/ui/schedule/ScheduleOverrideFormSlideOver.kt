@@ -104,6 +104,25 @@ fun ScheduleOverrideFormSlideOver(
         runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
     }
 
+    fun revalidateIfNeeded(
+        nextTitle: String = title,
+        nextLocation: String = location,
+        nextStart: Int = startMinute,
+        nextEnd: Int = endMinute
+    ) {
+        if (attemptedSubmit) {
+            errors = ScheduleValidator.validateOverride(
+                ScheduleOverrideDraft(
+                    overrideDate = parsedDate ?: instance.effectiveDate,
+                    title = nextTitle,
+                    location = nextLocation,
+                    startMinute = nextStart,
+                    endMinute = nextEnd
+                )
+            )
+        }
+    }
+
     val overlapWarningText = remember(parsedDate, startMinute, endMinute, allBlocks, allOverrides, subjectsById) {
         val targetDate = parsedDate ?: return@remember null
         if (endMinute <= startMinute) return@remember null
@@ -220,17 +239,7 @@ fun ScheduleOverrideFormSlideOver(
                 value = title,
                 onValueChange = {
                     title = it
-                    if (attemptedSubmit) {
-                        errors = ScheduleValidator.validateOverride(
-                            ScheduleOverrideDraft(
-                                overrideDate = parsedDate ?: instance.effectiveDate,
-                                title = it,
-                                location = location,
-                                startMinute = startMinute,
-                                endMinute = endMinute
-                            )
-                        )
-                    }
+                    revalidateIfNeeded(nextTitle = it)
                 },
                 label = { Text("Session Title *") },
                 singleLine = true,
@@ -243,17 +252,7 @@ fun ScheduleOverrideFormSlideOver(
                 value = location,
                 onValueChange = {
                     location = it
-                    if (attemptedSubmit) {
-                        errors = ScheduleValidator.validateOverride(
-                            ScheduleOverrideDraft(
-                                overrideDate = parsedDate ?: instance.effectiveDate,
-                                title = title,
-                                location = it,
-                                startMinute = startMinute,
-                                endMinute = endMinute
-                            )
-                        )
-                    }
+                    revalidateIfNeeded(nextLocation = it)
                 },
                 label = { Text("Room / Location") },
                 singleLine = true,
@@ -269,17 +268,7 @@ fun ScheduleOverrideFormSlideOver(
                 onRangeChange = { newStart, newEnd ->
                     startMinute = newStart
                     endMinute = newEnd
-                    if (attemptedSubmit) {
-                        errors = ScheduleValidator.validateOverride(
-                            ScheduleOverrideDraft(
-                                overrideDate = parsedDate ?: instance.effectiveDate,
-                                title = title,
-                                location = location,
-                                startMinute = newStart,
-                                endMinute = newEnd
-                            )
-                        )
-                    }
+                    revalidateIfNeeded(nextStart = newStart, nextEnd = newEnd)
                 }
             )
 

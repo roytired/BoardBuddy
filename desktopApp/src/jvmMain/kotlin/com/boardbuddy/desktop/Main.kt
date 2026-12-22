@@ -41,6 +41,7 @@ import com.boardbuddy.data.SqlDelightSubjectRepository
 import com.boardbuddy.db.BoardBuddyDatabase
 import com.boardbuddy.model.AppSettings
 import com.boardbuddy.model.BackupExportResult
+import com.boardbuddy.model.BackupRestoreResult
 import com.boardbuddy.model.PlatformCapabilities
 import com.boardbuddy.model.ReminderEngine
 import com.boardbuddy.platform.AppPaths
@@ -374,7 +375,7 @@ fun main(args: Array<String>) = application {
                     },
                     onRestoreBackup = { zipPath ->
                         if (isSmokeTest) {
-                            com.boardbuddy.model.BackupRestoreResult.Failure("Restore is disabled in smoke-test mode.")
+                            BackupRestoreResult.Failure("Restore is disabled in smoke-test mode.")
                         } else {
                             backgroundScope.async {
                                 backupLifecycleMutex.withLock {
@@ -405,11 +406,11 @@ fun main(args: Array<String>) = application {
                                     }
                                     withContext(NonCancellable + Dispatchers.Main) {
                                         when (result) {
-                                            is com.boardbuddy.model.BackupRestoreResult.Success -> {
+                                            is BackupRestoreResult.Success -> {
                                                 pendingPostRestoreMessage =
                                                     "Backup restored cleanly (${result.restoredAttachmentCount} attachment(s))."
                                             }
-                                            is com.boardbuddy.model.BackupRestoreResult.Failure -> {
+                                            is BackupRestoreResult.Failure -> {
                                                 if (driverWasClosed) {
                                                     pendingPostRestoreMessage =
                                                         "Backup restore failed: ${result.reason}"

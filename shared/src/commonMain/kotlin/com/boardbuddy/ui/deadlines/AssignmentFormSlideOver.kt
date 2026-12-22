@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -40,7 +39,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,14 +53,16 @@ import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.ui.components.SubjectChipSelector
+import com.boardbuddy.ui.components.formatReminderOffsetsShort
 import com.boardbuddy.ui.icons.BoardBuddyIcons
+import com.boardbuddy.ui.schedule.DateStepperSection
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 
 /**
@@ -214,36 +214,13 @@ fun AssignmentFormSlideOver(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    FilterChip(
-                        selected = subjectId == null,
-                        onClick = { subjectId = null },
-                        label = { Text("Standalone") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                            selectedLabelColor = BoardBuddyColors.BrandPrimary
-                        )
+                    SubjectChipSelector(
+                        subjects = subjects,
+                        selectedSubjectId = subjectId,
+                        onSelectSubject = { subjectId = it.id },
+                        nullOptionLabel = "Standalone",
+                        onSelectNull = { subjectId = null }
                     )
-                    subjects.forEach { subj ->
-                        val selected = subjectId == subj.id
-                        val swatch = SubjectColorPalette.parseHexColor(subj.colorHex)
-                        FilterChip(
-                            selected = selected,
-                            onClick = { subjectId = subj.id },
-                            leadingIcon = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(swatch)
-                                )
-                            },
-                            label = { Text(subj.code) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = swatch.copy(alpha = 0.14f),
-                                selectedLabelColor = BoardBuddyColors.TextPrimary
-                            )
-                        )
-                    }
                 }
             }
 
@@ -262,78 +239,22 @@ fun AssignmentFormSlideOver(
             )
 
             // Due Date Stepper + Quick Presets
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Due Date (YYYY-MM-DD) *", style = MaterialTheme.typography.labelLarge)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            val base = parsedDueDate ?: today
-                            val next = base.minus(1, DateTimeUnit.DAY).toString()
-                            dueDateText = next
-                            revalidateIfNeeded(currentDraft(dueDateRaw = next))
-                        },
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text("-1d")
-                    }
-                    OutlinedTextField(
-                        value = dueDateText,
-                        onValueChange = {
-                            dueDateText = it
-                            revalidateIfNeeded(currentDraft(dueDateRaw = it))
-                        },
-                        singleLine = true,
-                        isError = errors.dueDateError != null,
-                        placeholder = { Text("YYYY-MM-DD") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            val base = parsedDueDate ?: today
-                            val next = base.plus(1, DateTimeUnit.DAY).toString()
-                            dueDateText = next
-                            revalidateIfNeeded(currentDraft(dueDateRaw = next))
-                        },
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text("+1d")
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = {
-                        val next = today.toString()
-                        dueDateText = next
-                        revalidateIfNeeded(currentDraft(dueDateRaw = next))
-                    }) { Text("Today") }
-                    TextButton(onClick = {
-                        val next = today.plus(1, DateTimeUnit.DAY).toString()
-                        dueDateText = next
-                        revalidateIfNeeded(currentDraft(dueDateRaw = next))
-                    }) { Text("Tomorrow") }
-                    TextButton(onClick = {
-                        val next = today.plus(7, DateTimeUnit.DAY).toString()
-                        dueDateText = next
-                        revalidateIfNeeded(currentDraft(dueDateRaw = next))
-                    }) { Text("+7 Days") }
-                }
-                if (errors.dueDateError != null) {
-                    Text(
-                        text = errors.dueDateError ?: "",
-                        color = BoardBuddyColors.Danger,
-                        fontSize = 12.sp
-                    )
-                } else if (parsedDueDate != null) {
-                    val dayName = ScheduleEngine.dayOfWeekFullLabel(ScheduleEngine.isoDayOfWeek(parsedDueDate))
-                    Text(
-                        text = "$dayName, ${ScheduleEngine.formatShortDate(parsedDueDate)}, ${parsedDueDate.year}",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-            }
+            DateStepperSection(
+                label = "Due Date (YYYY-MM-DD) *",
+                dateText = dueDateText,
+                parsedDate = parsedDueDate,
+                errorText = errors.dueDateError,
+                today = today,
+                onDateTextChange = {
+                    dueDateText = it
+                    revalidateIfNeeded(currentDraft(dueDateRaw = it))
+                },
+                quickPresets = listOf(
+                    "Today" to today,
+                    "Tomorrow" to today.plus(1, DateTimeUnit.DAY),
+                    "+7 Days" to today.plus(7, DateTimeUnit.DAY)
+                )
+            )
 
             // Due Time Controls
             Surface(
@@ -461,7 +382,7 @@ fun AssignmentFormSlideOver(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    val defaultLabel = "Default (${formatOffsetsShort(defaultAssignmentReminderOffsets)})"
+                    val defaultLabel = "Default (${formatReminderOffsetsShort(defaultAssignmentReminderOffsets)})"
                     val presets = listOf<Pair<String, List<Int>?>>(
                         defaultLabel to null,
                         "1h before" to listOf(60),
@@ -559,18 +480,6 @@ fun AssignmentFormSlideOver(
                     fontWeight = FontWeight.SemiBold
                 )
             }
-        }
-    }
-}
-
-private fun formatOffsetsShort(offsets: List<Int>): String {
-    if (offsets.isEmpty()) return "none"
-    return offsets.joinToString(" + ") { mins ->
-        when {
-            mins == 0 -> "due"
-            mins % 1440 == 0 -> "${mins / 1440}d"
-            mins % 60 == 0 -> "${mins / 60}h"
-            else -> "${mins}m"
         }
     }
 }

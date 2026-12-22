@@ -1,6 +1,5 @@
 package com.boardbuddy.platform
 
-import android.database.sqlite.SQLiteDatabase
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.sqlite.db.SupportSQLiteDatabase

@@ -110,6 +110,64 @@ fun TodayScreen(
         verticalArrangement = Arrangement.spacedBy(if (isCompact) 16.dp else 20.dp)
     ) {
         // Activity Stream Header
+        val quickAddButtons: @Composable () -> Unit = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onQuickAddSubject,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = if (isCompact) Modifier.heightIn(min = 44.dp) else Modifier
+                ) {
+                    Icon(
+                        imageVector = BoardBuddyIcons.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Subject", maxLines = 1)
+                }
+
+                OutlinedButton(
+                    onClick = { onQuickAddScheduleBlock(today) },
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = if (isCompact) Modifier.heightIn(min = 44.dp) else Modifier
+                ) {
+                    Icon(
+                        imageVector = BoardBuddyIcons.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Class / Block", maxLines = 1)
+                }
+
+                Button(
+                    onClick = { onQuickAddAssignment(today) },
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BoardBuddyColors.BrandPrimary,
+                        contentColor = BoardBuddyColors.OnBrandPrimary
+                    ),
+                    contentPadding = if (isCompact) {
+                        PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                    } else {
+                        PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    },
+                    modifier = if (isCompact) Modifier.heightIn(min = 44.dp) else Modifier
+                ) {
+                    Icon(
+                        imageVector = BoardBuddyIcons.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(if (isCompact) 16.dp else 18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(if (isCompact) 6.dp else 8.dp))
+                    Text("New Assignment", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+        }
+
         if (isCompact) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column {
@@ -123,58 +181,7 @@ fun TodayScreen(
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onQuickAddSubject,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.heightIn(min = 44.dp)
-                    ) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Subject", maxLines = 1)
-                    }
-
-                    OutlinedButton(
-                        onClick = { onQuickAddScheduleBlock(today) },
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.heightIn(min = 44.dp)
-                    ) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Class / Block", maxLines = 1)
-                    }
-
-                    Button(
-                        onClick = { onQuickAddAssignment(today) },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = BoardBuddyColors.BrandPrimary,
-                            contentColor = BoardBuddyColors.OnBrandPrimary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                        modifier = Modifier.heightIn(min = 44.dp)
-                    ) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("New Assignment", fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    }
-                }
+                quickAddButtons()
             }
         } else {
             Row(
@@ -193,96 +200,38 @@ fun TodayScreen(
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
-
                 Spacer(modifier = Modifier.width(16.dp))
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onQuickAddSubject,
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Subject")
-                    }
-
-                    OutlinedButton(
-                        onClick = { onQuickAddScheduleBlock(today) },
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Class / Block")
-                    }
-
-                    Button(
-                        onClick = { onQuickAddAssignment(today) },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = BoardBuddyColors.BrandPrimary,
-                            contentColor = BoardBuddyColors.OnBrandPrimary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("New Assignment", fontWeight = FontWeight.SemiBold)
-                    }
-                }
+                quickAddButtons()
             }
         }
 
         // KPI Summary Row (2x2 grid on compact phones, 4-across on wide screens)
+        val kpiItems = listOf(
+            Triple("Classes Today", summary.todayClasses.size.toString(), BoardBuddyColors.BrandPrimary),
+            Triple("Due Today", summary.dueTodayAssignments.size.toString(), BoardBuddyColors.BrandPrimary),
+            Triple(
+                "Overdue",
+                summary.overdueAssignments.size.toString(),
+                if (summary.overdueAssignments.isNotEmpty()) BoardBuddyColors.Danger else BoardBuddyColors.TextSecondary
+            ),
+            Triple("Completed", summary.completedCount.toString(), BoardBuddyColors.Success)
+        )
         if (isCompact) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    TodayKpiCard(
-                        label = "Classes Today",
-                        value = summary.todayClasses.size.toString(),
-                        accent = BoardBuddyColors.BrandPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TodayKpiCard(
-                        label = "Due Today",
-                        value = summary.dueTodayAssignments.size.toString(),
-                        accent = BoardBuddyColors.BrandPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    TodayKpiCard(
-                        label = "Overdue",
-                        value = summary.overdueAssignments.size.toString(),
-                        accent = if (summary.overdueAssignments.isNotEmpty()) BoardBuddyColors.Danger else BoardBuddyColors.TextSecondary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TodayKpiCard(
-                        label = "Completed",
-                        value = summary.completedCount.toString(),
-                        accent = BoardBuddyColors.Success,
-                        modifier = Modifier.weight(1f)
-                    )
+                kpiItems.chunked(2).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowItems.forEach { (label, value, accent) ->
+                            TodayKpiCard(
+                                label = label,
+                                value = value,
+                                accent = accent,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
             }
         } else {
@@ -290,94 +239,62 @@ fun TodayScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                TodayKpiCard(
-                    label = "Classes Today",
-                    value = summary.todayClasses.size.toString(),
-                    accent = BoardBuddyColors.BrandPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                TodayKpiCard(
-                    label = "Due Today",
-                    value = summary.dueTodayAssignments.size.toString(),
-                    accent = BoardBuddyColors.BrandPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                TodayKpiCard(
-                    label = "Overdue",
-                    value = summary.overdueAssignments.size.toString(),
-                    accent = if (summary.overdueAssignments.isNotEmpty()) BoardBuddyColors.Danger else BoardBuddyColors.TextSecondary,
-                    modifier = Modifier.weight(1f)
-                )
-                TodayKpiCard(
-                    label = "Completed",
-                    value = summary.completedCount.toString(),
-                    accent = BoardBuddyColors.Success,
-                    modifier = Modifier.weight(1f)
-                )
+                kpiItems.forEach { (label, value, accent) ->
+                    TodayKpiCard(
+                        label = label,
+                        value = value,
+                        accent = accent,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 
         // Two-Column Activity Stream Body
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val useTwoColumns = maxWidth >= 880.dp
+            val scheduleSection: @Composable (Modifier) -> Unit = { sectionModifier ->
+                TodayScheduleSection(
+                    todayClasses = summary.todayClasses,
+                    nextClass = summary.nextClass,
+                    currentMinute = currentMinute,
+                    onOpenScheduleInstance = onOpenScheduleInstance,
+                    onQuickAddBlock = { onQuickAddScheduleBlock(today) },
+                    onNavigateSchedule = onNavigateSchedule,
+                    modifier = sectionModifier
+                )
+            }
+            val deadlinesSection: @Composable (Modifier) -> Unit = { sectionModifier ->
+                TodayDeadlinesSection(
+                    overdue = summary.overdueAssignments,
+                    dueToday = summary.dueTodayAssignments,
+                    upcoming = summary.upcomingAssignments,
+                    subjectsById = subjectsById,
+                    today = today,
+                    currentMinute = currentMinute,
+                    onOpenAssignment = onOpenAssignment,
+                    onToggleDone = onToggleAssignmentDone,
+                    onQuickAddAssignment = { onQuickAddAssignment(today) },
+                    onNavigateDeadlines = onNavigateDeadlines,
+                    modifier = sectionModifier
+                )
+            }
             if (useTwoColumns) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.Top
                 ) {
-                    TodayScheduleSection(
-                        todayClasses = summary.todayClasses,
-                        nextClass = summary.nextClass,
-                        currentMinute = currentMinute,
-                        onOpenScheduleInstance = onOpenScheduleInstance,
-                        onQuickAddBlock = { onQuickAddScheduleBlock(today) },
-                        onNavigateSchedule = onNavigateSchedule,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    TodayDeadlinesSection(
-                        overdue = summary.overdueAssignments,
-                        dueToday = summary.dueTodayAssignments,
-                        upcoming = summary.upcomingAssignments,
-                        subjectsById = subjectsById,
-                        today = today,
-                        currentMinute = currentMinute,
-                        onOpenAssignment = onOpenAssignment,
-                        onToggleDone = onToggleAssignmentDone,
-                        onQuickAddAssignment = { onQuickAddAssignment(today) },
-                        onNavigateDeadlines = onNavigateDeadlines,
-                        modifier = Modifier.weight(1.15f)
-                    )
+                    scheduleSection(Modifier.weight(1f))
+                    deadlinesSection(Modifier.weight(1.15f))
                 }
             } else {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
-                    TodayScheduleSection(
-                        todayClasses = summary.todayClasses,
-                        nextClass = summary.nextClass,
-                        currentMinute = currentMinute,
-                        onOpenScheduleInstance = onOpenScheduleInstance,
-                        onQuickAddBlock = { onQuickAddScheduleBlock(today) },
-                        onNavigateSchedule = onNavigateSchedule,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    TodayDeadlinesSection(
-                        overdue = summary.overdueAssignments,
-                        dueToday = summary.dueTodayAssignments,
-                        upcoming = summary.upcomingAssignments,
-                        subjectsById = subjectsById,
-                        today = today,
-                        currentMinute = currentMinute,
-                        onOpenAssignment = onOpenAssignment,
-                        onToggleDone = onToggleAssignmentDone,
-                        onQuickAddAssignment = { onQuickAddAssignment(today) },
-                        onNavigateDeadlines = onNavigateDeadlines,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    scheduleSection(Modifier.fillMaxWidth())
+                    deadlinesSection(Modifier.fillMaxWidth())
                 }
             }
         }
@@ -507,8 +424,11 @@ private fun TodayClassCard(
     isUpNext: Boolean,
     onClick: () -> Unit
 ) {
-    val accent = SubjectColorPalette.parseHexColor(instance.colorHex)
-    val readableAccent = SubjectColorPalette.readableOnSurface(accent, BoardBuddyColors.IsDark)
+    val isDark = BoardBuddyColors.IsDark
+    val accent = remember(instance.colorHex) { SubjectColorPalette.parseHexColor(instance.colorHex) }
+    val readableAccent = remember(accent, isDark) {
+        SubjectColorPalette.readableOnSurface(accent, isDark)
+    }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -654,45 +574,24 @@ private fun TodayDeadlinesSection(
                     }
                 }
             } else {
-                if (overdue.isNotEmpty()) {
-                    DeadlineGroupLabel("Overdue (${overdue.size})", BoardBuddyColors.Danger)
-                    overdue.forEach { item ->
-                        AssignmentRowCard(
-                            assignment = item,
-                            subject = item.subjectId?.let { subjectsById[it] },
-                            today = today,
-                            currentMinute = currentMinute,
-                            onClick = { onOpenAssignment(item.id) },
-                            onToggleDone = { onToggleDone(item) }
-                        )
-                    }
-                }
-
-                if (dueToday.isNotEmpty()) {
-                    DeadlineGroupLabel("Due Today (${dueToday.size})", BoardBuddyColors.BrandPrimary)
-                    dueToday.forEach { item ->
-                        AssignmentRowCard(
-                            assignment = item,
-                            subject = item.subjectId?.let { subjectsById[it] },
-                            today = today,
-                            currentMinute = currentMinute,
-                            onClick = { onOpenAssignment(item.id) },
-                            onToggleDone = { onToggleDone(item) }
-                        )
-                    }
-                }
-
-                if (upcoming.isNotEmpty()) {
-                    DeadlineGroupLabel("Upcoming (Next 7 Days • ${upcoming.size})", BoardBuddyColors.TextSecondary)
-                    upcoming.forEach { item ->
-                        AssignmentRowCard(
-                            assignment = item,
-                            subject = item.subjectId?.let { subjectsById[it] },
-                            today = today,
-                            currentMinute = currentMinute,
-                            onClick = { onOpenAssignment(item.id) },
-                            onToggleDone = { onToggleDone(item) }
-                        )
+                val groups = listOf(
+                    Triple("Overdue (${overdue.size})", BoardBuddyColors.Danger, overdue),
+                    Triple("Due Today (${dueToday.size})", BoardBuddyColors.BrandPrimary, dueToday),
+                    Triple("Upcoming (Next 7 Days • ${upcoming.size})", BoardBuddyColors.TextSecondary, upcoming)
+                )
+                groups.forEach { (label, color, items) ->
+                    if (items.isNotEmpty()) {
+                        DeadlineGroupLabel(label, color)
+                        items.forEach { item ->
+                            AssignmentRowCard(
+                                assignment = item,
+                                subject = item.subjectId?.let { subjectsById[it] },
+                                today = today,
+                                currentMinute = currentMinute,
+                                onClick = { onOpenAssignment(item.id) },
+                                onToggleDone = { onToggleDone(item) }
+                            )
+                        }
                     }
                 }
             }

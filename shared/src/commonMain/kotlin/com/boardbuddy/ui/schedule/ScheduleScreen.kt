@@ -39,7 +39,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +54,8 @@ import com.boardbuddy.model.ScheduleInstance
 import com.boardbuddy.model.ScheduleOverride
 import com.boardbuddy.model.Subject
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.ui.components.enumOrdinalSaver
+import com.boardbuddy.ui.components.localDateSaver
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import kotlinx.datetime.DateTimeUnit
@@ -91,23 +92,15 @@ fun ScheduleScreen(
     modifier: Modifier = Modifier
 ) {
     val initialWeekStart = remember { ScheduleEngine.weekStartMonday(today) }
-    val localDateSaver = remember(today) {
-        Saver<LocalDate, String>(
-            save = { it.toString() },
-            restore = { raw -> runCatching { LocalDate.parse(raw) }.getOrDefault(today) }
-        )
-    }
-    var weekStart by rememberSaveable(stateSaver = localDateSaver) {
+    val dateSaver = remember(today) { localDateSaver(today) }
+    var weekStart by rememberSaveable(stateSaver = dateSaver) {
         mutableStateOf(initialWeekStart)
     }
-    var selectedDate by rememberSaveable(stateSaver = localDateSaver) {
+    var selectedDate by rememberSaveable(stateSaver = dateSaver) {
         mutableStateOf(today)
     }
     var compactMode by rememberSaveable(
-        stateSaver = Saver(
-            save = { it.ordinal },
-            restore = { ord -> ScheduleCompactMode.entries.getOrElse(ord) { ScheduleCompactMode.DAY } }
-        )
+        stateSaver = enumOrdinalSaver(ScheduleCompactMode.DAY)
     ) {
         mutableStateOf(ScheduleCompactMode.DAY)
     }
@@ -169,6 +162,19 @@ fun ScheduleScreen(
                     vertical = if (isCompactSchedule) 12.dp else 22.dp
                 )
         ) {
+            val onPrevWeek = {
+                weekStart = weekStart.minus(7, DateTimeUnit.DAY)
+                selectedDate = selectedDate.minus(7, DateTimeUnit.DAY)
+            }
+            val onJumpToday = {
+                weekStart = ScheduleEngine.weekStartMonday(today)
+                selectedDate = today
+            }
+            val onNextWeek = {
+                weekStart = weekStart.plus(7, DateTimeUnit.DAY)
+                selectedDate = selectedDate.plus(7, DateTimeUnit.DAY)
+            }
+
             if (isCompactSchedule) {
                 // Compact stacked header with Day / 3-Day / Week switcher
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -202,27 +208,13 @@ fun ScheduleScreen(
                             }
                         }
 
-                        Button(
+                        NewBlockButton(
+                            isCompact = true,
                             onClick = {
                                 val targetDate = if (compactMode == ScheduleCompactMode.DAY) selectedDate else today
                                 onCreateFromSlot(targetDate, 9 * 60, selectedSubjectId)
-                            },
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = BoardBuddyColors.BrandPrimary,
-                                contentColor = BoardBuddyColors.OnBrandPrimary
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                            modifier = Modifier.heightIn(min = 44.dp)
-                        ) {
-                            Icon(
-                                imageVector = BoardBuddyIcons.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("New Block", fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        }
+                            }
+                        )
                     }
 
                     FlowRow(
@@ -231,49 +223,12 @@ fun ScheduleScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         itemVerticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = BoardBuddyColors.SurfaceCard,
-                            border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = {
-                                        weekStart = weekStart.minus(7, DateTimeUnit.DAY)
-                                        selectedDate = selectedDate.minus(7, DateTimeUnit.DAY)
-                                    },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = BoardBuddyIcons.ChevronLeft,
-                                        contentDescription = "Previous week",
-                                        tint = BoardBuddyColors.TextPrimary
-                                    )
-                                }
-                                TextButton(
-                                    onClick = {
-                                        weekStart = ScheduleEngine.weekStartMonday(today)
-                                        selectedDate = today
-                                    },
-                                    modifier = Modifier.heightIn(min = 40.dp)
-                                ) {
-                                    Text("Today", fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                }
-                                IconButton(
-                                    onClick = {
-                                        weekStart = weekStart.plus(7, DateTimeUnit.DAY)
-                                        selectedDate = selectedDate.plus(7, DateTimeUnit.DAY)
-                                    },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = BoardBuddyIcons.ChevronRight,
-                                        contentDescription = "Next week",
-                                        tint = BoardBuddyColors.TextPrimary
-                                    )
-                                }
-                            }
-                        }
+                        WeekNavigationPager(
+                            isCompact = true,
+                            onPrevWeek = onPrevWeek,
+                            onToday = onJumpToday,
+                            onNextWeek = onNextWeek
+                        )
 
                         ScheduleCompactMode.entries.forEach { mode ->
                             FilterChip(
@@ -340,46 +295,12 @@ fun ScheduleScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = BoardBuddyColors.SurfaceCard,
-                            border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = {
-                                        weekStart = weekStart.minus(7, DateTimeUnit.DAY)
-                                        selectedDate = selectedDate.minus(7, DateTimeUnit.DAY)
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = BoardBuddyIcons.ChevronLeft,
-                                        contentDescription = "Previous week",
-                                        tint = BoardBuddyColors.TextPrimary
-                                    )
-                                }
-                                TextButton(
-                                    onClick = {
-                                        weekStart = ScheduleEngine.weekStartMonday(today)
-                                        selectedDate = today
-                                    }
-                                ) {
-                                    Text("Today", fontWeight = FontWeight.SemiBold)
-                                }
-                                IconButton(
-                                    onClick = {
-                                        weekStart = weekStart.plus(7, DateTimeUnit.DAY)
-                                        selectedDate = selectedDate.plus(7, DateTimeUnit.DAY)
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = BoardBuddyIcons.ChevronRight,
-                                        contentDescription = "Next week",
-                                        tint = BoardBuddyColors.TextPrimary
-                                    )
-                                }
-                            }
-                        }
+                        WeekNavigationPager(
+                            isCompact = false,
+                            onPrevWeek = onPrevWeek,
+                            onToday = onJumpToday,
+                            onNextWeek = onNextWeek
+                        )
 
                         if (canceledInstances.isNotEmpty()) {
                             OutlinedButton(
@@ -390,25 +311,10 @@ fun ScheduleScreen(
                             }
                         }
 
-                        Button(
-                            onClick = {
-                                onCreateFromSlot(today, 9 * 60, selectedSubjectId)
-                            },
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = BoardBuddyColors.BrandPrimary,
-                                contentColor = BoardBuddyColors.OnBrandPrimary
-                            ),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                        ) {
-                            Icon(
-                                imageVector = BoardBuddyIcons.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("New Block", fontWeight = FontWeight.SemiBold)
-                        }
+                        NewBlockButton(
+                            isCompact = false,
+                            onClick = { onCreateFromSlot(today, 9 * 60, selectedSubjectId) }
+                        )
                     }
                 }
             }
@@ -514,6 +420,13 @@ fun ScheduleScreen(
                 val totalHours = maxHour - minHour
                 val gridHeight = SCHEDULE_HOUR_HEIGHT * totalHours
 
+                val isCompactWeekScroll = isCompactSchedule && compactMode == ScheduleCompactMode.WEEK
+                val visibleDates = when {
+                    isCompactSchedule && compactMode == ScheduleCompactMode.DAY -> listOf(activeSelectedDate)
+                    isCompactSchedule && compactMode == ScheduleCompactMode.THREE_DAY -> threeDayDates
+                    else -> weekDates
+                }
+
                 Column(modifier = Modifier.fillMaxSize()) {
                     if (isCompactSchedule && compactMode == ScheduleCompactMode.DAY) {
                         // Compact 7-day strip for single-day selection
@@ -547,39 +460,27 @@ fun ScheduleScreen(
                                 )
                             }
 
-                            when {
-                                isCompactSchedule && compactMode == ScheduleCompactMode.THREE_DAY -> {
-                                    threeDayDates.forEach { date ->
+                            if (isCompactWeekScroll) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .horizontalScroll(weekHorizontalScroll)
+                                ) {
+                                    visibleDates.forEach { date ->
                                         ScheduleDayHeaderCell(
                                             date = date,
                                             isToday = date == today,
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier.width(COMPACT_WEEK_DAY_WIDTH)
                                         )
                                     }
                                 }
-                                isCompactSchedule && compactMode == ScheduleCompactMode.WEEK -> {
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .horizontalScroll(weekHorizontalScroll)
-                                    ) {
-                                        weekDates.forEach { date ->
-                                            ScheduleDayHeaderCell(
-                                                date = date,
-                                                isToday = date == today,
-                                                modifier = Modifier.width(COMPACT_WEEK_DAY_WIDTH)
-                                            )
-                                        }
-                                    }
-                                }
-                                else -> {
-                                    weekDates.forEach { date ->
-                                        ScheduleDayHeaderCell(
-                                            date = date,
-                                            isToday = date == today,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
+                            } else {
+                                visibleDates.forEach { date ->
+                                    ScheduleDayHeaderCell(
+                                        date = date,
+                                        isToday = date == today,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
                             }
                         }
@@ -618,11 +519,34 @@ fun ScheduleScreen(
                             }
                         }
 
-                        when {
-                            isCompactSchedule && compactMode == ScheduleCompactMode.DAY -> {
+                        if (isCompactWeekScroll) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .horizontalScroll(weekHorizontalScroll)
+                            ) {
+                                visibleDates.forEach { date ->
+                                    ScheduleDayColumn(
+                                        date = date,
+                                        dayInstances = instancesByDate[date].orEmpty(),
+                                        today = today,
+                                        currentMinute = currentMinute,
+                                        minHour = minHour,
+                                        maxHour = maxHour,
+                                        gridHeight = gridHeight,
+                                        onOpenInstance = onOpenInstance,
+                                        onCreateSlot = { hour ->
+                                            onCreateFromSlot(date, hour * 60, selectedSubjectId)
+                                        },
+                                        modifier = Modifier.width(COMPACT_WEEK_DAY_WIDTH)
+                                    )
+                                }
+                            }
+                        } else {
+                            visibleDates.forEach { date ->
                                 ScheduleDayColumn(
-                                    date = activeSelectedDate,
-                                    dayInstances = instancesByDate[activeSelectedDate].orEmpty(),
+                                    date = date,
+                                    dayInstances = instancesByDate[date].orEmpty(),
                                     today = today,
                                     currentMinute = currentMinute,
                                     minHour = minHour,
@@ -630,76 +554,87 @@ fun ScheduleScreen(
                                     gridHeight = gridHeight,
                                     onOpenInstance = onOpenInstance,
                                     onCreateSlot = { hour ->
-                                        onCreateFromSlot(activeSelectedDate, hour * 60, selectedSubjectId)
+                                        onCreateFromSlot(date, hour * 60, selectedSubjectId)
                                     },
                                     modifier = Modifier.weight(1f)
                                 )
-                            }
-                            isCompactSchedule && compactMode == ScheduleCompactMode.THREE_DAY -> {
-                                threeDayDates.forEach { date ->
-                                    ScheduleDayColumn(
-                                        date = date,
-                                        dayInstances = instancesByDate[date].orEmpty(),
-                                        today = today,
-                                        currentMinute = currentMinute,
-                                        minHour = minHour,
-                                        maxHour = maxHour,
-                                        gridHeight = gridHeight,
-                                        onOpenInstance = onOpenInstance,
-                                        onCreateSlot = { hour ->
-                                            onCreateFromSlot(date, hour * 60, selectedSubjectId)
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                            isCompactSchedule && compactMode == ScheduleCompactMode.WEEK -> {
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .horizontalScroll(weekHorizontalScroll)
-                                ) {
-                                    weekDates.forEach { date ->
-                                        ScheduleDayColumn(
-                                            date = date,
-                                            dayInstances = instancesByDate[date].orEmpty(),
-                                            today = today,
-                                            currentMinute = currentMinute,
-                                            minHour = minHour,
-                                            maxHour = maxHour,
-                                            gridHeight = gridHeight,
-                                            onOpenInstance = onOpenInstance,
-                                            onCreateSlot = { hour ->
-                                                onCreateFromSlot(date, hour * 60, selectedSubjectId)
-                                            },
-                                            modifier = Modifier.width(COMPACT_WEEK_DAY_WIDTH)
-                                        )
-                                    }
-                                }
-                            }
-                            else -> {
-                                // Fixed 7-column Mon-Sun grid (>= 720.dp)
-                                weekDates.forEach { date ->
-                                    ScheduleDayColumn(
-                                        date = date,
-                                        dayInstances = instancesByDate[date].orEmpty(),
-                                        today = today,
-                                        currentMinute = currentMinute,
-                                        minHour = minHour,
-                                        maxHour = maxHour,
-                                        gridHeight = gridHeight,
-                                        onOpenInstance = onOpenInstance,
-                                        onCreateSlot = { hour ->
-                                            onCreateFromSlot(date, hour * 60, selectedSubjectId)
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WeekNavigationPager(
+    isCompact: Boolean,
+    onPrevWeek: () -> Unit,
+    onToday: () -> Unit,
+    onNextWeek: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = BoardBuddyColors.SurfaceCard,
+        border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onPrevWeek,
+                modifier = if (isCompact) Modifier.size(40.dp) else Modifier
+            ) {
+                Icon(
+                    imageVector = BoardBuddyIcons.ChevronLeft,
+                    contentDescription = "Previous week",
+                    tint = BoardBuddyColors.TextPrimary
+                )
+            }
+            TextButton(
+                onClick = onToday,
+                modifier = if (isCompact) Modifier.heightIn(min = 40.dp) else Modifier
+            ) {
+                Text("Today", fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            IconButton(
+                onClick = onNextWeek,
+                modifier = if (isCompact) Modifier.size(40.dp) else Modifier
+            ) {
+                Icon(
+                    imageVector = BoardBuddyIcons.ChevronRight,
+                    contentDescription = "Next week",
+                    tint = BoardBuddyColors.TextPrimary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewBlockButton(
+    isCompact: Boolean,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = BoardBuddyColors.BrandPrimary,
+            contentColor = BoardBuddyColors.OnBrandPrimary
+        ),
+        contentPadding = if (isCompact) {
+            PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+        } else {
+            PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+        },
+        modifier = if (isCompact) Modifier.heightIn(min = 44.dp) else Modifier
+    ) {
+        Icon(
+            imageVector = BoardBuddyIcons.Add,
+            contentDescription = null,
+            modifier = Modifier.size(if (isCompact) 16.dp else 18.dp)
+        )
+        Spacer(modifier = Modifier.width(if (isCompact) 6.dp else 8.dp))
+        Text("New Block", fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }

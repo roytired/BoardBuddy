@@ -37,7 +37,6 @@ import com.boardbuddy.android.reminders.ReminderChannels
 import com.boardbuddy.android.reminders.ReminderDeepLinkIntent
 import com.boardbuddy.android.reminders.ReminderNotifier
 import com.boardbuddy.android.reminders.ReminderScheduler
-import com.boardbuddy.model.AppSettings
 import com.boardbuddy.model.NotificationPermissionStatus
 import com.boardbuddy.model.PlatformCapabilities
 import com.boardbuddy.model.ThemeMode

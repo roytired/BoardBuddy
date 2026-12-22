@@ -21,7 +21,6 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.datatransfer.DataFlavor
 import java.io.File
-import java.io.FileInputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -131,22 +130,6 @@ actual object PlatformFiles {
             sizeBytes = file.length(),
             extension = file.extension.lowercase()
         )
-    }
-
-    actual fun computeSha256(sourcePath: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(64 * 1024)
-        FileInputStream(File(sourcePath)).use { input ->
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                if (read == 0) continue
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { byte ->
-            ((byte.toInt() and 0xFF) + 0x100).toString(16).substring(1)
-        }
     }
 
     actual fun copyIntoAttachments(

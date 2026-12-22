@@ -268,18 +268,6 @@ object BoardBuddyIcons {
         }
     }
 
-    val Clock: ImageVector by lazy {
-        vectorIcon("Clock") {
-            strokePath {
-                moveTo(12f, 3.5f)
-                arcTo(8.5f, 8.5f, 0f, true, true, 11.99f, 3.5f)
-                moveTo(12f, 7.5f)
-                verticalLineTo(12f)
-                lineTo(15.2f, 14f)
-            }
-        }
-    }
-
     val Repeat: ImageVector by lazy {
         vectorIcon("Repeat") {
             strokePath {

@@ -124,51 +124,16 @@ actual object PlatformFiles {
         )
     }
 
-    actual fun computeSha256(sourcePath: String): String {
-        val input = openSourceInputStream(sourcePath)
-            ?: error("Unable to open source file for SHA-256 calculation.")
-        val hash = input.use { stream ->
-            computeSha256Capped(stream, AttachmentConstants.MAX_FILE_SIZE_BYTES)
-        }
-        return hash ?: error("File exceeds the ${AttachmentConstants.MAX_FILE_SIZE_LABEL} per-file limit.")
-    }
-
     actual fun copyIntoAttachments(
         sourcePath: String,
         attachmentsDir: String,
         storedFilename: String
-    ): Boolean = runCatching {
-        val target = resolveSafeStoredFile(attachmentsDir, storedFilename) ?: return false
-        val input = openSourceInputStream(sourcePath) ?: return false
-        val dir = File(attachmentsDir).apply { mkdirs() }
-        val tempFile = File(dir, "$storedFilename.${UUID.randomUUID()}.tmp")
-        var committed = false
-
-        try {
-            val copied = input.use { stream ->
-                tempFile.outputStream().use { out ->
-                    copyStreamCapped(stream, out, AttachmentConstants.MAX_FILE_SIZE_BYTES)
-                }
-            }
-            if (!copied) {
-                return false
-            }
-
-            if (target.exists() && !target.delete()) {
-                return false
-            }
-            if (!tempFile.renameTo(target)) {
-                tempFile.copyTo(target, overwrite = true)
-                tempFile.delete()
-            }
-            committed = true
-            true
-        } finally {
-            if (!committed) {
-                tempFile.delete()
-            }
-        }
-    }.getOrElse { false }
+    ): Boolean = stageIntoAttachments(
+        sourcePath = sourcePath,
+        attachmentsDir = attachmentsDir,
+        storedFilename = storedFilename,
+        maxBytes = AttachmentConstants.MAX_FILE_SIZE_BYTES
+    ) is StagedAttachmentResult.Staged
 
     actual fun stageIntoAttachments(
         sourcePath: String,

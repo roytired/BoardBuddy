@@ -55,6 +55,7 @@ import com.boardbuddy.model.AttachmentConstants
 import com.boardbuddy.model.AttachmentImportOutcome
 import com.boardbuddy.platform.PlatformFiles
 import com.boardbuddy.platform.fileDropTarget
+import com.boardbuddy.ui.components.DismissibleStatusBanner
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
@@ -112,6 +113,23 @@ fun AttachmentSection(
         }
     }
 
+    fun launchFilePicker() {
+        if (isPickingFiles) return
+        isPickingFiles = true
+        coroutineScope.launch {
+            try {
+                val picked = PlatformFiles.pickFilesForImport()
+                handleIncomingPaths(picked)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                statusMessage = true to "Could not open file picker: ${t.message ?: "Unexpected error"}"
+            } finally {
+                isPickingFiles = false
+            }
+        }
+    }
+
     val images = remember(attachments) { attachments.filter { it.isImage } }
     val documents = remember(attachments) { attachments.filterNot { it.isImage } }
 
@@ -139,22 +157,7 @@ fun AttachmentSection(
 
             OutlinedButton(
                 enabled = !isPickingFiles,
-                onClick = {
-                    if (isPickingFiles) return@OutlinedButton
-                    isPickingFiles = true
-                    coroutineScope.launch {
-                        try {
-                            val picked = PlatformFiles.pickFilesForImport()
-                            handleIncomingPaths(picked)
-                        } catch (ce: CancellationException) {
-                            throw ce
-                        } catch (t: Throwable) {
-                            statusMessage = true to "Could not open file picker: ${t.message ?: "Unexpected error"}"
-                        } finally {
-                            isPickingFiles = false
-                        }
-                    }
-                },
+                onClick = ::launchFilePicker,
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Icon(
@@ -192,22 +195,7 @@ fun AttachmentSection(
                         Modifier
                     }
                 )
-                .clickable(enabled = !isPickingFiles) {
-                    if (isPickingFiles) return@clickable
-                    isPickingFiles = true
-                    coroutineScope.launch {
-                        try {
-                            val picked = PlatformFiles.pickFilesForImport()
-                            handleIncomingPaths(picked)
-                        } catch (ce: CancellationException) {
-                            throw ce
-                        } catch (t: Throwable) {
-                            statusMessage = true to "Could not open file picker: ${t.message ?: "Unexpected error"}"
-                        } finally {
-                            isPickingFiles = false
-                        }
-                    }
-                },
+                .clickable(enabled = !isPickingFiles, onClick = ::launchFilePicker),
             shape = RoundedCornerShape(10.dp),
             color = if (isDragging) BoardBuddyColors.BrandPrimarySoft else BoardBuddyColors.SurfaceMuted,
             border = BorderStroke(
@@ -241,31 +229,14 @@ fun AttachmentSection(
         }
 
         statusMessage?.let { (isError, msg) ->
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (isError) BoardBuddyColors.DangerSoft else BoardBuddyColors.SuccessSoft,
-                border = BorderStroke(
-                    1.dp,
-                    if (isError) BoardBuddyColors.Danger.copy(alpha = 0.4f) else BoardBuddyColors.Success.copy(alpha = 0.4f)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = msg,
-                        color = if (isError) BoardBuddyColors.Danger else BoardBuddyColors.Success,
-                        fontSize = 12.sp,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = { statusMessage = null }) {
-                        Text("Dismiss", fontSize = 11.sp)
-                    }
-                }
-            }
+            DismissibleStatusBanner(
+                isError = isError,
+                message = msg,
+                onDismiss = { statusMessage = null },
+                fontSize = 12.sp,
+                horizontalPadding = 12.dp,
+                dismissFontSize = 11.sp
+            )
         }
 
         if (images.isNotEmpty()) {
@@ -527,6 +498,63 @@ fun ImageLightboxDialog(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // Top Controls
+                val titleMeta: @Composable (Modifier) -> Unit = { titleModifier ->
+                    Column(modifier = titleModifier) {
+                        Text(
+                            text = attachment.originalName,
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${AttachmentConstants.formatFileSize(attachment.sizeBytes)} • ${(zoom * 100).toInt()}%",
+                            color = Color(0xFF9CA3AF),
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+                val zoomControls: @Composable () -> Unit = {
+                    IconButton(onClick = { zoom = (zoom - 0.25f).coerceAtLeast(0.5f) }) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.ZoomOut,
+                            contentDescription = "Zoom out",
+                            tint = Color.White
+                        )
+                    }
+                    TextButton(onClick = { zoom = 1f }) {
+                        Text("100%", color = Color.White)
+                    }
+                    IconButton(onClick = { zoom = (zoom + 0.25f).coerceAtMost(3.0f) }) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.ZoomIn,
+                            contentDescription = "Zoom in",
+                            tint = Color.White
+                        )
+                    }
+                }
+                val openButton: @Composable (String) -> Unit = { label ->
+                    OutlinedButton(
+                        onClick = {
+                            actionError = if (PlatformFiles.openInDefaultApp(path)) null
+                            else "Could not open ${attachment.originalName} in your default app. The file may be missing."
+                        },
+                        border = BorderStroke(1.dp, Color(0xFF4B5563))
+                    ) {
+                        Text(label, color = Color.White, fontSize = 12.sp)
+                    }
+                }
+                val closeButton: @Composable () -> Unit = {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.Close,
+                            contentDescription = "Close lightbox",
+                            tint = Color.White
+                        )
+                    }
+                }
+
                 if (isCompact) {
                     Column(
                         modifier = Modifier
@@ -540,28 +568,8 @@ fun ImageLightboxDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = attachment.originalName,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${AttachmentConstants.formatFileSize(attachment.sizeBytes)} • ${(zoom * 100).toInt()}%",
-                                    color = Color(0xFF9CA3AF),
-                                    fontSize = 12.sp
-                                )
-                            }
-                            IconButton(onClick = onDismiss) {
-                                Icon(
-                                    imageVector = BoardBuddyIcons.Close,
-                                    contentDescription = "Close lightbox",
-                                    tint = Color.White
-                                )
-                            }
+                            titleMeta(Modifier.weight(1f))
+                            closeButton()
                         }
 
                         FlowRow(
@@ -569,32 +577,8 @@ fun ImageLightboxDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             itemVerticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = { zoom = (zoom - 0.25f).coerceAtLeast(0.5f) }) {
-                                Icon(
-                                    imageVector = BoardBuddyIcons.ZoomOut,
-                                    contentDescription = "Zoom out",
-                                    tint = Color.White
-                                )
-                            }
-                            TextButton(onClick = { zoom = 1f }) {
-                                Text("100%", color = Color.White)
-                            }
-                            IconButton(onClick = { zoom = (zoom + 0.25f).coerceAtMost(3.0f) }) {
-                                Icon(
-                                    imageVector = BoardBuddyIcons.ZoomIn,
-                                    contentDescription = "Zoom in",
-                                    tint = Color.White
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    actionError = if (PlatformFiles.openInDefaultApp(path)) null
-                                    else "Could not open ${attachment.originalName} in your default app. The file may be missing."
-                                },
-                                border = BorderStroke(1.dp, Color(0xFF4B5563))
-                            ) {
-                                Text("Open", color = Color.White, fontSize = 12.sp)
-                            }
+                            zoomControls()
+                            openButton("Open")
                         }
                     }
                 } else {
@@ -606,52 +590,14 @@ fun ImageLightboxDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = attachment.originalName,
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${AttachmentConstants.formatFileSize(attachment.sizeBytes)} • ${(zoom * 100).toInt()}%",
-                                color = Color(0xFF9CA3AF),
-                                fontSize = 12.sp
-                            )
-                        }
+                        titleMeta(Modifier.weight(1f))
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            IconButton(onClick = { zoom = (zoom - 0.25f).coerceAtLeast(0.5f) }) {
-                                Icon(
-                                    imageVector = BoardBuddyIcons.ZoomOut,
-                                    contentDescription = "Zoom out",
-                                    tint = Color.White
-                                )
-                            }
-                            TextButton(onClick = { zoom = 1f }) {
-                                Text("100%", color = Color.White)
-                            }
-                            IconButton(onClick = { zoom = (zoom + 0.25f).coerceAtMost(3.0f) }) {
-                                Icon(
-                                    imageVector = BoardBuddyIcons.ZoomIn,
-                                    contentDescription = "Zoom in",
-                                    tint = Color.White
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    actionError = if (PlatformFiles.openInDefaultApp(path)) null
-                                    else "Could not open ${attachment.originalName} in your default app. The file may be missing."
-                                },
-                                border = BorderStroke(1.dp, Color(0xFF4B5563))
-                            ) {
-                                Text("Open in Default App", color = Color.White, fontSize = 12.sp)
-                            }
+                            zoomControls()
+                            openButton("Open in Default App")
                             if (capabilities.supportsRevealInFileManager) {
                                 OutlinedButton(
                                     onClick = {
@@ -663,13 +609,7 @@ fun ImageLightboxDialog(
                                     Text("Reveal in Explorer", color = Color.White, fontSize = 12.sp)
                                 }
                             }
-                            IconButton(onClick = onDismiss) {
-                                Icon(
-                                    imageVector = BoardBuddyIcons.Close,
-                                    contentDescription = "Close lightbox",
-                                    tint = Color.White
-                                )
-                            }
+                            closeButton()
                         }
                     }
                 }

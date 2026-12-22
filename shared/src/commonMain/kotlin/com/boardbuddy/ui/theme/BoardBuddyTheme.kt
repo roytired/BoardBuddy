@@ -8,6 +8,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -38,7 +39,6 @@ data class BoardBuddyPalette(
     val textSecondary: Color,
     val textMuted: Color,
     val brandPrimary: Color,
-    val brandPrimaryHover: Color,
     val brandPrimarySoft: Color,
     val onBrandPrimary: Color,
     val success: Color,
@@ -79,7 +79,6 @@ private data class PresetAccentSpec(
     val textSecondaryLight: Color,
     val textMutedLight: Color,
     val brandPrimaryLight: Color,
-    val brandPrimaryHoverLight: Color,
     val brandPrimarySoftLight: Color,
     val workspaceBgDark: Color,
     val surfaceCardDark: Color,
@@ -90,7 +89,6 @@ private data class PresetAccentSpec(
     val textSecondaryDark: Color,
     val textMutedDark: Color,
     val brandPrimaryDark: Color,
-    val brandPrimaryHoverDark: Color,
     val brandPrimarySoftDark: Color,
     val onBrandPrimaryDark: Color,
     val whiteboardCanvasLight: Color,
@@ -122,7 +120,6 @@ private fun buildPalette(spec: PresetAccentSpec, mode: ThemeMode): BoardBuddyPal
             textSecondary = spec.textSecondaryLight,
             textMuted = spec.textMutedLight,
             brandPrimary = spec.brandPrimaryLight,
-            brandPrimaryHover = spec.brandPrimaryHoverLight,
             brandPrimarySoft = spec.brandPrimarySoftLight,
             onBrandPrimary = Color.White,
             success = Color(0xFF166534),
@@ -160,7 +157,6 @@ private fun buildPalette(spec: PresetAccentSpec, mode: ThemeMode): BoardBuddyPal
             textSecondary = spec.textSecondaryDark,
             textMuted = spec.textMutedDark,
             brandPrimary = spec.brandPrimaryDark,
-            brandPrimaryHover = spec.brandPrimaryHoverDark,
             brandPrimarySoft = spec.brandPrimarySoftDark,
             onBrandPrimary = spec.onBrandPrimaryDark,
             success = Color(0xFF4ADE80),
@@ -203,7 +199,6 @@ private val SlateSpec = PresetAccentSpec(
     textSecondaryLight = Color(0xFF4B5563),
     textMutedLight = Color(0xFF6B7280),
     brandPrimaryLight = Color(0xFF1F5FD6),
-    brandPrimaryHoverLight = Color(0xFF194EB5),
     brandPrimarySoftLight = Color(0xFFEBF2FF),
     workspaceBgDark = Color(0xFF111318),
     surfaceCardDark = Color(0xFF181C24),
@@ -214,7 +209,6 @@ private val SlateSpec = PresetAccentSpec(
     textSecondaryDark = Color(0xFFCBD5E1),
     textMutedDark = Color(0xFF94A3B8),
     brandPrimaryDark = Color(0xFF60A5FA),
-    brandPrimaryHoverDark = Color(0xFF93C5FD),
     brandPrimarySoftDark = Color(0xFF1A2942),
     onBrandPrimaryDark = Color(0xFF0A1426),
     whiteboardCanvasLight = Color(0xFFFFFFFF),
@@ -246,7 +240,6 @@ private val OceanSpec = PresetAccentSpec(
     textSecondaryLight = Color(0xFF3F5969),
     textMutedLight = Color(0xFF5D7685),
     brandPrimaryLight = Color(0xFF026894),
-    brandPrimaryHoverLight = Color(0xFF035478),
     brandPrimarySoftLight = Color(0xFFE0F2FE),
     workspaceBgDark = Color(0xFF0C161D),
     surfaceCardDark = Color(0xFF13212B),
@@ -257,7 +250,6 @@ private val OceanSpec = PresetAccentSpec(
     textSecondaryDark = Color(0xFFBAE6FD),
     textMutedDark = Color(0xFF7DD3FC),
     brandPrimaryDark = Color(0xFF38BDF8),
-    brandPrimaryHoverDark = Color(0xFF7DD3FC),
     brandPrimarySoftDark = Color(0xFF113044),
     onBrandPrimaryDark = Color(0xFF061E2B),
     whiteboardCanvasLight = Color(0xFFFBFEFF),
@@ -289,7 +281,6 @@ private val ForestSpec = PresetAccentSpec(
     textSecondaryLight = Color(0xFF3F564A),
     textMutedLight = Color(0xFF5D7367),
     brandPrimaryLight = Color(0xFF157A54),
-    brandPrimaryHoverLight = Color(0xFF106344),
     brandPrimarySoftLight = Color(0xFFDDF7EB),
     workspaceBgDark = Color(0xFF0E1612),
     surfaceCardDark = Color(0xFF15211C),
@@ -300,7 +291,6 @@ private val ForestSpec = PresetAccentSpec(
     textSecondaryDark = Color(0xFFBBF7D0),
     textMutedDark = Color(0xFF86EFAC),
     brandPrimaryDark = Color(0xFF34D399),
-    brandPrimaryHoverDark = Color(0xFF6EE7B7),
     brandPrimarySoftDark = Color(0xFF123326),
     onBrandPrimaryDark = Color(0xFF052016),
     whiteboardCanvasLight = Color(0xFFFCFEFD),
@@ -332,7 +322,6 @@ private val SunsetSpec = PresetAccentSpec(
     textSecondaryLight = Color(0xFF5D4640),
     textMutedLight = Color(0xFF785E57),
     brandPrimaryLight = Color(0xFFC2410C),
-    brandPrimaryHoverLight = Color(0xFF9A3412),
     brandPrimarySoftLight = Color(0xFFFFEDD5),
     workspaceBgDark = Color(0xFF171110),
     surfaceCardDark = Color(0xFF211817),
@@ -343,7 +332,6 @@ private val SunsetSpec = PresetAccentSpec(
     textSecondaryDark = Color(0xFFFED7AA),
     textMutedDark = Color(0xFFFDBA74),
     brandPrimaryDark = Color(0xFFFB923C),
-    brandPrimaryHoverDark = Color(0xFFFDBA74),
     brandPrimarySoftDark = Color(0xFF3D2212),
     onBrandPrimaryDark = Color(0xFF261105),
     whiteboardCanvasLight = Color(0xFFFFFCFA),
@@ -375,7 +363,6 @@ private val LavenderSpec = PresetAccentSpec(
     textSecondaryLight = Color(0xFF4E476B),
     textMutedLight = Color(0xFF696187),
     brandPrimaryLight = Color(0xFF6D28D9),
-    brandPrimaryHoverLight = Color(0xFF5B21B6),
     brandPrimarySoftLight = Color(0xFFEDE9FE),
     workspaceBgDark = Color(0xFF110F1B),
     surfaceCardDark = Color(0xFF191627),
@@ -386,7 +373,6 @@ private val LavenderSpec = PresetAccentSpec(
     textSecondaryDark = Color(0xFFDDD6FE),
     textMutedDark = Color(0xFFC4B5FD),
     brandPrimaryDark = Color(0xFFA78BFA),
-    brandPrimaryHoverDark = Color(0xFFC4B5FD),
     brandPrimarySoftDark = Color(0xFF291F47),
     onBrandPrimaryDark = Color(0xFF160D2E),
     whiteboardCanvasLight = Color(0xFFFDFCFF),
@@ -418,7 +404,6 @@ private val PaperSpec = PresetAccentSpec(
     textSecondaryLight = Color(0xFF574E43),
     textMutedLight = Color(0xFF71675A),
     brandPrimaryLight = Color(0xFF8C5319),
-    brandPrimaryHoverLight = Color(0xFF704112),
     brandPrimarySoftLight = Color(0xFFFAECD8),
     workspaceBgDark = Color(0xFF161310),
     surfaceCardDark = Color(0xFF201C17),
@@ -429,7 +414,6 @@ private val PaperSpec = PresetAccentSpec(
     textSecondaryDark = Color(0xFFE7DEC8),
     textMutedDark = Color(0xFFC8BCA3),
     brandPrimaryDark = Color(0xFFFBBF24),
-    brandPrimaryHoverDark = Color(0xFFFDE047),
     brandPrimarySoftDark = Color(0xFF382B14),
     onBrandPrimaryDark = Color(0xFF241904),
     whiteboardCanvasLight = Color(0xFFFFFDF8),
@@ -488,7 +472,6 @@ object BoardBuddyColors {
     val TextMuted: Color @Composable get() = LocalBoardBuddyColors.current.textMuted
 
     val BrandPrimary: Color @Composable get() = LocalBoardBuddyColors.current.brandPrimary
-    val BrandPrimaryHover: Color @Composable get() = LocalBoardBuddyColors.current.brandPrimaryHover
     val BrandPrimarySoft: Color @Composable get() = LocalBoardBuddyColors.current.brandPrimarySoft
     val OnBrandPrimary: Color @Composable get() = LocalBoardBuddyColors.current.onBrandPrimary
 
@@ -631,11 +614,13 @@ fun BoardBuddyTheme(
     themePreset: ThemePreset = ThemePreset.SLATE,
     content: @Composable () -> Unit
 ) {
-    val palette = resolveBoardBuddyPalette(themePreset, themeMode)
+    val palette = remember(themePreset, themeMode) { resolveBoardBuddyPalette(themePreset, themeMode) }
+    val colorScheme = remember(palette) { toMaterialColorScheme(palette) }
+    val typography = remember(palette) { boardBuddyTypography(palette) }
     CompositionLocalProvider(LocalBoardBuddyColors provides palette) {
         MaterialTheme(
-            colorScheme = toMaterialColorScheme(palette),
-            typography = boardBuddyTypography(palette),
+            colorScheme = colorScheme,
+            typography = typography,
             content = content
         )
     }

@@ -16,12 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -29,52 +25,41 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.boardbuddy.model.Assignment
-import com.boardbuddy.model.AssignmentDraft
 import com.boardbuddy.model.AssignmentEngine
-import com.boardbuddy.model.AssignmentPriority
 import com.boardbuddy.model.AssignmentStatus
-import com.boardbuddy.model.AssignmentValidationErrors
-import com.boardbuddy.model.AssignmentValidator
 import com.boardbuddy.model.Attachment
 import com.boardbuddy.model.AttachmentImportOutcome
-import com.boardbuddy.model.AttachmentLink
-import com.boardbuddy.model.AttachmentTargetType
 import com.boardbuddy.model.Note
 import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.attachments.AttachmentSection
+import com.boardbuddy.ui.components.ConfirmDeleteDialog
+import com.boardbuddy.ui.components.DetailKeyValueRow
+import com.boardbuddy.ui.components.SlideOverNotFoundState
+import com.boardbuddy.ui.components.formatReminderOffsetBefore
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.notes.NoteSummaryCard
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
-import kotlinx.coroutines.launch
-import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.minus
-import kotlinx.datetime.plus
 
 /**
  * Slide-over detail panel for an [Assignment], usable on Layer 1 (from Deadlines/Today)
@@ -87,7 +72,7 @@ fun AssignmentDetailSlideOver(
     subject: Subject?,
     attachedNotes: List<Note>,
     attachments: List<Attachment>,
-    allAttachmentLinks: List<AttachmentLink>,
+    noteAttachmentCountById: Map<String, Int>,
     today: LocalDate = PlatformUtil.todayLocalDate(),
     currentMinute: Int = PlatformUtil.currentMinuteOfDay(),
     defaultAssignmentReminderOffsets: List<Int> = listOf(1440, 60),
@@ -104,30 +89,7 @@ fun AssignmentDetailSlideOver(
     onRemoveAttachment: (assignmentId: String, Attachment) -> Unit
 ) {
     if (assignment == null) {
-        Box(
-            modifier = Modifier.fillMaxSize().padding(24.dp)
-        ) {
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier.align(Alignment.TopEnd)
-            ) {
-                Icon(
-                    imageVector = BoardBuddyIcons.Close,
-                    contentDescription = "Close panel",
-                    tint = BoardBuddyColors.TextSecondary
-                )
-            }
-            Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("Assignment not found.", style = MaterialTheme.typography.bodyMedium)
-                OutlinedButton(onClick = onClose, shape = RoundedCornerShape(8.dp)) {
-                    Text("Close")
-                }
-            }
-        }
+        SlideOverNotFoundState(message = "Assignment not found.", onClose = onClose)
         return
     }
 
@@ -288,22 +250,22 @@ fun AssignmentDetailSlideOver(
                         ScheduleEngine.isoDayOfWeek(assignment.dueDate)
                     )
                     val dueTime = ScheduleEngine.formatMinuteOfDay(assignment.dueMinute)
-                    AssignmentMetaRow(
+                    DetailKeyValueRow(
                         label = "Due Date",
                         value = "$dayName, ${ScheduleEngine.formatShortDate(assignment.dueDate)} (${assignment.dueDate}) at $dueTime"
                     )
                     HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
-                    AssignmentMetaRow(
+                    DetailKeyValueRow(
                         label = "Status Summary",
                         value = AssignmentEngine.relativeDueLabel(assignment, today, currentMinute)
                     )
                     HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
-                    AssignmentMetaRow(
+                    DetailKeyValueRow(
                         label = "Subject",
                         value = subject?.let { "${it.code} — ${it.name}" } ?: "Standalone task"
                     )
                     HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
-                    AssignmentMetaRow(
+                    DetailKeyValueRow(
                         label = "Reminders",
                         value = formatReminderSummary(assignment, defaultAssignmentReminderOffsets)
                     )
@@ -358,18 +320,12 @@ fun AssignmentDetailSlideOver(
                         color = BoardBuddyColors.TextMuted
                     )
                 } else {
-                    val noteAttCounts = remember(allAttachmentLinks) {
-                        allAttachmentLinks
-                            .filter { it.targetType == AttachmentTargetType.NOTE }
-                            .groupingBy { it.targetId }
-                            .eachCount()
-                    }
                     attachedNotes.forEach { note ->
                         NoteSummaryCard(
                             note = note,
                             subject = subject,
                             contextLabel = null,
-                            attachmentCount = noteAttCounts[note.id] ?: 0,
+                            attachmentCount = noteAttachmentCountById[note.id] ?: 0,
                             onClick = { onOpenNote(note.id) }
                         )
                     }
@@ -390,53 +346,14 @@ fun AssignmentDetailSlideOver(
     }
 
     if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete assignment?") },
-            text = {
-                Text(
-                    "\"${assignment.title}\" will be permanently removed.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteDialog = false
-                        onDeleteConfirmed(assignment.id)
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = BoardBuddyColors.Danger,
-                        contentColor = BoardBuddyColors.OnDanger
-                    )
-                ) {
-                    Text("Delete")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Cancel")
-                }
+        ConfirmDeleteDialog(
+            title = "Delete assignment?",
+            message = "\"${assignment.title}\" will be permanently removed.",
+            onDismiss = { showDeleteDialog = false },
+            onConfirm = {
+                showDeleteDialog = false
+                onDeleteConfirmed(assignment.id)
             }
-        )
-    }
-}
-
-@Composable
-private fun AssignmentMetaRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelLarge,
-            color = BoardBuddyColors.TextPrimary,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f)
         )
     }
 }
@@ -451,15 +368,8 @@ private fun formatReminderSummary(
         return if (defaultOffsets.isEmpty()) {
             "Global default (none)"
         } else {
-            "Global default (${defaultOffsets.joinToString(", ") { formatOffsetLead(it) }})"
+            "Global default (${defaultOffsets.joinToString(", ") { formatReminderOffsetBefore(it) }})"
         }
     }
-    return offsets.joinToString(", ") { formatOffsetLead(it) }
-}
-
-private fun formatOffsetLead(mins: Int): String = when {
-    mins == 0 -> "At due time"
-    mins % 1440 == 0 -> "${mins / 1440}d before"
-    mins % 60 == 0 -> "${mins / 60}h before"
-    else -> "${mins}m before"
+    return offsets.joinToString(", ") { formatReminderOffsetBefore(it) }
 }
