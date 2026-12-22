@@ -11,9 +11,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -23,10 +29,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyWindowSize
+import com.boardbuddy.ui.theme.resolveWindowSize
 
 /**
  * Renders the main workspace along with up to two stacked Blackboard Ultra slide-over panels.
- * Clicking the peeking backdrop dismisses only the top-most panel.
+ * Adapts smoothly from full-screen mobile sheets on compact phones to stacked right-hand
+ * panels on tablets and Desktop.
  */
 @Composable
 fun <T> SlideOverHost(
@@ -38,6 +47,7 @@ fun <T> SlideOverHost(
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val workspaceWidth = maxWidth
+        val windowSize = resolveWindowSize(workspaceWidth)
         mainContent()
 
         val layer0 = stack.layers.getOrNull(0)
@@ -70,17 +80,36 @@ fun <T> SlideOverHost(
             exit = slideOutHorizontally(tween(180)) { it }
         ) {
             if (layer0 != null) {
-                val panelWidth = minOf(680.dp, workspaceWidth * 0.78f)
-                Surface(
-                    modifier = Modifier
+                val panelModifier = when (windowSize) {
+                    BoardBuddyWindowSize.COMPACT -> Modifier.fillMaxSize()
+                    BoardBuddyWindowSize.MEDIUM -> Modifier
                         .fillMaxHeight()
-                        .width(panelWidth),
-                    shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp),
+                        .width(minOf(680.dp, workspaceWidth * 0.88f))
+                    BoardBuddyWindowSize.EXPANDED -> Modifier
+                        .fillMaxHeight()
+                        .width(minOf(680.dp, workspaceWidth * 0.78f))
+                }
+                val panelShape = if (windowSize == BoardBuddyWindowSize.COMPACT) {
+                    RoundedCornerShape(0.dp)
+                } else {
+                    RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)
+                }
+
+                Surface(
+                    modifier = panelModifier,
+                    shape = panelShape,
                     color = BoardBuddyColors.SurfaceCard,
-                    shadowElevation = 16.dp
+                    shadowElevation = if (windowSize == BoardBuddyWindowSize.COMPACT) 0.dp else 16.dp
                 ) {
-                    key(layer0) {
-                        panelContent(layer0, 0)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    ) {
+                        key(layer0) {
+                            panelContent(layer0, 0)
+                        }
                     }
                 }
             }
@@ -111,17 +140,36 @@ fun <T> SlideOverHost(
             exit = slideOutHorizontally(tween(180)) { it }
         ) {
             if (layer1 != null) {
-                val panelWidth = minOf(540.dp, workspaceWidth * 0.66f)
-                Surface(
-                    modifier = Modifier
+                val panelModifier = when (windowSize) {
+                    BoardBuddyWindowSize.COMPACT -> Modifier.fillMaxSize()
+                    BoardBuddyWindowSize.MEDIUM -> Modifier
                         .fillMaxHeight()
-                        .width(panelWidth),
-                    shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp),
+                        .width(minOf(540.dp, workspaceWidth * 0.82f))
+                    BoardBuddyWindowSize.EXPANDED -> Modifier
+                        .fillMaxHeight()
+                        .width(minOf(540.dp, workspaceWidth * 0.66f))
+                }
+                val panelShape = if (windowSize == BoardBuddyWindowSize.COMPACT) {
+                    RoundedCornerShape(0.dp)
+                } else {
+                    RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)
+                }
+
+                Surface(
+                    modifier = panelModifier,
+                    shape = panelShape,
                     color = BoardBuddyColors.SurfaceCard,
-                    shadowElevation = 24.dp
+                    shadowElevation = if (windowSize == BoardBuddyWindowSize.COMPACT) 0.dp else 24.dp
                 ) {
-                    key(layer1) {
-                        panelContent(layer1, 1)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    ) {
+                        key(layer1) {
+                            panelContent(layer1, 1)
+                        }
                     }
                 }
             }

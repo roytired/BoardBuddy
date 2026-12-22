@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.runTest
@@ -18,6 +20,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SettingsRepositoryTest {
@@ -64,6 +67,48 @@ class SettingsRepositoryTest {
             val storedKeys = repo.getFiredReminderKeys()
             assertEquals(SqlDelightSettingsRepository.MAX_FIRED_KEYS, storedKeys.size)
             assertTrue("key-300" in storedKeys)
+
+            // Clearing lastBackupEpochMillis deletes the persisted key
+            repo.updateSettings { it.copy(lastBackupEpochMillis = null) }
+            assertNull(repo.getSettings().lastBackupEpochMillis)
+            assertNull(
+                database.boardBuddyQueries.selectSetting(AppSettingKeys.LAST_BACKUP_EPOCH_MILLIS)
+                    .executeAsOneOrNull()
+            )
+        } finally {
+            driver.close()
+        }
+    }
+
+    @Test
+    fun observeSettingsDeduplicatesUnchangedEmissionsOnFiredKeyWrites() = runBlocking {
+        val driver = DatabaseDriverFactory().createDriver(dbPath = null)
+        try {
+            val database = BoardBuddyDatabase(driver)
+            val repo = SqlDelightSettingsRepository(database)
+            val emissions = mutableListOf<AppSettings>()
+            val collector = launch(Dispatchers.Unconfined) {
+                repo.observeSettings().take(2).collect { emissions += it }
+            }
+
+            // Wait briefly for initial emission
+            var waited = 0
+            while (emissions.isEmpty() && waited < 50) {
+                kotlinx.coroutines.delay(10L)
+                waited++
+            }
+            assertEquals(1, emissions.size)
+
+            // Writing fired_reminder_keys mutates app_setting without changing AppSettings -> no duplicate emission
+            repo.recordFiredReminderKeys(setOf("rem-1", "rem-2"))
+            kotlinx.coroutines.delay(100L)
+            assertEquals(1, emissions.size, "Expected distinctUntilChanged to suppress identical AppSettings")
+
+            // A real preference change emits the second item
+            repo.updateSettings { it.copy(themeMode = ThemeMode.DARK) }
+            collector.join()
+            assertEquals(2, emissions.size)
+            assertEquals(ThemeMode.DARK, emissions.last().themeMode)
         } finally {
             driver.close()
         }

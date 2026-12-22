@@ -17,6 +17,7 @@ captures/
 .cxx/
 *.jks
 *.keystore
+keystore.properties
 
 # Kotlin
 .kotlin/

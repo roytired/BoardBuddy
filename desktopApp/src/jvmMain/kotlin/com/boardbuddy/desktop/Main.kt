@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -11,7 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +41,7 @@ import com.boardbuddy.data.SqlDelightSubjectRepository
 import com.boardbuddy.db.BoardBuddyDatabase
 import com.boardbuddy.model.AppSettings
 import com.boardbuddy.model.BackupExportResult
-import com.boardbuddy.model.DesktopCapabilities
+import com.boardbuddy.model.PlatformCapabilities
 import com.boardbuddy.model.ReminderEngine
 import com.boardbuddy.platform.AppPaths
 import com.boardbuddy.platform.DatabaseDriverFactory
@@ -49,14 +49,20 @@ import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.BoardBuddyApp
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.awt.Dimension
 import java.nio.file.Files
@@ -65,7 +71,11 @@ fun main(args: Array<String>) = application {
     val isSmokeTest = args.contains("--smoke-test")
     val startMinimized = !isSmokeTest && args.contains("--start-minimized")
     val windowState = rememberWindowState(width = 1280.dp, height = 820.dp)
-    val appScope = rememberCoroutineScope()
+    val backgroundScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
+    val backupLifecycleMutex = remember { Mutex() }
+    DisposableEffect(Unit) {
+        onDispose { backgroundScope.cancel() }
+    }
 
     val smokeTestAttachmentsDir = remember {
         if (isSmokeTest) Files.createTempDirectory("boardbuddy-smoke-attachments").toFile() else null
@@ -137,15 +147,23 @@ fun main(args: Array<String>) = application {
         awtWindowRef?.requestFocus()
     }
 
-    val desktopCapabilities = remember(traySupported) {
-        DesktopCapabilities(
+    val platformCapabilities = remember(traySupported) {
+        PlatformCapabilities(
+            platformName = "Windows",
             isTraySupported = traySupported,
             isStartupToggleSupported = WindowsStartupManager.isStartupToggleSupported(),
-            startupToggleUnsupportedReason = WindowsStartupManager.unsupportedReason()
+            startupToggleUnsupportedReason = WindowsStartupManager.unsupportedReason(),
+            showDesktopTrayCard = true,
+            supportsOpenFolder = true,
+            supportsRevealInFileManager = true,
+            supportsFileDragAndDrop = true,
+            supportsKeyboardShortcuts = true,
+            showAndroidNotificationCard = false
         )
     }
 
     fun closeAndQuit() {
+        backgroundScope.cancel()
         activeDriver?.close()
         activeDriver = null
         smokeTestAttachmentsDir?.deleteRecursively()
@@ -164,8 +182,10 @@ fun main(args: Array<String>) = application {
                     if (settings.remindersMuted) "Resume Reminders" else "Mute Reminders",
                     onClick = {
                         val repo = settingsRepository ?: return@Item
-                        appScope.launch {
-                            repo.updateSettings { it.copy(remindersMuted = !it.remindersMuted) }
+                        backgroundScope.launch {
+                            runCatching {
+                                repo.updateSettings { it.copy(remindersMuted = !it.remindersMuted) }
+                            }
                         }
                     }
                 )
@@ -176,7 +196,7 @@ fun main(args: Array<String>) = application {
     }
 
     // Background offline reminder ticker (runs even while minimized to tray)
-    if (!isSmokeTest) {
+    if (!isSmokeTest && traySupported) {
         LaunchedEffect(databaseGeneration, settingsRepository, traySupported) {
             val subjRepo = subjectRepository ?: return@LaunchedEffect
             val schedRepo = scheduleRepository ?: return@LaunchedEffect
@@ -186,14 +206,13 @@ fun main(args: Array<String>) = application {
             delay(500L)
             var previousAbsMinute: Long? = null
             while (isActive) {
-                runCatching {
+                try {
                     val (nowDate, nowMinute) = PlatformUtil.currentDateAndMinute()
                     val nowAbs = ReminderEngine.epochDayMinute(nowDate, nowMinute)
                     val dynamicLookback = previousAbsMinute?.let { prev ->
                         val delta = (nowAbs - prev).toInt()
-                        if (delta in 6..65) (delta + 2).coerceAtMost(65) else 5
+                        if (delta > 5) (delta + 2).coerceAtMost(65) else 5
                     } ?: 5
-                    previousAbsMinute = nowAbs
 
                     val currentSettings = setRepo.getSettings()
                     if (!currentSettings.remindersMuted) {
@@ -218,28 +237,27 @@ fun main(args: Array<String>) = application {
                         )
 
                         if (due.isNotEmpty()) {
-                            val dispatchedKeys = if (traySupported) {
-                                val keys = mutableSetOf<String>()
-                                for (reminder in due) {
-                                    trayState.sendNotification(
-                                        Notification(
-                                            title = reminder.title,
-                                            message = reminder.message,
-                                            type = Notification.Type.Info
-                                        )
+                            val keys = mutableSetOf<String>()
+                            for (reminder in due) {
+                                trayState.sendNotification(
+                                    Notification(
+                                        title = reminder.title,
+                                        message = reminder.message,
+                                        type = Notification.Type.Info
                                     )
-                                    keys += reminder.dedupKey
-                                    delay(250L)
-                                }
-                                keys
-                            } else {
-                                due.map { it.dedupKey }.toSet()
+                                )
+                                keys += reminder.dedupKey
+                                delay(250L)
                             }
-                            if (dispatchedKeys.isNotEmpty()) {
-                                setRepo.recordFiredReminderKeys(dispatchedKeys)
+                            if (keys.isNotEmpty()) {
+                                setRepo.recordFiredReminderKeys(keys)
                             }
                         }
                     }
+                    previousAbsMinute = nowAbs
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
                 }
                 delay(30_000L)
             }
@@ -261,6 +279,7 @@ fun main(args: Array<String>) = application {
         onPreviewKeyEvent = { keyEvent ->
             if (keyEvent.type == KeyEventType.KeyDown &&
                 keyEvent.isCtrlPressed &&
+                !keyEvent.isAltPressed &&
                 keyEvent.key == Key.K
             ) {
                 toggleQuickSearchAction()
@@ -304,7 +323,7 @@ fun main(args: Array<String>) = application {
                     noteRepository = noteRepository,
                     attachmentRepository = attachmentRepository,
                     settingsRepository = settingsRepository,
-                    desktopCapabilities = desktopCapabilities,
+                    platformCapabilities = platformCapabilities,
                     initialSettings = lastKnownSettings,
                     onSendTestNotification = {
                         if (traySupported) {
@@ -315,6 +334,9 @@ fun main(args: Array<String>) = application {
                                     type = Notification.Type.Info
                                 )
                             )
+                            "Test notification sent"
+                        } else {
+                            "System Tray notifications are unavailable on this session."
                         }
                     },
                     initialBannerMessage = pendingPostRestoreMessage,
@@ -333,59 +355,70 @@ fun main(args: Array<String>) = application {
                         if (isSmokeTest) {
                             BackupExportResult.Failure("Export is disabled in smoke-test mode.")
                         } else {
-                            val result = BackupService.exportBackup(
-                                dbPath = AppPaths.databasePath(),
-                                attachmentsDir = AppPaths.attachmentsDir,
-                                outputZipPath = outputZipPath
-                            )
-                            if (result is BackupExportResult.Success) {
-                                settingsRepository.recordBackupTimestamp(PlatformUtil.currentTimeMillis())
-                            }
-                            result
+                            backgroundScope.async {
+                                backupLifecycleMutex.withLock {
+                                    val result = dbWriteMutex.withLock {
+                                        BackupService.exportBackup(
+                                            dbPath = AppPaths.databasePath(),
+                                            attachmentsDir = AppPaths.attachmentsDir,
+                                            outputZipPath = outputZipPath
+                                        )
+                                    }
+                                    if (result is BackupExportResult.Success) {
+                                        settingsRepository.recordBackupTimestamp(PlatformUtil.currentTimeMillis())
+                                    }
+                                    result
+                                }
+                            }.await()
                         }
                     },
                     onRestoreBackup = { zipPath ->
                         if (isSmokeTest) {
                             com.boardbuddy.model.BackupRestoreResult.Failure("Restore is disabled in smoke-test mode.")
                         } else {
-                            appScope.async {
-                                var driverWasClosed = false
-                                val result = BackupService.restoreBackup(
-                                    zipPath = zipPath,
-                                    dbPath = AppPaths.databasePath(),
-                                    attachmentsDir = AppPaths.attachmentsDir,
-                                    backupsDir = AppPaths.backupsDir,
-                                    closeActiveDriver = {
-                                        withContext(Dispatchers.Main) {
-                                            driverWasClosed = true
-                                            val old = activeDriver
-                                            activeDriver = null
-                                            delay(50L)
-                                            old?.close()
-                                        }
-                                    },
-                                    reopenDriver = {
-                                        withContext(Dispatchers.Main) {
-                                            activeDriver = DatabaseDriverFactory().createDriver(dbPath = AppPaths.databasePath())
-                                            databaseGeneration++
-                                        }
+                            backgroundScope.async {
+                                backupLifecycleMutex.withLock {
+                                    var driverWasClosed = false
+                                    val result = dbWriteMutex.withLock {
+                                        BackupService.restoreBackup(
+                                            zipPath = zipPath,
+                                            dbPath = AppPaths.databasePath(),
+                                            attachmentsDir = AppPaths.attachmentsDir,
+                                            backupsDir = AppPaths.backupsDir,
+                                            closeActiveDriver = {
+                                                withContext(NonCancellable + Dispatchers.Main) {
+                                                    driverWasClosed = true
+                                                    val old = activeDriver
+                                                    activeDriver = null
+                                                    delay(50L)
+                                                    old?.close()
+                                                }
+                                            },
+                                            reopenDriver = {
+                                                val newDriver = DatabaseDriverFactory().createDriver(dbPath = AppPaths.databasePath())
+                                                withContext(NonCancellable + Dispatchers.Main) {
+                                                    activeDriver = newDriver
+                                                    databaseGeneration++
+                                                }
+                                            }
+                                        )
                                     }
-                                )
-                                withContext(Dispatchers.Main) {
-                                    when (result) {
-                                        is com.boardbuddy.model.BackupRestoreResult.Success -> {
-                                            pendingPostRestoreMessage =
-                                                "Backup restored cleanly (${result.restoredAttachmentCount} attachment(s))."
-                                        }
-                                        is com.boardbuddy.model.BackupRestoreResult.Failure -> {
-                                            if (driverWasClosed) {
+                                    withContext(NonCancellable + Dispatchers.Main) {
+                                        when (result) {
+                                            is com.boardbuddy.model.BackupRestoreResult.Success -> {
                                                 pendingPostRestoreMessage =
-                                                    "Backup restore failed: ${result.reason}"
+                                                    "Backup restored cleanly (${result.restoredAttachmentCount} attachment(s))."
+                                            }
+                                            is com.boardbuddy.model.BackupRestoreResult.Failure -> {
+                                                if (driverWasClosed) {
+                                                    pendingPostRestoreMessage =
+                                                        "Backup restore failed: ${result.reason}"
+                                                }
                                             }
                                         }
                                     }
+                                    result
                                 }
-                                result
                             }.await()
                         }
                     }

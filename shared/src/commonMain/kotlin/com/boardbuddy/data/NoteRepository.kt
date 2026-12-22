@@ -89,29 +89,32 @@ class SqlDelightNoteRepository(
         require(validation.isValid) { "Invalid note draft: $validation" }
 
         writeMutex.withLock {
-            val existing = queries.selectNoteById(id).executeAsOneOrNull() ?: return@withLock null
-            val updatedAt = clockProvider()
+            database.transactionWithResult {
+                val existing = queries.selectNoteById(id).executeAsOneOrNull()
+                    ?: return@transactionWithResult null
+                val updatedAt = clockProvider()
 
-            queries.updateNote(
-                title = normalized.title,
-                content_markdown = normalized.contentMarkdown,
-                subject_id = normalized.subjectId,
-                schedule_block_id = normalized.scheduleBlockId,
-                assignment_id = normalized.assignmentId,
-                updated_at = updatedAt,
-                id = id
-            )
+                queries.updateNote(
+                    title = normalized.title,
+                    content_markdown = normalized.contentMarkdown,
+                    subject_id = normalized.subjectId,
+                    schedule_block_id = normalized.scheduleBlockId,
+                    assignment_id = normalized.assignmentId,
+                    updated_at = updatedAt,
+                    id = id
+                )
 
-            Note(
-                id = existing.id,
-                title = normalized.title,
-                contentMarkdown = normalized.contentMarkdown,
-                subjectId = normalized.subjectId,
-                scheduleBlockId = normalized.scheduleBlockId,
-                assignmentId = normalized.assignmentId,
-                createdAt = existing.created_at,
-                updatedAt = updatedAt
-            )
+                Note(
+                    id = existing.id,
+                    title = normalized.title,
+                    contentMarkdown = normalized.contentMarkdown,
+                    subjectId = normalized.subjectId,
+                    scheduleBlockId = normalized.scheduleBlockId,
+                    assignmentId = normalized.assignmentId,
+                    createdAt = existing.created_at,
+                    updatedAt = updatedAt
+                )
+            }
         }
     }
 

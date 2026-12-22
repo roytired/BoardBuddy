@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 rootProject.name = "BoardBuddy"
 include(":shared")
 include(":desktopApp")
+include(":androidApp")

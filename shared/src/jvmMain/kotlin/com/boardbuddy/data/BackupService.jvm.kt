@@ -118,6 +118,7 @@ actual object BackupService {
                 sizeBytes = targetFile.length()
             )
         } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             BackupExportResult.Failure(t.message ?: "Failed to export backup.")
         } finally {
             stagingDir.deleteRecursively()
@@ -132,6 +133,29 @@ actual object BackupService {
         closeActiveDriver: suspend () -> Unit,
         reopenDriver: suspend () -> Unit,
         nowMillis: Long
+    ): BackupRestoreResult = restoreBackupWithHooks(
+        zipPath = zipPath,
+        dbPath = dbPath,
+        attachmentsDir = attachmentsDir,
+        backupsDir = backupsDir,
+        closeActiveDriver = closeActiveDriver,
+        reopenDriver = reopenDriver,
+        nowMillis = nowMillis
+    )
+
+    internal suspend fun restoreBackupWithHooks(
+        zipPath: String,
+        dbPath: String,
+        attachmentsDir: String,
+        backupsDir: String,
+        closeActiveDriver: suspend () -> Unit,
+        reopenDriver: suspend () -> Unit,
+        nowMillis: Long,
+        copyDbToRollback: (liveDb: File, rollbackDb: File) -> Unit = ::defaultCopyDbToRollback,
+        copyAttachmentsToRollback: (liveAttachments: File, rollbackAttachments: File) -> Unit =
+            ::defaultCopyAttachmentsToRollback,
+        copyRestoredAttachments: (stagedFiles: List<File>, liveAttachments: File) -> Unit =
+            ::defaultCopyRestoredAttachments
     ): BackupRestoreResult = withContext(Dispatchers.IO) {
         val archiveFile = File(zipPath)
         if (!archiveFile.exists() || !archiveFile.isFile) {
@@ -147,16 +171,15 @@ actual object BackupService {
             ZipInputStream(FileInputStream(archiveFile).buffered()).use { zis ->
                 while (true) {
                     val entry = zis.nextEntry ?: break
-                    val outFile = File(stagingDir, entry.name)
+                    val outFile = resolveSafeZipEntry(stagingDir, entry.name)
+                        ?: return@withContext BackupRestoreResult.Failure("Unsafe archive entry path: ${entry.name}")
                     val outCanonical = outFile.canonicalPath
-                    if (!outCanonical.startsWith(stagingCanonical + File.separator) &&
-                        outCanonical != stagingCanonical
-                    ) {
-                        return@withContext BackupRestoreResult.Failure("Unsafe archive entry path: ${entry.name}")
-                    }
                     if (entry.isDirectory) {
                         outFile.mkdirs()
                     } else {
+                        if (outCanonical == stagingCanonical) {
+                            return@withContext BackupRestoreResult.Failure("Unsafe archive entry path: ${entry.name}")
+                        }
                         outFile.parentFile?.mkdirs()
                         FileOutputStream(outFile).use { out ->
                             zis.copyTo(out, bufferSize = 64 * 1024)
@@ -235,6 +258,10 @@ actual object BackupService {
             //    cannot leave the desktop app with a closed driver or half-restored state.
             withContext(NonCancellable) {
                 var swapped = false
+                var rollbackDbReady = false
+                var rollbackAttachmentsReady = false
+                var dbMutated = false
+                var attachmentsMutated = false
                 val hadExistingDb = liveDb.exists()
                 val liveAttachments = File(attachmentsDir)
                 val hadExistingAttachments = liveAttachments.exists()
@@ -244,14 +271,17 @@ actual object BackupService {
                     // Keep temporary rollback copies until swap and reopen succeed
                     val rollbackDb = File(rollbackDir, "boardbuddy.db")
                     if (hadExistingDb) {
-                        Files.copy(liveDb.toPath(), rollbackDb.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                        copyDbToRollback(liveDb, rollbackDb)
+                        rollbackDbReady = true
                     }
                     val rollbackAttachments = File(rollbackDir, "attachments")
                     if (hadExistingAttachments) {
-                        liveAttachments.copyRecursively(rollbackAttachments, overwrite = true)
+                        copyAttachmentsToRollback(liveAttachments, rollbackAttachments)
+                        rollbackAttachmentsReady = true
                     }
 
                     // Clear stale SQLite WAL/SHM/Journal sidecars
+                    dbMutated = true
                     listOf("-wal", "-shm", "-journal").forEach { suffix ->
                         val sidecar = File(liveDb.absolutePath + suffix)
                         if (sidecar.exists() && !sidecar.delete()) {
@@ -262,6 +292,7 @@ actual object BackupService {
                     liveDb.parentFile?.mkdirs()
                     Files.copy(stagedDb.toPath(), liveDb.toPath(), StandardCopyOption.REPLACE_EXISTING)
 
+                    attachmentsMutated = true
                     if (liveAttachments.exists() && !liveAttachments.deleteRecursively()) {
                         error("Could not clear existing attachments directory before restore.")
                     }
@@ -274,13 +305,7 @@ actual object BackupService {
                         ?.filter { it.isFile }
                         .orEmpty()
 
-                    for (attFile in restoredFiles) {
-                        Files.copy(
-                            attFile.toPath(),
-                            File(liveAttachments, attFile.name).toPath(),
-                            StandardCopyOption.REPLACE_EXISTING
-                        )
-                    }
+                    copyRestoredAttachments(restoredFiles, liveAttachments)
 
                     // 6. Reopen fresh SQLite driver so app reloads live state and runs any needed migrations
                     reopenDriver()
@@ -293,31 +318,45 @@ actual object BackupService {
                     )
                 } catch (t: Throwable) {
                     if (!swapped) {
-                        // Best-effort rollback of live DB & attachments
-                        runCatching {
-                            val rollbackDb = File(rollbackDir, "boardbuddy.db")
-                            if (hadExistingDb && rollbackDb.exists()) {
-                                listOf("-wal", "-shm", "-journal").forEach { suffix ->
-                                    File(liveDb.absolutePath + suffix).delete()
+                        // Best-effort rollback of live DB & attachments (isolated so one failure cannot skip the other)
+                        if (dbMutated) {
+                            runCatching {
+                                val rollbackDb = File(rollbackDir, "boardbuddy.db")
+                                if (hadExistingDb && rollbackDbReady && rollbackDb.exists()) {
+                                    listOf("-wal", "-shm", "-journal").forEach { suffix ->
+                                        runCatching { File(liveDb.absolutePath + suffix).delete() }
+                                    }
+                                    Files.copy(rollbackDb.toPath(), liveDb.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                                    val rollbackWal = File(rollbackDb.absolutePath + "-wal")
+                                    if (rollbackWal.exists() && rollbackWal.isFile) {
+                                        Files.copy(
+                                            rollbackWal.toPath(),
+                                            File(liveDb.absolutePath + "-wal").toPath(),
+                                            StandardCopyOption.REPLACE_EXISTING
+                                        )
+                                    }
+                                } else if (!hadExistingDb) {
+                                    listOf("-wal", "-shm", "-journal").forEach { suffix ->
+                                        runCatching { File(liveDb.absolutePath + suffix).delete() }
+                                    }
+                                    liveDb.delete()
                                 }
-                                Files.copy(rollbackDb.toPath(), liveDb.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                            } else if (!hadExistingDb) {
-                                listOf("-wal", "-shm", "-journal").forEach { suffix ->
-                                    File(liveDb.absolutePath + suffix).delete()
-                                }
-                                liveDb.delete()
                             }
-                            val rollbackAtt = File(rollbackDir, "attachments")
-                            val liveAtt = File(attachmentsDir)
-                            if (hadExistingAttachments && rollbackAtt.exists()) {
-                                liveAtt.deleteRecursively()
-                                rollbackAtt.copyRecursively(
-                                    target = liveAtt,
-                                    overwrite = true,
-                                    onError = { _, _ -> OnErrorAction.SKIP }
-                                )
-                            } else if (!hadExistingAttachments) {
-                                liveAtt.deleteRecursively()
+                        }
+                        if (attachmentsMutated) {
+                            runCatching {
+                                val rollbackAtt = File(rollbackDir, "attachments")
+                                val liveAtt = File(attachmentsDir)
+                                if (hadExistingAttachments && rollbackAttachmentsReady && rollbackAtt.exists()) {
+                                    liveAtt.deleteRecursively()
+                                    rollbackAtt.copyRecursively(
+                                        target = liveAtt,
+                                        overwrite = true,
+                                        onError = { _, _ -> OnErrorAction.SKIP }
+                                    )
+                                } else if (!hadExistingAttachments) {
+                                    liveAtt.deleteRecursively()
+                                }
                             }
                         }
                         runCatching {
@@ -329,10 +368,55 @@ actual object BackupService {
                 }
             }
         } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             BackupRestoreResult.Failure(t.message ?: "Failed to read backup archive.")
         } finally {
             stagingDir.deleteRecursively()
             rollbackDir.deleteRecursively()
+        }
+    }
+
+    private fun defaultCopyDbToRollback(liveDb: File, rollbackDb: File) {
+        Files.copy(liveDb.toPath(), rollbackDb.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        val liveWal = File(liveDb.absolutePath + "-wal")
+        if (liveWal.exists() && liveWal.isFile && liveWal.length() > 0L) {
+            Files.copy(
+                liveWal.toPath(),
+                File(rollbackDb.absolutePath + "-wal").toPath(),
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        }
+    }
+
+    private fun defaultCopyAttachmentsToRollback(liveAttachments: File, rollbackAttachments: File) {
+        liveAttachments.copyRecursively(rollbackAttachments, overwrite = true)
+    }
+
+    private fun defaultCopyRestoredAttachments(stagedFiles: List<File>, liveAttachments: File) {
+        for (attFile in stagedFiles) {
+            Files.copy(
+                attFile.toPath(),
+                File(liveAttachments, attFile.name).toPath(),
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        }
+    }
+
+    private fun resolveSafeZipEntry(stagingDir: File, entryName: String): File? {
+        if (entryName.isBlank() || '\u0000' in entryName) return null
+        if (entryName.startsWith("/") || entryName.startsWith("\\")) return null
+        val segments = entryName.split('/', '\\')
+        if (segments.any { it == ".." }) return null
+        if (segments.firstOrNull()?.contains(':') == true) return null
+
+        val normalizedRelative = segments.filter { it.isNotEmpty() }.joinToString(File.separator)
+        val stagingCanonical = stagingDir.canonicalPath
+        val outFile = if (normalizedRelative.isEmpty()) stagingDir else File(stagingDir, normalizedRelative)
+        val outCanonical = outFile.canonicalPath
+        return if (outCanonical.startsWith(stagingCanonical + File.separator) || outCanonical == stagingCanonical) {
+            outFile
+        } else {
+            null
         }
     }
 

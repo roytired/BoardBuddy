@@ -1,5 +1,6 @@
 package com.boardbuddy.platform
 
+import androidx.compose.runtime.Composable
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.boardbuddy.db.BoardBuddyDatabase
@@ -82,4 +83,9 @@ actual object PlatformUtil {
         val now = JavaLocalDateTime.now()
         return LocalDate(now.year, now.monthValue, now.dayOfMonth) to (now.hour * 60 + now.minute)
     }
+}
+
+@Composable
+actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
+    // Desktop handles Esc via window/root key events.
 }

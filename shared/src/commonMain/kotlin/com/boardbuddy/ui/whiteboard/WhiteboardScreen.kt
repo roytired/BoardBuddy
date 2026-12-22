@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,6 +68,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.boardbuddy.model.StrokePoint
@@ -76,6 +79,9 @@ import com.boardbuddy.model.WhiteboardStroke
 import com.boardbuddy.model.WhiteboardTool
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyWindowSize
+import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
+import com.boardbuddy.ui.theme.LocalPlatformCapabilities
 
 /**
  * Lightweight session Whiteboard (Sketchpad) with freehand Pen, offscreen-composited Eraser,
@@ -97,6 +103,8 @@ fun WhiteboardScreen(
     isOverlayOpen: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val capabilities = LocalPlatformCapabilities.current
+    val isCompact = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
     val currentOnBeginStroke by rememberUpdatedState(onBeginStroke)
     val currentOnAppendPoint by rememberUpdatedState(onAppendPoint)
     val currentOnCommitStroke by rememberUpdatedState(onCommitStroke)
@@ -115,8 +123,11 @@ fun WhiteboardScreen(
         modifier = modifier
             .fillMaxSize()
             .background(BoardBuddyColors.WorkspaceBg)
-            .padding(horizontal = 24.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(
+                horizontal = if (isCompact) 14.dp else 24.dp,
+                vertical = if (isCompact) 12.dp else 20.dp
+            ),
+        verticalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 14.dp)
     ) {
         // Header Row
         Row(
@@ -124,10 +135,12 @@ fun WhiteboardScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Whiteboard",
-                    style = MaterialTheme.typography.headlineMedium
+                    style = if (isCompact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "Quick scratchpad for formulas, diagrams, and study ideas (kept for this session).",
@@ -135,18 +148,21 @@ fun WhiteboardScreen(
                 )
             }
 
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = BoardBuddyColors.SurfaceCard,
-                border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle)
-            ) {
-                Text(
-                    text = "Ctrl+Z Undo  •  Ctrl+Y Redo",
-                    color = BoardBuddyColors.TextMuted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                )
+            if (capabilities.supportsKeyboardShortcuts) {
+                Spacer(modifier = Modifier.width(12.dp))
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = BoardBuddyColors.SurfaceCard,
+                    border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle)
+                ) {
+                    Text(
+                        text = "Ctrl+Z Undo  •  Ctrl+Y Redo",
+                        color = BoardBuddyColors.TextMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
             }
         }
 
@@ -160,8 +176,8 @@ fun WhiteboardScreen(
             FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = if (isCompact) 10.dp else 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 itemVerticalAlignment = Alignment.CenterVertically
             ) {
@@ -181,6 +197,7 @@ fun WhiteboardScreen(
                             )
                         },
                         label = { Text("Pen") },
+                        modifier = Modifier.heightIn(min = 40.dp),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
                             selectedLabelColor = BoardBuddyColors.BrandPrimary,
@@ -198,6 +215,7 @@ fun WhiteboardScreen(
                             )
                         },
                         label = { Text("Eraser") },
+                        modifier = Modifier.heightIn(min = 40.dp),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
                             selectedLabelColor = BoardBuddyColors.BrandPrimary,
@@ -206,16 +224,18 @@ fun WhiteboardScreen(
                     )
                 }
 
-                VerticalDivider(
-                    modifier = Modifier.height(26.dp),
-                    color = BoardBuddyColors.BorderSubtle
-                )
+                if (!isCompact) {
+                    VerticalDivider(
+                        modifier = Modifier.height(26.dp),
+                        color = BoardBuddyColors.BorderSubtle
+                    )
+                }
 
                 // Ink Swatches: Auto-contrast + 5 markers
                 val inksDimmed = state.selectedTool == WhiteboardTool.ERASER
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier.alpha(if (inksDimmed) 0.55f else 1f)
                 ) {
                     WhiteboardInk.entries.forEach { ink ->
@@ -229,10 +249,12 @@ fun WhiteboardScreen(
                     }
                 }
 
-                VerticalDivider(
-                    modifier = Modifier.height(26.dp),
-                    color = BoardBuddyColors.BorderSubtle
-                )
+                if (!isCompact) {
+                    VerticalDivider(
+                        modifier = Modifier.height(26.dp),
+                        color = BoardBuddyColors.BorderSubtle
+                    )
+                }
 
                 // Brush Size Selector (S / M / L)
                 Row(
@@ -248,6 +270,7 @@ fun WhiteboardScreen(
                         }
                         Surface(
                             modifier = Modifier
+                                .heightIn(min = 40.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(role = Role.Button) { onSelectBrushSize(brushSize) },
                             shape = RoundedCornerShape(8.dp),
@@ -258,7 +281,7 @@ fun WhiteboardScreen(
                             )
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -282,10 +305,12 @@ fun WhiteboardScreen(
                     }
                 }
 
-                VerticalDivider(
-                    modifier = Modifier.height(26.dp),
-                    color = BoardBuddyColors.BorderSubtle
-                )
+                if (!isCompact) {
+                    VerticalDivider(
+                        modifier = Modifier.height(26.dp),
+                        color = BoardBuddyColors.BorderSubtle
+                    )
+                }
 
                 // History & Clear Controls
                 Row(
@@ -294,12 +319,20 @@ fun WhiteboardScreen(
                 ) {
                     TooltipBox(
                         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-                        tooltip = { PlainTooltip { Text("Undo (Ctrl+Z)") } },
+                        tooltip = {
+                            PlainTooltip {
+                                Text(
+                                    text = if (capabilities.supportsKeyboardShortcuts) "Undo (Ctrl+Z)" else "Undo",
+                                    color = MaterialTheme.colorScheme.inverseOnSurface
+                                )
+                            }
+                        },
                         state = rememberTooltipState()
                     ) {
                         IconButton(
                             onClick = onUndo,
                             enabled = state.canUndo,
+                            modifier = Modifier.sizeIn(minWidth = 40.dp, minHeight = 40.dp),
                             colors = IconButtonDefaults.iconButtonColors(
                                 contentColor = BoardBuddyColors.TextPrimary,
                                 disabledContentColor = BoardBuddyColors.TextMuted.copy(alpha = 0.45f)
@@ -315,12 +348,20 @@ fun WhiteboardScreen(
 
                     TooltipBox(
                         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-                        tooltip = { PlainTooltip { Text("Redo (Ctrl+Y)") } },
+                        tooltip = {
+                            PlainTooltip {
+                                Text(
+                                    text = if (capabilities.supportsKeyboardShortcuts) "Redo (Ctrl+Y)" else "Redo",
+                                    color = MaterialTheme.colorScheme.inverseOnSurface
+                                )
+                            }
+                        },
                         state = rememberTooltipState()
                     ) {
                         IconButton(
                             onClick = onRedo,
                             enabled = state.canRedo,
+                            modifier = Modifier.sizeIn(minWidth = 40.dp, minHeight = 40.dp),
                             colors = IconButtonDefaults.iconButtonColors(
                                 contentColor = BoardBuddyColors.TextPrimary,
                                 disabledContentColor = BoardBuddyColors.TextMuted.copy(alpha = 0.45f)
@@ -337,7 +378,8 @@ fun WhiteboardScreen(
                     OutlinedButton(
                         onClick = onClear,
                         enabled = state.canClear,
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.heightIn(min = 40.dp)
                     ) {
                         Icon(
                             imageVector = BoardBuddyIcons.Delete,
@@ -408,6 +450,7 @@ fun WhiteboardScreen(
                                 if (down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) {
                                     return@awaitEachGesture
                                 }
+                                val primaryId = down.id
                                 down.consume()
                                 val scale = currentDensity.coerceAtLeast(0.5f)
                                 currentOnBeginStroke(StrokePoint(down.position.x / scale, down.position.y / scale))
@@ -417,8 +460,8 @@ fun WhiteboardScreen(
                                         if (down.type == PointerType.Mouse && !event.buttons.isPrimaryPressed) {
                                             break
                                         }
-                                        val change = event.changes.firstOrNull { it.id == down.id }
-                                            ?: event.changes.firstOrNull()
+                                        event.changes.forEach { if (it.id != primaryId) it.consume() }
+                                        val change = event.changes.firstOrNull { it.id == primaryId }
                                             ?: break
                                         if (change.pressed) {
                                             val moveScale = currentDensity.coerceAtLeast(0.5f)
@@ -453,7 +496,11 @@ fun WhiteboardScreen(
 
                 if (state.strokes.isEmpty() && state.activeStroke == null) {
                     Text(
-                        text = "Click or drag anywhere to sketch",
+                        text = if (capabilities.supportsKeyboardShortcuts) {
+                            "Click or drag anywhere to sketch"
+                        } else {
+                            "Draw anywhere to sketch"
+                        },
                         color = BoardBuddyColors.TextMuted.copy(alpha = 0.6f),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
@@ -478,32 +525,43 @@ private fun InkSwatchButton(
 
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-        tooltip = { PlainTooltip { Text(label) } },
+        tooltip = {
+            PlainTooltip {
+                Text(label, color = MaterialTheme.colorScheme.inverseOnSurface)
+            }
+        },
         state = rememberTooltipState()
     ) {
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(40.dp)
                 .clip(CircleShape)
-                .border(
-                    width = if (selected) 2.2.dp else 1.dp,
-                    color = if (selected) BoardBuddyColors.BrandPrimary else BoardBuddyColors.BorderStrong,
-                    shape = CircleShape
-                )
-                .padding(3.dp)
-                .clip(CircleShape)
-                .background(swatchColor)
                 .semantics { contentDescription = label }
                 .clickable(role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            if (ink == WhiteboardInk.AUTO) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(BoardBuddyColors.WhiteboardCanvasBg)
-                )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .border(
+                        width = if (selected) 2.2.dp else 1.dp,
+                        color = if (selected) BoardBuddyColors.BrandPrimary else BoardBuddyColors.BorderStrong,
+                        shape = CircleShape
+                    )
+                    .padding(3.dp)
+                    .clip(CircleShape)
+                    .background(swatchColor),
+                contentAlignment = Alignment.Center
+            ) {
+                if (ink == WhiteboardInk.AUTO) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(BoardBuddyColors.WhiteboardCanvasBg)
+                    )
+                }
             }
         }
     }

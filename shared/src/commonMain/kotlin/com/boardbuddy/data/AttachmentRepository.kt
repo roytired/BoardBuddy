@@ -12,6 +12,7 @@ import com.boardbuddy.model.AttachmentLink
 import com.boardbuddy.model.AttachmentTargetType
 import com.boardbuddy.platform.PlatformFiles
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.platform.StagedAttachmentResult
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -89,75 +90,34 @@ class SqlDelightAttachmentRepository(
             )
         }
 
-        val sha256 = runCatching { PlatformFiles.computeSha256(sourcePath) }
-            .getOrElse { err ->
-                return@withContext AttachmentImportOutcome.Failure(
-                    fileName = probe.name,
-                    reason = err.message ?: "Unable to read file contents."
-                )
-            }
-
         val now = clockProvider()
-        val existingByHash = queries.selectAttachmentBySha256(sha256).executeAsOneOrNull()?.let(::mapAttachment)
-
-        if (existingByHash != null && PlatformFiles.storedFileExists(attachmentsDir, existingByHash.storedFilename)) {
-            writeMutex.withLock {
-                queries.insertAttachmentLink(
-                    id = idProvider(),
-                    attachment_id = existingByHash.id,
-                    target_type = targetType.dbValue,
-                    target_id = targetId,
-                    created_at = now
-                )
-            }
-            return@withContext AttachmentImportOutcome.Success(
-                attachment = existingByHash,
-                deduplicated = true
-            )
-        }
-
-        if (existingByHash != null) {
-            // Physical file vanished externally; restore it to the existing path without cascading links off other targets.
-            val restored = PlatformFiles.copyIntoAttachments(
-                sourcePath = sourcePath,
-                attachmentsDir = attachmentsDir,
-                storedFilename = existingByHash.storedFilename
-            )
-            if (!restored) {
-                return@withContext AttachmentImportOutcome.Failure(
-                    fileName = probe.name,
-                    reason = "Failed to restore file into BoardBuddy local storage."
-                )
-            }
-            writeMutex.withLock {
-                queries.insertAttachmentLink(
-                    id = idProvider(),
-                    attachment_id = existingByHash.id,
-                    target_type = targetType.dbValue,
-                    target_id = targetId,
-                    created_at = now
-                )
-            }
-            return@withContext AttachmentImportOutcome.Success(
-                attachment = existingByHash,
-                deduplicated = true
-            )
-        }
-
+        // Stage and hash in a single capped pass outside writeMutex so unknown-size SAF streams
+        // are read only once and slow disk/SAF I/O never blocks DB writes or collides on temp files.
         val attachmentId = idProvider()
         val sanitizedExt = AttachmentConstants.sanitizeExtension(probe.extension)
         val storedFilename = if (sanitizedExt.isNotEmpty()) "$attachmentId.$sanitizedExt" else attachmentId
 
-        val copied = PlatformFiles.copyIntoAttachments(
+        val staged = PlatformFiles.stageIntoAttachments(
             sourcePath = sourcePath,
             attachmentsDir = attachmentsDir,
-            storedFilename = storedFilename
+            storedFilename = storedFilename,
+            maxBytes = maxFileSizeBytes
         )
-        if (!copied) {
-            return@withContext AttachmentImportOutcome.Failure(
-                fileName = probe.name,
-                reason = "Failed to copy file into BoardBuddy local storage."
-            )
+        val (actualSizeBytes, sha256) = when (staged) {
+            is StagedAttachmentResult.TooLarge -> {
+                return@withContext AttachmentImportOutcome.TooLarge(
+                    fileName = probe.name,
+                    sizeBytes = staged.observedBytes,
+                    maxBytes = maxFileSizeBytes
+                )
+            }
+            is StagedAttachmentResult.Failure -> {
+                return@withContext AttachmentImportOutcome.Failure(
+                    fileName = probe.name,
+                    reason = staged.reason
+                )
+            }
+            is StagedAttachmentResult.Staged -> staged.sizeBytes to staged.sha256
         }
 
         val attachment = Attachment(
@@ -165,33 +125,81 @@ class SqlDelightAttachmentRepository(
             originalName = probe.name,
             storedFilename = storedFilename,
             mimeType = AttachmentConstants.inferMimeType(probe.name),
-            sizeBytes = probe.sizeBytes,
+            sizeBytes = actualSizeBytes,
             sha256 = sha256,
             createdAt = now
         )
 
-        writeMutex.withLock {
-            database.transaction {
-                queries.insertAttachment(
-                    id = attachment.id,
-                    original_name = attachment.originalName,
-                    stored_filename = attachment.storedFilename,
-                    mime_type = attachment.mimeType,
-                    size_bytes = attachment.sizeBytes,
-                    sha256 = attachment.sha256,
-                    created_at = attachment.createdAt
-                )
-                queries.insertAttachmentLink(
-                    id = idProvider(),
-                    attachment_id = attachment.id,
-                    target_type = targetType.dbValue,
-                    target_id = targetId,
-                    created_at = now
-                )
+        var redundantFileToDelete: String? = null
+        val outcome: AttachmentImportOutcome = try {
+            writeMutex.withLock {
+                database.transactionWithResult<AttachmentImportOutcome> {
+                    val racedExisting = queries.selectAttachmentBySha256(sha256).executeAsOneOrNull()?.let(::mapAttachment)
+                    if (racedExisting != null && PlatformFiles.storedFileExists(attachmentsDir, racedExisting.storedFilename)) {
+                        queries.insertAttachmentLink(
+                            id = idProvider(),
+                            attachment_id = racedExisting.id,
+                            target_type = targetType.dbValue,
+                            target_id = targetId,
+                            created_at = now
+                        )
+                        redundantFileToDelete = storedFilename
+                        AttachmentImportOutcome.Success(attachment = racedExisting, deduplicated = true)
+                    } else if (racedExisting != null) {
+                        // Physical file vanished externally while existing targets still link to this row;
+                        // restore it from our staged copy without cascading links off other targets.
+                        val stagedPath = PlatformFiles.resolveStoredPath(attachmentsDir, storedFilename)
+                        val restored = PlatformFiles.copyIntoAttachments(
+                            sourcePath = stagedPath,
+                            attachmentsDir = attachmentsDir,
+                            storedFilename = racedExisting.storedFilename
+                        )
+                        redundantFileToDelete = storedFilename
+                        if (!restored) {
+                            AttachmentImportOutcome.Failure(
+                                fileName = probe.name,
+                                reason = "Failed to restore file into BoardBuddy local storage."
+                            )
+                        } else {
+                            queries.insertAttachmentLink(
+                                id = idProvider(),
+                                attachment_id = racedExisting.id,
+                                target_type = targetType.dbValue,
+                                target_id = targetId,
+                                created_at = now
+                            )
+                            AttachmentImportOutcome.Success(attachment = racedExisting, deduplicated = true)
+                        }
+                    } else {
+                        queries.insertAttachment(
+                            id = attachment.id,
+                            original_name = attachment.originalName,
+                            stored_filename = attachment.storedFilename,
+                            mime_type = attachment.mimeType,
+                            size_bytes = attachment.sizeBytes,
+                            sha256 = attachment.sha256,
+                            created_at = attachment.createdAt
+                        )
+                        queries.insertAttachmentLink(
+                            id = idProvider(),
+                            attachment_id = attachment.id,
+                            target_type = targetType.dbValue,
+                            target_id = targetId,
+                            created_at = now
+                        )
+                        AttachmentImportOutcome.Success(attachment = attachment, deduplicated = false)
+                    }
+                }
             }
+        } catch (t: Throwable) {
+            PlatformFiles.deleteStoredAttachment(attachmentsDir, storedFilename)
+            throw t
+        }
+        if (redundantFileToDelete != null) {
+            PlatformFiles.deleteStoredAttachment(attachmentsDir, redundantFileToDelete!!)
         }
 
-        AttachmentImportOutcome.Success(attachment = attachment, deduplicated = false)
+        outcome
     }
 
     override suspend fun unlinkAttachment(

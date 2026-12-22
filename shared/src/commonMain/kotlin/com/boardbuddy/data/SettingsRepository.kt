@@ -12,6 +12,7 @@ import com.boardbuddy.model.ThemePreset
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -43,6 +44,7 @@ class SqlDelightSettingsRepository(
             .asFlow()
             .mapToList(ioDispatcher)
             .map(::rowsToSettings)
+            .distinctUntilChanged()
     }
 
     override suspend fun getSettings(): AppSettings = withContext(ioDispatcher) {
@@ -110,6 +112,8 @@ class SqlDelightSettingsRepository(
         queries.upsertSetting(AppSettingKeys.LAUNCH_MINIMIZED_ON_STARTUP, settings.launchMinimizedOnStartup.toString())
         if (settings.lastBackupEpochMillis != null) {
             queries.upsertSetting(AppSettingKeys.LAST_BACKUP_EPOCH_MILLIS, settings.lastBackupEpochMillis.toString())
+        } else {
+            queries.deleteSetting(AppSettingKeys.LAST_BACKUP_EPOCH_MILLIS)
         }
         queries.upsertSetting(AppSettingKeys.THEME_MODE, settings.themeMode.storageKey)
         queries.upsertSetting(AppSettingKeys.THEME_PRESET, settings.themePreset.storageKey)

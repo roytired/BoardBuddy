@@ -121,31 +121,34 @@ class SqlDelightSubjectRepository(
         require(validation.isValid) { "Invalid subject draft: $validation" }
 
         writeMutex.withLock {
-            val existing = queries.selectSubjectById(id).executeAsOneOrNull() ?: return@withLock null
-            val updatedAt = clockProvider()
+            database.transactionWithResult {
+                val existing = queries.selectSubjectById(id).executeAsOneOrNull()
+                    ?: return@transactionWithResult null
+                val updatedAt = clockProvider()
 
-            queries.updateSubject(
-                code = normalized.code,
-                name = normalized.name,
-                instructor = normalized.instructor,
-                room = normalized.room,
-                color_hex = normalized.colorHex,
-                description = normalized.description,
-                updated_at = updatedAt,
-                id = id
-            )
+                queries.updateSubject(
+                    code = normalized.code,
+                    name = normalized.name,
+                    instructor = normalized.instructor,
+                    room = normalized.room,
+                    color_hex = normalized.colorHex,
+                    description = normalized.description,
+                    updated_at = updatedAt,
+                    id = id
+                )
 
-            Subject(
-                id = existing.id,
-                code = normalized.code,
-                name = normalized.name,
-                instructor = normalized.instructor,
-                room = normalized.room,
-                colorHex = normalized.colorHex,
-                description = normalized.description,
-                createdAt = existing.created_at,
-                updatedAt = updatedAt
-            )
+                Subject(
+                    id = existing.id,
+                    code = normalized.code,
+                    name = normalized.name,
+                    instructor = normalized.instructor,
+                    room = normalized.room,
+                    colorHex = normalized.colorHex,
+                    description = normalized.description,
+                    createdAt = existing.created_at,
+                    updatedAt = updatedAt
+                )
+            }
         }
     }
 

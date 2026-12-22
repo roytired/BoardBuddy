@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -32,6 +34,7 @@ import com.boardbuddy.model.NavDestination
 import com.boardbuddy.model.ThemeMode
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.LocalPlatformCapabilities
 
 /**
  * Left navigation rail with primary workspaces, quick-search hint,
@@ -122,16 +125,18 @@ fun BlackboardNavigationRail(
                         fontSize = 13.sp
                     )
                 }
-                Surface(
-                    color = BoardBuddyColors.RailBg,
-                    shape = RoundedCornerShape(4.dp)
-                ) {
-                    Text(
-                        text = "Ctrl+K",
-                        color = BoardBuddyColors.RailTextMuted,
-                        fontSize = 10.sp,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                    )
+                if (LocalPlatformCapabilities.current.supportsKeyboardShortcuts) {
+                    Surface(
+                        color = BoardBuddyColors.RailBg,
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            text = "Ctrl+K",
+                            color = BoardBuddyColors.RailTextMuted,
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                    }
                 }
             }
         }
@@ -149,7 +154,12 @@ fun BlackboardNavigationRail(
             NavDestination.WHITEBOARD to BoardBuddyIcons.Whiteboard
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             primaryDestinations.forEach { (destination, icon) ->
                 RailNavItem(
                     label = destination.label,
@@ -159,8 +169,6 @@ fun BlackboardNavigationRail(
                 )
             }
         }
-
-        Spacer(modifier = Modifier.weight(1f))
 
         HorizontalDivider(color = BoardBuddyColors.RailDivider)
         Spacer(modifier = Modifier.height(10.dp))
