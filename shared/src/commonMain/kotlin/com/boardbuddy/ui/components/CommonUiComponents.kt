@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -18,13 +19,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -49,6 +54,8 @@ import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyWindowSize
+import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 import kotlinx.datetime.LocalDate
 
 @Composable
@@ -358,4 +365,128 @@ internal fun formatReminderOffsetBefore(mins: Int): String = when {
     mins % 1440 == 0 -> "${mins / 1440}d before"
     mins % 60 == 0 -> "${mins / 60}h before"
     else -> "${mins}m before"
+}
+
+@Composable
+internal fun SlideOverFormScaffold(
+    accentColor: Color,
+    title: String,
+    subtitle: String,
+    showBackButton: Boolean,
+    onClose: () -> Unit,
+    saveLabel: String,
+    saveEnabled: Boolean,
+    onSave: () -> Unit,
+    backContentDescription: String = "Back",
+    closeContentDescription: String = "Close",
+    footerLeadingContent: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val isCompact = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
+    val hPad = if (isCompact) 16.dp else 24.dp
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .background(accentColor)
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = hPad, vertical = if (isCompact) 14.dp else 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                if (showBackButton) {
+                    IconButton(onClick = onClose) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.ArrowBack,
+                            contentDescription = backContentDescription
+                        )
+                    }
+                }
+                Column {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            IconButton(onClick = onClose) {
+                Icon(
+                    imageVector = BoardBuddyIcons.Close,
+                    contentDescription = closeContentDescription
+                )
+            }
+        }
+
+        HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(hPad),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            content = content
+        )
+
+        HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
+
+        val actionButtons: @Composable () -> Unit = {
+            TextButton(onClick = onClose) {
+                Text("Cancel")
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Button(
+                enabled = saveEnabled,
+                onClick = onSave,
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BoardBuddyColors.BrandPrimary,
+                    contentColor = BoardBuddyColors.OnBrandPrimary
+                )
+            ) {
+                Text(
+                    text = saveLabel,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            horizontalArrangement = if (footerLeadingContent != null) Arrangement.SpaceBetween else Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (footerLeadingContent != null) {
+                footerLeadingContent()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    actionButtons()
+                }
+            } else {
+                actionButtons()
+            }
+        }
+    }
 }

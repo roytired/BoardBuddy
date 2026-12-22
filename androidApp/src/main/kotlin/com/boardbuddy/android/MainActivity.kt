@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
 
             var lastKnownSettings by remember { mutableStateOf(container.lastKnownSettings) }
             val observedSettings by remember(activeSession) {
-                activeSession?.settingsRepository?.observeSettings() ?: flowOf(lastKnownSettings)
+                activeSession?.repositories?.settings?.observeSettings() ?: flowOf(lastKnownSettings)
             }.collectAsState(initial = lastKnownSettings)
 
             LaunchedEffect(activeSession, observedSettings) {
@@ -174,12 +174,7 @@ class MainActivity : ComponentActivity() {
             if (sessionSnapshot != null) {
                 key(sessionSnapshot.generation) {
                     BoardBuddyApp(
-                        subjectRepository = sessionSnapshot.subjectRepository,
-                        scheduleRepository = sessionSnapshot.scheduleRepository,
-                        assignmentRepository = sessionSnapshot.assignmentRepository,
-                        noteRepository = sessionSnapshot.noteRepository,
-                        attachmentRepository = sessionSnapshot.attachmentRepository,
-                        settingsRepository = sessionSnapshot.settingsRepository,
+                        repositories = sessionSnapshot.repositories,
                         platformCapabilities = platformCapabilities,
                         initialSettings = lastKnownSettings,
                         initialBannerMessage = postRestoreMessage,

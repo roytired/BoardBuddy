@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -43,23 +44,24 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
-import com.boardbuddy.data.AssignmentRepository
-import com.boardbuddy.data.AttachmentRepository
-import com.boardbuddy.data.NoteRepository
-import com.boardbuddy.data.ScheduleRepository
-import com.boardbuddy.data.SettingsRepository
-import com.boardbuddy.data.SubjectRepository
+import com.boardbuddy.data.BoardBuddyRepositories
 import com.boardbuddy.model.AppSettings
 import com.boardbuddy.model.Assignment
 import com.boardbuddy.model.AssignmentEngine
 import com.boardbuddy.model.Attachment
 import com.boardbuddy.model.AttachmentImportOutcome
+import com.boardbuddy.model.AttachmentLink
 import com.boardbuddy.model.AttachmentTargetType
 import com.boardbuddy.model.BackupExportResult
 import com.boardbuddy.model.BackupRestoreResult
 import com.boardbuddy.model.NavDestination
+import com.boardbuddy.model.Note
 import com.boardbuddy.model.PlatformCapabilities
+import com.boardbuddy.model.ScheduleBlock
 import com.boardbuddy.model.ScheduleInstance
+import com.boardbuddy.model.ScheduleOverride
+import com.boardbuddy.model.Subject
+import com.boardbuddy.model.SubjectWithStats
 import com.boardbuddy.model.ThemeMode
 import com.boardbuddy.model.WhiteboardReducer
 import com.boardbuddy.model.WhiteboardState
@@ -128,17 +130,32 @@ sealed interface BoardBuddyDeepLink {
     data class OpenDestination(val destination: NavDestination) : BoardBuddyDeepLink
 }
 
+@Immutable
+internal data class WorkspaceSnapshot(
+    val subjectsWithStats: List<SubjectWithStats>,
+    val subjects: List<Subject>,
+    val subjectsById: Map<String, Subject>,
+    val scheduleBlocks: List<ScheduleBlock>,
+    val scheduleOverrides: List<ScheduleOverride>,
+    val assignments: List<Assignment>,
+    val notes: List<Note>,
+    val attachments: List<Attachment>,
+    val attachmentLinks: List<AttachmentLink>,
+    val attachmentsById: Map<String, Attachment>,
+    val attachmentsByTarget: Map<Pair<AttachmentTargetType, String>, List<Attachment>>,
+    val noteAttachmentCountById: Map<String, Int>,
+    val appSettings: AppSettings
+) {
+    fun attachmentsForTarget(targetType: AttachmentTargetType, targetId: String): List<Attachment> =
+        attachmentsByTarget[targetType to targetId].orEmpty()
+}
+
 /**
  * Root Compose UI shared across Desktop (v1) and Phase 2 Android targets.
  */
 @Composable
 fun BoardBuddyApp(
-    subjectRepository: SubjectRepository,
-    scheduleRepository: ScheduleRepository,
-    assignmentRepository: AssignmentRepository,
-    noteRepository: NoteRepository,
-    attachmentRepository: AttachmentRepository,
-    settingsRepository: SettingsRepository,
+    repositories: BoardBuddyRepositories,
     platformCapabilities: PlatformCapabilities = PlatformCapabilities(),
     initialSettings: AppSettings = AppSettings(),
     initialBannerMessage: String? = null,
@@ -166,14 +183,14 @@ fun BoardBuddyApp(
         BackupRestoreResult.Failure("Backup restore is not supported on this platform.")
     }
 ) {
-    val subjectsWithStats by subjectRepository.observeSubjectsWithStats().collectAsState(initial = emptyList())
-    val scheduleBlocks by scheduleRepository.observeAllBlocks().collectAsState(initial = emptyList())
-    val scheduleOverrides by scheduleRepository.observeAllOverrides().collectAsState(initial = emptyList())
-    val assignments by assignmentRepository.observeAllAssignments().collectAsState(initial = emptyList())
-    val notes by noteRepository.observeAllNotes().collectAsState(initial = emptyList())
-    val attachments by attachmentRepository.observeAllAttachments().collectAsState(initial = emptyList())
-    val attachmentLinks by attachmentRepository.observeAllLinks().collectAsState(initial = emptyList())
-    val appSettings by settingsRepository.observeSettings().collectAsState(initial = initialSettings)
+    val subjectsWithStats by repositories.subjects.observeSubjectsWithStats().collectAsState(initial = emptyList())
+    val scheduleBlocks by repositories.schedule.observeAllBlocks().collectAsState(initial = emptyList())
+    val scheduleOverrides by repositories.schedule.observeAllOverrides().collectAsState(initial = emptyList())
+    val assignments by repositories.assignments.observeAllAssignments().collectAsState(initial = emptyList())
+    val notes by repositories.notes.observeAllNotes().collectAsState(initial = emptyList())
+    val attachments by repositories.attachments.observeAllAttachments().collectAsState(initial = emptyList())
+    val attachmentLinks by repositories.attachments.observeAllLinks().collectAsState(initial = emptyList())
+    val appSettings by repositories.settings.observeSettings().collectAsState(initial = initialSettings)
 
     val subjects = remember(subjectsWithStats) { subjectsWithStats.map { it.subject } }
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
@@ -201,6 +218,37 @@ fun BoardBuddyApp(
             .filter { it.targetType == AttachmentTargetType.NOTE }
             .groupingBy { it.targetId }
             .eachCount()
+    }
+    val workspace = remember(
+        subjectsWithStats,
+        subjects,
+        subjectsById,
+        scheduleBlocks,
+        scheduleOverrides,
+        assignments,
+        notes,
+        attachments,
+        attachmentLinks,
+        attachmentsById,
+        attachmentsByTarget,
+        noteAttachmentCountById,
+        appSettings
+    ) {
+        WorkspaceSnapshot(
+            subjectsWithStats = subjectsWithStats,
+            subjects = subjects,
+            subjectsById = subjectsById,
+            scheduleBlocks = scheduleBlocks,
+            scheduleOverrides = scheduleOverrides,
+            assignments = assignments,
+            notes = notes,
+            attachments = attachments,
+            attachmentLinks = attachmentLinks,
+            attachmentsById = attachmentsById,
+            attachmentsByTarget = attachmentsByTarget,
+            noteAttachmentCountById = noteAttachmentCountById,
+            appSettings = appSettings
+        )
     }
 
     val coroutineScope = rememberCoroutineScope()
@@ -321,20 +369,17 @@ fun BoardBuddyApp(
     fun toggleAssignmentDone(assignment: Assignment) {
         coroutineScope.launchSafely(snackbarHostState, "Failed to update assignment") {
             val nextStatus = AssignmentEngine.toggleDoneStatus(assignment.status)
-            assignmentRepository.updateAssignmentStatus(assignment.id, nextStatus)
+            repositories.assignments.updateAssignmentStatus(assignment.id, nextStatus)
             onReminderDataChanged()
         }
     }
-
-    fun attachmentsForTarget(targetType: AttachmentTargetType, targetId: String): List<Attachment> =
-        attachmentsByTarget[targetType to targetId].orEmpty()
 
     suspend fun importPathsForTarget(
         targetType: AttachmentTargetType,
         targetId: String,
         paths: List<String>
     ): List<AttachmentImportOutcome> = paths.map { path ->
-        attachmentRepository.importAndLinkFile(
+        repositories.attachments.importAndLinkFile(
             sourcePath = path,
             targetType = targetType,
             targetId = targetId
@@ -347,7 +392,7 @@ fun BoardBuddyApp(
         attachment: Attachment
     ) {
         coroutineScope.launchSafely(snackbarHostState, "Failed to remove attachment") {
-            attachmentRepository.unlinkAttachment(attachment.id, targetType, targetId)
+            repositories.attachments.unlinkAttachment(attachment.id, targetType, targetId)
             snackbarHostState.showSnackbar("Removed ${attachment.originalName}")
         }
     }
@@ -432,28 +477,20 @@ fun BoardBuddyApp(
 
                 val toggleThemeMode: () -> Unit = {
                     coroutineScope.launchSafely(snackbarHostState, "Failed to update theme") {
-                        settingsRepository.updateSettings { it.copy(themeMode = it.themeMode.toggled()) }
+                        repositories.settings.updateSettings { it.copy(themeMode = it.themeMode.toggled()) }
                     }
                 }
 
                 val mainWorkspaceContent: @Composable () -> Unit = {
                     BoardBuddyWorkspaceContent(
                         selectedDestination = selectedDestination,
-                        subjectsWithStats = subjectsWithStats,
-                        subjects = subjects,
-                        scheduleBlocks = scheduleBlocks,
-                        scheduleOverrides = scheduleOverrides,
-                        assignments = assignments,
-                        notes = notes,
-                        noteAttachmentCountById = noteAttachmentCountById,
-                        appSettings = appSettings,
+                        workspace = workspace,
                         platformCapabilities = platformCapabilities,
                         today = today,
                         currentMinute = currentMinute,
                         whiteboardState = whiteboardState,
                         isOverlayOpen = showQuickSearch || lightboxAttachment != null || !slideOverStack.isEmpty,
-                        scheduleRepository = scheduleRepository,
-                        settingsRepository = settingsRepository,
+                        repositories = repositories,
                         coroutineScope = coroutineScope,
                         snackbarHostState = snackbarHostState,
                         onSelectDestination = { selectedDestination = it },
@@ -474,25 +511,12 @@ fun BoardBuddyApp(
                     BoardBuddySlideOverContent(
                         layer = layer,
                         depthIndex = depthIndex,
-                        subjectsWithStats = subjectsWithStats,
-                        subjects = subjects,
-                        subjectsById = subjectsById,
-                        scheduleBlocks = scheduleBlocks,
-                        scheduleOverrides = scheduleOverrides,
-                        assignments = assignments,
-                        notes = notes,
-                        noteAttachmentCountById = noteAttachmentCountById,
-                        appSettings = appSettings,
+                        workspace = workspace,
                         today = today,
                         currentMinute = currentMinute,
-                        subjectRepository = subjectRepository,
-                        scheduleRepository = scheduleRepository,
-                        assignmentRepository = assignmentRepository,
-                        noteRepository = noteRepository,
-                        attachmentRepository = attachmentRepository,
+                        repositories = repositories,
                         coroutineScope = coroutineScope,
                         snackbarHostState = snackbarHostState,
-                        attachmentsForTarget = ::attachmentsForTarget,
                         importPathsForTarget = ::importPathsForTarget,
                         removeAttachmentFromTarget = ::removeAttachmentFromTarget,
                         onToggleAssignmentDone = ::toggleAssignmentDone,
@@ -608,10 +632,9 @@ fun BoardBuddyApp(
                             showQuickSearch = false
                             handleQuickSearchResult(
                                 result = result,
-                                attachmentsById = attachmentsById,
-                                scheduleBlocks = scheduleBlocks,
+                                workspace = workspace,
                                 today = today,
-                                resolveAttachmentPath = attachmentRepository::resolveAttachmentPath,
+                                resolveAttachmentPath = repositories.attachments::resolveAttachmentPath,
                                 coroutineScope = coroutineScope,
                                 snackbarHostState = snackbarHostState,
                                 onSelectDestination = { selectedDestination = it },
@@ -625,7 +648,7 @@ fun BoardBuddyApp(
                 lightboxAttachment?.let { att ->
                     ImageLightboxDialog(
                         attachment = att,
-                        path = attachmentRepository.resolveAttachmentPath(att),
+                        path = repositories.attachments.resolveAttachmentPath(att),
                         onDismiss = { lightboxAttachment = null }
                     )
                 }

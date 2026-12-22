@@ -2,24 +2,17 @@ package com.boardbuddy.ui
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import com.boardbuddy.data.ScheduleRepository
-import com.boardbuddy.data.SettingsRepository
-import com.boardbuddy.model.AppSettings
+import com.boardbuddy.data.BoardBuddyRepositories
 import com.boardbuddy.model.Assignment
 import com.boardbuddy.model.Attachment
 import com.boardbuddy.model.AttachmentTargetType
 import com.boardbuddy.model.BackupExportResult
 import com.boardbuddy.model.BackupRestoreResult
 import com.boardbuddy.model.NavDestination
-import com.boardbuddy.model.Note
 import com.boardbuddy.model.PlatformCapabilities
-import com.boardbuddy.model.ScheduleBlock
-import com.boardbuddy.model.ScheduleEngine
-import com.boardbuddy.model.ScheduleOverride
 import com.boardbuddy.model.QuickSearchResult
+import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.SearchResultKind
-import com.boardbuddy.model.Subject
-import com.boardbuddy.model.SubjectWithStats
 import com.boardbuddy.model.WhiteboardReducer
 import com.boardbuddy.model.WhiteboardState
 import com.boardbuddy.platform.PlatformFiles
@@ -37,21 +30,13 @@ import kotlinx.datetime.LocalDate
 @Composable
 internal fun BoardBuddyWorkspaceContent(
     selectedDestination: NavDestination,
-    subjectsWithStats: List<SubjectWithStats>,
-    subjects: List<Subject>,
-    scheduleBlocks: List<ScheduleBlock>,
-    scheduleOverrides: List<ScheduleOverride>,
-    assignments: List<Assignment>,
-    notes: List<Note>,
-    noteAttachmentCountById: Map<String, Int>,
-    appSettings: AppSettings,
+    workspace: WorkspaceSnapshot,
     platformCapabilities: PlatformCapabilities,
     today: LocalDate,
     currentMinute: Int,
     whiteboardState: WhiteboardState,
     isOverlayOpen: Boolean,
-    scheduleRepository: ScheduleRepository,
-    settingsRepository: SettingsRepository,
+    repositories: BoardBuddyRepositories,
     coroutineScope: CoroutineScope,
     snackbarHostState: SnackbarHostState,
     onSelectDestination: (NavDestination) -> Unit,
@@ -68,10 +53,10 @@ internal fun BoardBuddyWorkspaceContent(
 ) {
     when (selectedDestination) {
         NavDestination.TODAY -> TodayScreen(
-            blocks = scheduleBlocks,
-            overrides = scheduleOverrides,
-            assignments = assignments,
-            subjects = subjects,
+            blocks = workspace.scheduleBlocks,
+            overrides = workspace.scheduleOverrides,
+            assignments = workspace.assignments,
+            subjects = workspace.subjects,
             today = today,
             currentMinute = currentMinute,
             onOpenScheduleInstance = { instance ->
@@ -125,7 +110,7 @@ internal fun BoardBuddyWorkspaceContent(
         )
 
         NavDestination.SUBJECTS -> SubjectsScreen(
-            subjects = subjectsWithStats,
+            subjects = workspace.subjectsWithStats,
             onOpenSubject = { subjectId ->
                 onSetSlideOverStack(
                     SlideOverStack.single(BoardBuddySlideOver.SubjectDetail(subjectId))
@@ -139,9 +124,9 @@ internal fun BoardBuddyWorkspaceContent(
         )
 
         NavDestination.SCHEDULE -> ScheduleScreen(
-            blocks = scheduleBlocks,
-            overrides = scheduleOverrides,
-            subjects = subjects,
+            blocks = workspace.scheduleBlocks,
+            overrides = workspace.scheduleOverrides,
+            subjects = workspace.subjects,
             today = today,
             currentMinute = currentMinute,
             onOpenInstance = { instance ->
@@ -169,7 +154,7 @@ internal fun BoardBuddyWorkspaceContent(
             },
             onRestoreOccurrence = { blockId, occurrenceDate ->
                 coroutineScope.launchSafely(snackbarHostState, "Failed to restore session") {
-                    val restored = scheduleRepository.restoreOccurrence(blockId, occurrenceDate)
+                    val restored = repositories.schedule.restoreOccurrence(blockId, occurrenceDate)
                     if (restored) {
                         onReminderDataChanged()
                         snackbarHostState.showSnackbar("Session restored")
@@ -179,8 +164,8 @@ internal fun BoardBuddyWorkspaceContent(
         )
 
         NavDestination.DEADLINES -> DeadlinesScreen(
-            assignments = assignments,
-            subjects = subjects,
+            assignments = workspace.assignments,
+            subjects = workspace.subjects,
             today = today,
             currentMinute = currentMinute,
             onOpenAssignment = { assignmentId ->
@@ -199,11 +184,11 @@ internal fun BoardBuddyWorkspaceContent(
         )
 
         NavDestination.NOTES -> NotesScreen(
-            notes = notes,
-            subjects = subjects,
-            assignments = assignments,
-            scheduleBlocks = scheduleBlocks,
-            noteAttachmentCountById = noteAttachmentCountById,
+            notes = workspace.notes,
+            subjects = workspace.subjects,
+            assignments = workspace.assignments,
+            scheduleBlocks = workspace.scheduleBlocks,
+            noteAttachmentCountById = workspace.noteAttachmentCountById,
             onOpenNote = { noteId ->
                 onSetSlideOverStack(
                     SlideOverStack.single(BoardBuddySlideOver.NoteEditor(noteId = noteId))
@@ -251,11 +236,11 @@ internal fun BoardBuddyWorkspaceContent(
         )
 
         NavDestination.SETTINGS -> SettingsScreen(
-            settings = appSettings,
+            settings = workspace.appSettings,
             platformCapabilities = platformCapabilities,
             onUpdateSettings = { transform ->
                 coroutineScope.launchSafely(snackbarHostState, "Failed to update settings") {
-                    settingsRepository.updateSettings(transform)
+                    repositories.settings.updateSettings(transform)
                     onReminderDataChanged()
                 }
             },
@@ -278,8 +263,7 @@ internal fun BoardBuddyWorkspaceContent(
 
 internal fun handleQuickSearchResult(
     result: QuickSearchResult,
-    attachmentsById: Map<String, Attachment>,
-    scheduleBlocks: List<ScheduleBlock>,
+    workspace: WorkspaceSnapshot,
     today: LocalDate,
     resolveAttachmentPath: (Attachment) -> String,
     coroutineScope: CoroutineScope,
@@ -302,7 +286,7 @@ internal fun handleQuickSearchResult(
             onSetSlideOverStack(SlideOverStack.single(BoardBuddySlideOver.NoteEditor(noteId = result.id)))
         }
         SearchResultKind.ATTACHMENT -> {
-            val att = attachmentsById[result.id]
+            val att = workspace.attachmentsById[result.id]
             if (att != null && att.isImage) {
                 onOpenLightbox(att)
             } else {
@@ -321,7 +305,7 @@ internal fun handleQuickSearchResult(
                     }
                     AttachmentTargetType.SCHEDULE_BLOCK -> if (result.linkedTargetId != null) {
                         onSelectDestination(NavDestination.SCHEDULE)
-                        val blk = scheduleBlocks.firstOrNull { it.id == result.linkedTargetId }
+                        val blk = workspace.scheduleBlocks.firstOrNull { it.id == result.linkedTargetId }
                         val occDate = if (blk != null && !blk.isRecurring && blk.specificDate != null) {
                             blk.specificDate
                         } else if (blk != null && blk.dayOfWeek != null) {

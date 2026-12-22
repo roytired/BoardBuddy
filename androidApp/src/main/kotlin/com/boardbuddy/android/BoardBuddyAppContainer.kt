@@ -1,19 +1,8 @@
 package com.boardbuddy.android
 
 import app.cash.sqldelight.db.SqlDriver
-import com.boardbuddy.data.AssignmentRepository
-import com.boardbuddy.data.AttachmentRepository
 import com.boardbuddy.data.BackupService
-import com.boardbuddy.data.NoteRepository
-import com.boardbuddy.data.ScheduleRepository
-import com.boardbuddy.data.SettingsRepository
-import com.boardbuddy.data.SqlDelightAssignmentRepository
-import com.boardbuddy.data.SqlDelightAttachmentRepository
-import com.boardbuddy.data.SqlDelightNoteRepository
-import com.boardbuddy.data.SqlDelightScheduleRepository
-import com.boardbuddy.data.SqlDelightSettingsRepository
-import com.boardbuddy.data.SqlDelightSubjectRepository
-import com.boardbuddy.data.SubjectRepository
+import com.boardbuddy.data.BoardBuddyRepositories
 import com.boardbuddy.db.BoardBuddyDatabase
 import com.boardbuddy.model.AppSettings
 import com.boardbuddy.model.BackupExportResult
@@ -49,12 +38,7 @@ class BoardBuddyAppContainer(
         val driver: SqlDriver,
         val database: BoardBuddyDatabase,
         val writeMutex: Mutex,
-        val subjectRepository: SubjectRepository,
-        val scheduleRepository: ScheduleRepository,
-        val assignmentRepository: AssignmentRepository,
-        val noteRepository: NoteRepository,
-        val attachmentRepository: AttachmentRepository,
-        val settingsRepository: SettingsRepository
+        val repositories: BoardBuddyRepositories
     )
 
     val reminderScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
@@ -112,7 +96,7 @@ class BoardBuddyAppContainer(
                 )
             }
             if (result is BackupExportResult.Success) {
-                currentSession.settingsRepository.recordBackupTimestamp(PlatformUtil.currentTimeMillis())
+                currentSession.repositories.settings.recordBackupTimestamp(PlatformUtil.currentTimeMillis())
             }
             result
         }
@@ -194,16 +178,11 @@ class BoardBuddyAppContainer(
             driver = driver,
             database = database,
             writeMutex = writeMutex,
-            subjectRepository = SqlDelightSubjectRepository(database, writeMutex = writeMutex),
-            scheduleRepository = SqlDelightScheduleRepository(database, writeMutex = writeMutex),
-            assignmentRepository = SqlDelightAssignmentRepository(database, writeMutex = writeMutex),
-            noteRepository = SqlDelightNoteRepository(database, writeMutex = writeMutex),
-            attachmentRepository = SqlDelightAttachmentRepository(
+            repositories = BoardBuddyRepositories.fromDatabase(
                 database = database,
                 attachmentsDir = AppPaths.attachmentsDir,
                 writeMutex = writeMutex
-            ),
-            settingsRepository = SqlDelightSettingsRepository(database, writeMutex = writeMutex)
+            )
         )
     }
 }

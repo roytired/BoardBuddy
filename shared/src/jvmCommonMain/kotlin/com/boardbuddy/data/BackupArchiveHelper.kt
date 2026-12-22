@@ -14,7 +14,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-internal object AndroidBackupArchiveHelper {
+internal object BackupArchiveHelper {
 
     private val json = Json {
         prettyPrint = true
@@ -319,7 +319,7 @@ internal object AndroidBackupArchiveHelper {
         }
     }
 
-    private fun defaultCopyDbToRollback(liveDb: File, rollbackDb: File) {
+    internal fun defaultCopyDbToRollback(liveDb: File, rollbackDb: File) {
         liveDb.copyTo(rollbackDb, overwrite = true)
         val liveWal = File(liveDb.absolutePath + "-wal")
         if (liveWal.exists() && liveWal.isFile && liveWal.length() > 0L) {
@@ -327,11 +327,11 @@ internal object AndroidBackupArchiveHelper {
         }
     }
 
-    private fun defaultCopyAttachmentsToRollback(liveAttachments: File, rollbackAttachments: File) {
+    internal fun defaultCopyAttachmentsToRollback(liveAttachments: File, rollbackAttachments: File) {
         liveAttachments.copyRecursively(rollbackAttachments, overwrite = true)
     }
 
-    private fun defaultCopyRestoredAttachments(stagedFiles: List<File>, liveAttachments: File) {
+    internal fun defaultCopyRestoredAttachments(stagedFiles: List<File>, liveAttachments: File) {
         for (attFile in stagedFiles) {
             attFile.copyTo(File(liveAttachments, attFile.name), overwrite = true)
         }

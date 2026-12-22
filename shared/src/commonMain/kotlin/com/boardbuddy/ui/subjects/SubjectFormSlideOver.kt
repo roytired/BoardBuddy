@@ -1,49 +1,25 @@
 package com.boardbuddy.ui.subjects
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.model.SubjectDraft
 import com.boardbuddy.model.SubjectValidationErrors
 import com.boardbuddy.model.SubjectValidator
+import com.boardbuddy.ui.components.SlideOverFormScaffold
 import com.boardbuddy.ui.components.SubjectColorSwatchPicker
-import com.boardbuddy.ui.icons.BoardBuddyIcons
-import com.boardbuddy.ui.theme.BoardBuddyColors
-import com.boardbuddy.ui.theme.BoardBuddyWindowSize
-import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 import kotlinx.coroutines.launch
 
 /**
@@ -99,203 +75,120 @@ fun SubjectFormSlideOver(
 
     val headerAccent = SubjectColorPalette.parseHexColor(colorHex)
 
-    val isCompactForm = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
-    val formHPad = if (isCompactForm) 16.dp else 24.dp
+    SlideOverFormScaffold(
+        accentColor = headerAccent,
+        title = if (existingSubject == null) "New Subject" else "Edit Subject",
+        subtitle = if (existingSubject == null) "Add a course to your offline planner" else "Update course details",
+        showBackButton = isStackedLayer,
+        backContentDescription = "Back to subject details",
+        closeContentDescription = "Close form",
+        onClose = onCancel,
+        saveLabel = when {
+            isSaving -> "Saving..."
+            existingSubject == null -> "Save Subject"
+            else -> "Save Changes"
+        },
+        saveEnabled = !isSaving,
+        onSave = {
+            if (isSaving) return@SlideOverFormScaffold
+            attemptedSubmit = true
+            val draft = currentDraft()
+            val validation = SubjectValidator.validate(draft)
+            errors = validation
+            if (validation.isValid) {
+                isSaving = true
+                coroutineScope.launch {
+                    try {
+                        onSave(draft.normalized())
+                    } finally {
+                        isSaving = false
+                    }
+                }
+            }
+        }
+    ) {
+        OutlinedTextField(
+            value = code,
+            onValueChange = {
+                code = it
+                revalidateIfNeeded(currentDraft().copy(code = it))
+            },
+            label = { Text("Course Code *") },
+            placeholder = { Text("e.g., CS 101") },
+            singleLine = true,
+            isError = errors.codeError != null,
+            supportingText = errors.codeError?.let { msg -> { Text(msg) } },
+            modifier = Modifier.fillMaxWidth()
+        )
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .background(headerAccent)
+        OutlinedTextField(
+            value = name,
+            onValueChange = {
+                name = it
+                revalidateIfNeeded(currentDraft().copy(name = it))
+            },
+            label = { Text("Subject Name *") },
+            placeholder = { Text("e.g., Data Structures & Algorithms") },
+            singleLine = true,
+            isError = errors.nameError != null,
+            supportingText = errors.nameError?.let { msg -> { Text(msg) } },
+            modifier = Modifier.fillMaxWidth()
         )
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = formHPad, vertical = if (isCompactForm) 14.dp else 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            OutlinedTextField(
+                value = instructor,
+                onValueChange = {
+                    instructor = it
+                    revalidateIfNeeded(currentDraft().copy(instructor = it))
+                },
+                label = { Text("Instructor") },
+                placeholder = { Text("e.g., Prof. Reyes") },
+                singleLine = true,
+                isError = errors.instructorError != null,
+                supportingText = errors.instructorError?.let { msg -> { Text(msg) } },
                 modifier = Modifier.weight(1f)
-            ) {
-                if (isStackedLayer) {
-                    IconButton(onClick = onCancel) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.ArrowBack,
-                            contentDescription = "Back to subject details"
-                        )
-                    }
-                }
-                Column {
-                    Text(
-                        text = if (existingSubject == null) "New Subject" else "Edit Subject",
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (existingSubject == null) "Add a course to your offline planner" else "Update course details",
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            )
 
-            IconButton(onClick = onCancel) {
-                Icon(
-                    imageVector = BoardBuddyIcons.Close,
-                    contentDescription = "Close form"
-                )
-            }
-        }
-
-        HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(formHPad),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
             OutlinedTextField(
-                value = code,
+                value = room,
                 onValueChange = {
-                    code = it
-                    revalidateIfNeeded(currentDraft().copy(code = it))
+                    room = it
+                    revalidateIfNeeded(currentDraft().copy(room = it))
                 },
-                label = { Text("Course Code *") },
-                placeholder = { Text("e.g., CS 101") },
+                label = { Text("Room / Building") },
+                placeholder = { Text("e.g., Lab 302") },
                 singleLine = true,
-                isError = errors.codeError != null,
-                supportingText = errors.codeError?.let { msg -> { Text(msg) } },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = name,
-                onValueChange = {
-                    name = it
-                    revalidateIfNeeded(currentDraft().copy(name = it))
-                },
-                label = { Text("Subject Name *") },
-                placeholder = { Text("e.g., Data Structures & Algorithms") },
-                singleLine = true,
-                isError = errors.nameError != null,
-                supportingText = errors.nameError?.let { msg -> { Text(msg) } },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedTextField(
-                    value = instructor,
-                    onValueChange = {
-                        instructor = it
-                        revalidateIfNeeded(currentDraft().copy(instructor = it))
-                    },
-                    label = { Text("Instructor") },
-                    placeholder = { Text("e.g., Prof. Reyes") },
-                    singleLine = true,
-                    isError = errors.instructorError != null,
-                    supportingText = errors.instructorError?.let { msg -> { Text(msg) } },
-                    modifier = Modifier.weight(1f)
-                )
-
-                OutlinedTextField(
-                    value = room,
-                    onValueChange = {
-                        room = it
-                        revalidateIfNeeded(currentDraft().copy(room = it))
-                    },
-                    label = { Text("Room / Building") },
-                    placeholder = { Text("e.g., Lab 302") },
-                    singleLine = true,
-                    isError = errors.roomError != null,
-                    supportingText = errors.roomError?.let { msg -> { Text(msg) } },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            SubjectColorSwatchPicker(
-                label = "Course Accent Color",
-                selectedHex = colorHex,
-                onSelectHex = { colorHex = it },
-                swatchSize = 34.dp,
-                checkIconSize = 16.dp
-            )
-
-            OutlinedTextField(
-                value = description,
-                onValueChange = {
-                    description = it
-                    revalidateIfNeeded(currentDraft().copy(description = it))
-                },
-                label = { Text("Description / Syllabus Notes") },
-                placeholder = { Text("Optional details, grading breakdown, or textbook info...") },
-                minLines = 3,
-                maxLines = 6,
-                isError = errors.descriptionError != null,
-                supportingText = errors.descriptionError?.let { msg -> { Text(msg) } },
-                modifier = Modifier.fillMaxWidth()
+                isError = errors.roomError != null,
+                supportingText = errors.roomError?.let { msg -> { Text(msg) } },
+                modifier = Modifier.weight(1f)
             )
         }
 
-        HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
+        SubjectColorSwatchPicker(
+            label = "Course Accent Color",
+            selectedHex = colorHex,
+            onSelectHex = { colorHex = it },
+            swatchSize = 34.dp,
+            checkIconSize = 16.dp
+        )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = onCancel) {
-                Text("Cancel")
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Button(
-                enabled = !isSaving,
-                onClick = {
-                    if (isSaving) return@Button
-                    attemptedSubmit = true
-                    val draft = currentDraft()
-                    val validation = SubjectValidator.validate(draft)
-                    errors = validation
-                    if (validation.isValid) {
-                        isSaving = true
-                        coroutineScope.launch {
-                            try {
-                                onSave(draft.normalized())
-                            } finally {
-                                isSaving = false
-                            }
-                        }
-                    }
-                },
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = BoardBuddyColors.BrandPrimary,
-                    contentColor = BoardBuddyColors.OnBrandPrimary
-                )
-            ) {
-                Text(
-                    text = when {
-                        isSaving -> "Saving..."
-                        existingSubject == null -> "Save Subject"
-                        else -> "Save Changes"
-                    },
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
+        OutlinedTextField(
+            value = description,
+            onValueChange = {
+                description = it
+                revalidateIfNeeded(currentDraft().copy(description = it))
+            },
+            label = { Text("Description / Syllabus Notes") },
+            placeholder = { Text("Optional details, grading breakdown, or textbook info...") },
+            minLines = 3,
+            maxLines = 6,
+            isError = errors.descriptionError != null,
+            supportingText = errors.descriptionError?.let { msg -> { Text(msg) } },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }

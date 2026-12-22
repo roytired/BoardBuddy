@@ -1,42 +1,23 @@
 package com.boardbuddy.ui.schedule
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.boardbuddy.model.ScheduleBlock
 import com.boardbuddy.model.ScheduleBlockDraft
@@ -47,12 +28,10 @@ import com.boardbuddy.model.ScheduleValidator
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.ui.components.SlideOverFormScaffold
 import com.boardbuddy.ui.components.SubjectChipSelector
 import com.boardbuddy.ui.components.SubjectColorSwatchPicker
-import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
-import com.boardbuddy.ui.theme.BoardBuddyWindowSize
-import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
@@ -204,301 +183,216 @@ fun ScheduleBlockFormSlideOver(
 
     val headerAccent = SubjectColorPalette.parseHexColor(colorHex)
 
-    val isCompactForm = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
-    val formHPad = if (isCompactForm) 16.dp else 24.dp
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .background(headerAccent)
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = formHPad, vertical = if (isCompactForm) 14.dp else 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                if (isStackedLayer) {
-                    IconButton(onClick = onCancel) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.ArrowBack,
-                            contentDescription = "Back"
-                        )
+    SlideOverFormScaffold(
+        accentColor = headerAccent,
+        title = if (existingBlock == null) "New Schedule Block" else "Edit Schedule Block",
+        subtitle = if (isRecurring) "Repeats every week on the selected day" else "Single dated event or study session",
+        showBackButton = isStackedLayer,
+        onClose = onCancel,
+        saveLabel = when {
+            isSaving -> "Saving..."
+            existingBlock == null -> "Save Block"
+            else -> "Save Changes"
+        },
+        saveEnabled = !isSaving,
+        onSave = {
+            if (isSaving) return@SlideOverFormScaffold
+            attemptedSubmit = true
+            val draft = currentDraft()
+            val validation = ScheduleValidator.validateBlock(draft)
+            errors = validation
+            if (validation.isValid) {
+                isSaving = true
+                coroutineScope.launch {
+                    try {
+                        onSave(draft.normalized())
+                    } finally {
+                        isSaving = false
                     }
                 }
-                Column {
-                    Text(
-                        text = if (existingBlock == null) "New Schedule Block" else "Edit Schedule Block",
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (isRecurring) "Repeats every week on the selected day" else "Single dated event or study session",
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
-
-            IconButton(onClick = onCancel) {
-                Icon(
-                    imageVector = BoardBuddyIcons.Close,
-                    contentDescription = "Close"
+        }
+    ) {
+        // Block Type Toggle
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Schedule Type", style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = isRecurring,
+                    onClick = {
+                        isRecurring = true
+                        revalidateIfNeeded(currentDraft().copy(isRecurring = true, dayOfWeek = dayOfWeek))
+                    },
+                    label = { Text("Weekly Recurring") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
+                        selectedLabelColor = BoardBuddyColors.BrandPrimary
+                    )
+                )
+                FilterChip(
+                    selected = !isRecurring,
+                    onClick = {
+                        isRecurring = false
+                        revalidateIfNeeded(currentDraft().copy(isRecurring = false))
+                    },
+                    label = { Text("One-Off Block") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
+                        selectedLabelColor = BoardBuddyColors.BrandPrimary
+                    )
                 )
             }
         }
 
-        HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(formHPad),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Block Type Toggle
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Schedule Type", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = isRecurring,
-                        onClick = {
-                            isRecurring = true
-                            revalidateIfNeeded(currentDraft().copy(isRecurring = true, dayOfWeek = dayOfWeek))
-                        },
-                        label = { Text("Weekly Recurring") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                            selectedLabelColor = BoardBuddyColors.BrandPrimary
-                        )
-                    )
-                    FilterChip(
-                        selected = !isRecurring,
-                        onClick = {
-                            isRecurring = false
-                            revalidateIfNeeded(currentDraft().copy(isRecurring = false))
-                        },
-                        label = { Text("One-Off Block") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                            selectedLabelColor = BoardBuddyColors.BrandPrimary
-                        )
-                    )
-                }
-            }
-
-            // Linked Subject Picker
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Linked Subject (Optional)", style = MaterialTheme.typography.labelLarge)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    SubjectChipSelector(
-                        subjects = subjects,
-                        selectedSubjectId = subjectId,
-                        nullOptionLabel = "None (Custom)",
-                        onSelectNull = { subjectId = null },
-                        onSelectSubject = { subj ->
-                            subjectId = subj.id
-                            colorHex = subj.colorHex
-                            if (title.isBlank()) title = "${subj.code} Lecture"
-                            if (location.isBlank() && subj.room.isNotBlank()) location = subj.room
-                        }
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = title,
-                onValueChange = {
-                    title = it
-                    revalidateIfNeeded(currentDraft().copy(title = it))
-                },
-                label = { Text("Session Title *") },
-                placeholder = { Text("e.g., CS 101 Lecture or Midterm Review") },
-                singleLine = true,
-                isError = errors.titleError != null,
-                supportingText = errors.titleError?.let { msg -> { Text(msg) } },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = location,
-                onValueChange = {
-                    location = it
-                    revalidateIfNeeded(currentDraft().copy(location = it))
-                },
-                label = { Text("Room / Location") },
-                placeholder = { Text("e.g., Room 302 or Library") },
-                singleLine = true,
-                isError = errors.locationError != null,
-                supportingText = errors.locationError?.let { msg -> { Text(msg) } },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            if (isRecurring) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Day of Week *", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        (1..7).forEach { day ->
-                            FilterChip(
-                                selected = dayOfWeek == day,
-                                onClick = {
-                                    dayOfWeek = day
-                                    revalidateIfNeeded(currentDraft().copy(dayOfWeek = day))
-                                },
-                                label = { Text(ScheduleEngine.dayOfWeekShortLabel(day)) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                                    selectedLabelColor = BoardBuddyColors.BrandPrimary
-                                )
-                            )
-                        }
-                    }
-                }
-            } else {
-                DateStepperSection(
-                    label = "Date (YYYY-MM-DD) *",
-                    dateText = dateText,
-                    parsedDate = parsedDate,
-                    errorText = errors.dayOrDateError,
-                    today = today,
-                    onDateTextChange = {
-                        dateText = it
-                        revalidateIfNeeded(currentDraft(specificDateRaw = it))
+        // Linked Subject Picker
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Linked Subject (Optional)", style = MaterialTheme.typography.labelLarge)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                SubjectChipSelector(
+                    subjects = subjects,
+                    selectedSubjectId = subjectId,
+                    nullOptionLabel = "None (Custom)",
+                    onSelectNull = { subjectId = null },
+                    onSelectSubject = { subj ->
+                        subjectId = subj.id
+                        colorHex = subj.colorHex
+                        if (title.isBlank()) title = "${subj.code} Lecture"
+                        if (location.isBlank() && subj.room.isNotBlank()) location = subj.room
                     }
                 )
             }
+        }
 
-            TimeRangeNudgeEditor(
-                startMinute = startMinute,
-                endMinute = endMinute,
-                errorText = errors.timeError,
-                onRangeChange = { newStart, newEnd ->
-                    startMinute = newStart
-                    endMinute = newEnd
-                    revalidateIfNeeded(currentDraft().copy(startMinute = newStart, endMinute = newEnd))
-                }
-            )
+        OutlinedTextField(
+            value = title,
+            onValueChange = {
+                title = it
+                revalidateIfNeeded(currentDraft().copy(title = it))
+            },
+            label = { Text("Session Title *") },
+            placeholder = { Text("e.g., CS 101 Lecture or Midterm Review") },
+            singleLine = true,
+            isError = errors.titleError != null,
+            supportingText = errors.titleError?.let { msg -> { Text(msg) } },
+            modifier = Modifier.fillMaxWidth()
+        )
 
-            if (overlapWarningText != null) {
-                OverlapWarningBanner(summary = overlapWarningText)
-            }
+        OutlinedTextField(
+            value = location,
+            onValueChange = {
+                location = it
+                revalidateIfNeeded(currentDraft().copy(location = it))
+            },
+            label = { Text("Room / Location") },
+            placeholder = { Text("e.g., Room 302 or Library") },
+            singleLine = true,
+            isError = errors.locationError != null,
+            supportingText = errors.locationError?.let { msg -> { Text(msg) } },
+            modifier = Modifier.fillMaxWidth()
+        )
 
-            // Accent Color Picker
-            SubjectColorSwatchPicker(
-                label = "Block Color",
-                selectedHex = colorHex,
-                onSelectHex = { colorHex = it },
-                swatchSize = 32.dp,
-                checkIconSize = 15.dp
-            )
-
-            // Reminder Offset Selector
+        if (isRecurring) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Reminder", style = MaterialTheme.typography.labelLarge)
+                Text("Day of Week *", style = MaterialTheme.typography.labelLarge)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    val defaultShort = if (defaultClassReminderMinutes == 60) "1h" else "${defaultClassReminderMinutes}m"
-                    val options = listOf<Pair<String, Int?>>(
-                        "Default ($defaultShort)" to null,
-                        "5m before" to 5,
-                        "10m before" to 10,
-                        "30m before" to 30,
-                        "1h before" to 60
-                    )
-                    options.forEach { (label, mins) ->
-                        val selected = !reminderMuted && reminderMinutesBefore == mins
+                    (1..7).forEach { day ->
                         FilterChip(
-                            selected = selected,
+                            selected = dayOfWeek == day,
                             onClick = {
-                                reminderMuted = false
-                                reminderMinutesBefore = mins
+                                dayOfWeek = day
+                                revalidateIfNeeded(currentDraft().copy(dayOfWeek = day))
                             },
-                            label = { Text(label) },
+                            label = { Text(ScheduleEngine.dayOfWeekShortLabel(day)) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
                                 selectedLabelColor = BoardBuddyColors.BrandPrimary
                             )
                         )
                     }
+                }
+            }
+        } else {
+            DateStepperSection(
+                label = "Date (YYYY-MM-DD) *",
+                dateText = dateText,
+                parsedDate = parsedDate,
+                errorText = errors.dayOrDateError,
+                today = today,
+                onDateTextChange = {
+                    dateText = it
+                    revalidateIfNeeded(currentDraft(specificDateRaw = it))
+                }
+            )
+        }
+
+        TimeRangeNudgeEditor(
+            startMinute = startMinute,
+            endMinute = endMinute,
+            errorText = errors.timeError,
+            onRangeChange = { newStart, newEnd ->
+                startMinute = newStart
+                endMinute = newEnd
+                revalidateIfNeeded(currentDraft().copy(startMinute = newStart, endMinute = newEnd))
+            }
+        )
+
+        if (overlapWarningText != null) {
+            OverlapWarningBanner(summary = overlapWarningText)
+        }
+
+        // Accent Color Picker
+        SubjectColorSwatchPicker(
+            label = "Block Color",
+            selectedHex = colorHex,
+            onSelectHex = { colorHex = it },
+            swatchSize = 32.dp,
+            checkIconSize = 15.dp
+        )
+
+        // Reminder Offset Selector
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Reminder", style = MaterialTheme.typography.labelLarge)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val defaultShort = if (defaultClassReminderMinutes == 60) "1h" else "${defaultClassReminderMinutes}m"
+                val options = listOf<Pair<String, Int?>>(
+                    "Default ($defaultShort)" to null,
+                    "5m before" to 5,
+                    "10m before" to 10,
+                    "30m before" to 30,
+                    "1h before" to 60
+                )
+                options.forEach { (label, mins) ->
+                    val selected = !reminderMuted && reminderMinutesBefore == mins
                     FilterChip(
-                        selected = reminderMuted,
-                        onClick = { reminderMuted = true },
-                        label = { Text("Muted") },
+                        selected = selected,
+                        onClick = {
+                            reminderMuted = false
+                            reminderMinutesBefore = mins
+                        },
+                        label = { Text(label) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BoardBuddyColors.DangerSoft,
-                            selectedLabelColor = BoardBuddyColors.Danger
+                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
+                            selectedLabelColor = BoardBuddyColors.BrandPrimary
                         )
                     )
                 }
-            }
-        }
-
-        HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = onCancel) {
-                Text("Cancel")
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Button(
-                enabled = !isSaving,
-                onClick = {
-                    if (isSaving) return@Button
-                    attemptedSubmit = true
-                    val draft = currentDraft()
-                    val validation = ScheduleValidator.validateBlock(draft)
-                    errors = validation
-                    if (validation.isValid) {
-                        isSaving = true
-                        coroutineScope.launch {
-                            try {
-                                onSave(draft.normalized())
-                            } finally {
-                                isSaving = false
-                            }
-                        }
-                    }
-                },
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = BoardBuddyColors.BrandPrimary,
-                    contentColor = BoardBuddyColors.OnBrandPrimary
-                )
-            ) {
-                Text(
-                    text = when {
-                        isSaving -> "Saving..."
-                        existingBlock == null -> "Save Block"
-                        else -> "Save Changes"
-                    },
-                    fontWeight = FontWeight.SemiBold
+                FilterChip(
+                    selected = reminderMuted,
+                    onClick = { reminderMuted = true },
+                    label = { Text("Muted") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = BoardBuddyColors.DangerSoft,
+                        selectedLabelColor = BoardBuddyColors.Danger
+                    )
                 )
             }
         }

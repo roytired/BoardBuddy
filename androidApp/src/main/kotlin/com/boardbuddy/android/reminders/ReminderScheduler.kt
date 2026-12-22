@@ -33,15 +33,15 @@ internal suspend fun loadReminderSnapshot(
     session: BoardBuddyAppContainer.DatabaseSession,
     nowZoned: ZonedDateTime = ZonedDateTime.now()
 ): ReminderSnapshot {
-    val subjectsById = session.subjectRepository.observeSubjectsWithStats().first()
+    val subjectsById = session.repositories.subjects.observeSubjectsWithStats().first()
         .map { it.subject }
         .associateBy { it.id }
     return ReminderSnapshot(
         subjectsById = subjectsById,
-        blocks = session.scheduleRepository.observeAllBlocks().first(),
-        overrides = session.scheduleRepository.observeAllOverrides().first(),
-        assignments = session.assignmentRepository.observeAllAssignments().first(),
-        firedKeys = session.settingsRepository.getFiredReminderKeys(),
+        blocks = session.repositories.schedule.observeAllBlocks().first(),
+        overrides = session.repositories.schedule.observeAllOverrides().first(),
+        assignments = session.repositories.assignments.observeAllAssignments().first(),
+        firedKeys = session.repositories.settings.getFiredReminderKeys(),
         nowZoned = nowZoned,
         nowDate = LocalDate(nowZoned.year, nowZoned.monthValue, nowZoned.dayOfMonth),
         nowMinute = nowZoned.hour * 60 + nowZoned.minute
@@ -67,7 +67,7 @@ object ReminderScheduler {
         val app = context.applicationContext as? BoardBuddyApplication ?: return
         val session = app.container.session.value ?: return
 
-        val settings = session.settingsRepository.getSettings()
+        val settings = session.repositories.settings.getSettings()
         if (settings.remindersMuted) {
             WorkManager.getInstance(app).cancelUniqueWork(UNIQUE_REMINDER_WORK).await()
             return

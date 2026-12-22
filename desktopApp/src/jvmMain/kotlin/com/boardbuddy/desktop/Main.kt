@@ -32,12 +32,7 @@ import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import app.cash.sqldelight.db.SqlDriver
 import com.boardbuddy.data.BackupService
-import com.boardbuddy.data.SqlDelightAssignmentRepository
-import com.boardbuddy.data.SqlDelightAttachmentRepository
-import com.boardbuddy.data.SqlDelightNoteRepository
-import com.boardbuddy.data.SqlDelightScheduleRepository
-import com.boardbuddy.data.SqlDelightSettingsRepository
-import com.boardbuddy.data.SqlDelightSubjectRepository
+import com.boardbuddy.data.BoardBuddyRepositories
 import com.boardbuddy.db.BoardBuddyDatabase
 import com.boardbuddy.model.AppSettings
 import com.boardbuddy.model.BackupExportResult
@@ -98,36 +93,21 @@ fun main(args: Array<String>) = application {
         activeDriver?.let { BoardBuddyDatabase(it) }
     }
     val dbWriteMutex = remember(database) { Mutex() }
-    val subjectRepository = remember(database, dbWriteMutex) {
-        database?.let { SqlDelightSubjectRepository(it, writeMutex = dbWriteMutex) }
-    }
-    val scheduleRepository = remember(database, dbWriteMutex) {
-        database?.let { SqlDelightScheduleRepository(it, writeMutex = dbWriteMutex) }
-    }
-    val assignmentRepository = remember(database, dbWriteMutex) {
-        database?.let { SqlDelightAssignmentRepository(it, writeMutex = dbWriteMutex) }
-    }
-    val noteRepository = remember(database, dbWriteMutex) {
-        database?.let { SqlDelightNoteRepository(it, writeMutex = dbWriteMutex) }
-    }
-    val attachmentRepository = remember(database, dbWriteMutex) {
+    val repositories = remember(database, dbWriteMutex) {
         val attachmentsDir = smokeTestAttachmentsDir?.absolutePath ?: AppPaths.attachmentsDir
-        database?.let { SqlDelightAttachmentRepository(it, attachmentsDir, writeMutex = dbWriteMutex) }
-    }
-    val settingsRepository = remember(database, dbWriteMutex) {
-        database?.let { SqlDelightSettingsRepository(it, writeMutex = dbWriteMutex) }
+        database?.let { BoardBuddyRepositories.fromDatabase(it, attachmentsDir, dbWriteMutex) }
     }
 
     var lastKnownSettings by remember { mutableStateOf(AppSettings()) }
-    val observedSettings by remember(settingsRepository) {
-        settingsRepository?.observeSettings() ?: flowOf(lastKnownSettings)
+    val observedSettings by remember(repositories) {
+        repositories?.settings?.observeSettings() ?: flowOf(lastKnownSettings)
     }.collectAsState(initial = lastKnownSettings)
-    LaunchedEffect(settingsRepository, observedSettings) {
-        if (settingsRepository != null) {
+    LaunchedEffect(repositories, observedSettings) {
+        if (repositories != null) {
             lastKnownSettings = observedSettings
         }
     }
-    val settings = if (settingsRepository != null) observedSettings else lastKnownSettings
+    val settings = if (repositories != null) observedSettings else lastKnownSettings
 
     val traySupported = remember { !isSmokeTest && isTraySupported }
     val trayState = rememberTrayState()
@@ -182,7 +162,7 @@ fun main(args: Array<String>) = application {
                 Item(
                     if (settings.remindersMuted) "Resume Reminders" else "Mute Reminders",
                     onClick = {
-                        val repo = settingsRepository ?: return@Item
+                        val repo = repositories?.settings ?: return@Item
                         backgroundScope.launch {
                             runCatching {
                                 repo.updateSettings { it.copy(remindersMuted = !it.remindersMuted) }
@@ -198,11 +178,8 @@ fun main(args: Array<String>) = application {
 
     // Background offline reminder ticker (runs even while minimized to tray)
     if (!isSmokeTest && traySupported) {
-        LaunchedEffect(databaseGeneration, settingsRepository, traySupported) {
-            val subjRepo = subjectRepository ?: return@LaunchedEffect
-            val schedRepo = scheduleRepository ?: return@LaunchedEffect
-            val asgRepo = assignmentRepository ?: return@LaunchedEffect
-            val setRepo = settingsRepository ?: return@LaunchedEffect
+        LaunchedEffect(databaseGeneration, repositories, traySupported) {
+            val repos = repositories ?: return@LaunchedEffect
 
             delay(500L)
             var previousAbsMinute: Long? = null
@@ -215,15 +192,15 @@ fun main(args: Array<String>) = application {
                         if (delta > 5) (delta + 2).coerceAtMost(65) else 5
                     } ?: 5
 
-                    val currentSettings = setRepo.getSettings()
+                    val currentSettings = repos.settings.getSettings()
                     if (!currentSettings.remindersMuted) {
-                        val subjectsById = subjRepo.observeSubjectsWithStats().first()
+                        val subjectsById = repos.subjects.observeSubjectsWithStats().first()
                             .map { it.subject }
                             .associateBy { it.id }
-                        val blocks = schedRepo.observeAllBlocks().first()
-                        val overrides = schedRepo.observeAllOverrides().first()
-                        val assignments = asgRepo.observeAllAssignments().first()
-                        val fired = setRepo.getFiredReminderKeys()
+                        val blocks = repos.schedule.observeAllBlocks().first()
+                        val overrides = repos.schedule.observeAllOverrides().first()
+                        val assignments = repos.assignments.observeAllAssignments().first()
+                        val fired = repos.settings.getFiredReminderKeys()
 
                         val due = ReminderEngine.evaluateDueReminders(
                             blocks = blocks,
@@ -251,7 +228,7 @@ fun main(args: Array<String>) = application {
                                 delay(250L)
                             }
                             if (keys.isNotEmpty()) {
-                                setRepo.recordFiredReminderKeys(keys)
+                                repos.settings.recordFiredReminderKeys(keys)
                             }
                         }
                     }
@@ -309,21 +286,10 @@ fun main(args: Array<String>) = application {
         }
         window.minimumSize = Dimension(960, 640)
 
-        if (subjectRepository != null &&
-            scheduleRepository != null &&
-            assignmentRepository != null &&
-            noteRepository != null &&
-            attachmentRepository != null &&
-            settingsRepository != null
-        ) {
+        if (repositories != null) {
             key(databaseGeneration) {
                 BoardBuddyApp(
-                    subjectRepository = subjectRepository,
-                    scheduleRepository = scheduleRepository,
-                    assignmentRepository = assignmentRepository,
-                    noteRepository = noteRepository,
-                    attachmentRepository = attachmentRepository,
-                    settingsRepository = settingsRepository,
+                    repositories = repositories,
                     platformCapabilities = platformCapabilities,
                     initialSettings = lastKnownSettings,
                     onSendTestNotification = {
@@ -366,7 +332,7 @@ fun main(args: Array<String>) = application {
                                         )
                                     }
                                     if (result is BackupExportResult.Success) {
-                                        settingsRepository.recordBackupTimestamp(PlatformUtil.currentTimeMillis())
+                                        repositories.settings.recordBackupTimestamp(PlatformUtil.currentTimeMillis())
                                     }
                                     result
                                 }

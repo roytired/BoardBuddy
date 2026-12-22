@@ -20,7 +20,7 @@ class ReminderWorker(
             ?: return if (runAttemptCount < 3) Result.retry() else Result.failure()
 
         val nextDelay: Long? = try {
-            val currentSettings = session.settingsRepository.getSettings()
+            val currentSettings = session.repositories.settings.getSettings()
             if (currentSettings.remindersMuted) {
                 return Result.success()
             }
@@ -51,7 +51,7 @@ class ReminderWorker(
 
             if (handledKeys.isNotEmpty()) {
                 withContext(NonCancellable) {
-                    session.settingsRepository.recordFiredReminderKeys(handledKeys)
+                    session.repositories.settings.recordFiredReminderKeys(handledKeys)
                 }
             }
 

@@ -29,6 +29,9 @@ kotlin {
     }
 
     sourceSets {
+        val jvmCommonMain by creating {
+            dependsOn(commonMain.get())
+        }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
@@ -39,18 +42,24 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             api(libs.sqldelight.coroutines.extensions)
         }
-        jvmMain.dependencies {
-            implementation(libs.sqldelight.sqlite.driver)
+        jvmMain {
+            dependsOn(jvmCommonMain)
+            dependencies {
+                implementation(libs.sqldelight.sqlite.driver)
+            }
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
         }
-        androidMain.dependencies {
-            implementation(libs.sqldelight.android.driver)
-            implementation(libs.androidx.core.ktx)
-            implementation(libs.androidx.activity.compose)
-            implementation(libs.androidx.exifinterface)
+        androidMain {
+            dependsOn(jvmCommonMain)
+            dependencies {
+                implementation(libs.sqldelight.android.driver)
+                implementation(libs.androidx.core.ktx)
+                implementation(libs.androidx.activity.compose)
+                implementation(libs.androidx.exifinterface)
+            }
         }
         getByName("androidHostTest").dependencies {
             implementation(kotlin("test"))
