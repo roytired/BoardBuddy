@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 data class BackupManifest(
     val formatVersion: Int = 1,
     val schemaVersion: Long,
-    val appVersion: String = "0.1.0",
+    val appVersion: String = "1.0.0",
     val createdAtEpochMillis: Long,
     val attachmentCount: Int
 )
