@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -26,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.boardbuddy.model.ScheduleEngine
@@ -44,7 +42,8 @@ internal fun DateStepperSection(
     parsedDate: LocalDate?,
     errorText: String?,
     today: LocalDate,
-    onDateTextChange: (String) -> Unit
+    onDateTextChange: (String) -> Unit,
+    quickPresets: List<Pair<String, LocalDate>> = listOf("Today" to today)
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
@@ -84,32 +83,58 @@ internal fun DateStepperSection(
                 Text("+1d", maxLines = 1, softWrap = false)
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            if (errorText != null) {
-                Text(
-                    text = errorText,
-                    color = BoardBuddyColors.Danger,
-                    fontSize = 12.sp,
-                    modifier = Modifier.weight(1f)
-                )
-            } else if (parsedDate != null) {
-                val dayLabel = ScheduleEngine.dayOfWeekFullLabel(ScheduleEngine.isoDayOfWeek(parsedDate))
-                Text(
-                    text = "$dayLabel, ${ScheduleEngine.formatShortDate(parsedDate)}, ${parsedDate.year}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f)
-                )
-            } else {
-                Spacer(modifier = Modifier.weight(1f))
+        if (quickPresets.size > 1) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                quickPresets.forEach { (presetLabel, presetDate) ->
+                    TextButton(onClick = { onDateTextChange(presetDate.toString()) }) {
+                        Text(presetLabel)
+                    }
+                }
             }
-            TextButton(onClick = { onDateTextChange(today.toString()) }) {
-                Text("Today")
+            DateHelperOrErrorText(errorText = errorText, parsedDate = parsedDate)
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                DateHelperOrErrorText(
+                    errorText = errorText,
+                    parsedDate = parsedDate,
+                    modifier = Modifier.weight(1f)
+                )
+                quickPresets.firstOrNull()?.let { (presetLabel, presetDate) ->
+                    TextButton(onClick = { onDateTextChange(presetDate.toString()) }) {
+                        Text(presetLabel)
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun DateHelperOrErrorText(
+    errorText: String?,
+    parsedDate: LocalDate?,
+    modifier: Modifier = Modifier
+) {
+    if (errorText != null) {
+        Text(
+            text = errorText,
+            color = BoardBuddyColors.Danger,
+            fontSize = 12.sp,
+            modifier = modifier
+        )
+    } else if (parsedDate != null) {
+        val dayLabel = ScheduleEngine.dayOfWeekFullLabel(ScheduleEngine.isoDayOfWeek(parsedDate))
+        Text(
+            text = "$dayLabel, ${ScheduleEngine.formatShortDate(parsedDate)}, ${parsedDate.year}",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = modifier
+        )
+    } else if (modifier != Modifier) {
+        Spacer(modifier = modifier)
     }
 }
 
@@ -312,24 +337,5 @@ internal fun OverlapWarningBanner(summary: String) {
                 )
             }
         }
-    }
-}
-
-@Composable
-internal fun DetailPairRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelLarge,
-            color = BoardBuddyColors.TextPrimary,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f)
-        )
     }
 }

@@ -36,6 +36,17 @@ import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.LocalPlatformCapabilities
 
+private val railPrimaryDestinations by lazy {
+    listOf(
+        NavDestination.TODAY to BoardBuddyIcons.Today,
+        NavDestination.SUBJECTS to BoardBuddyIcons.Subjects,
+        NavDestination.SCHEDULE to BoardBuddyIcons.Schedule,
+        NavDestination.DEADLINES to BoardBuddyIcons.Deadlines,
+        NavDestination.NOTES to BoardBuddyIcons.Notes,
+        NavDestination.WHITEBOARD to BoardBuddyIcons.Whiteboard
+    )
+}
+
 /**
  * Left navigation rail with primary workspaces, quick-search hint,
  * bottom-pinned Settings, and animated Sun/Moon dark-mode toggle.
@@ -145,22 +156,13 @@ fun BlackboardNavigationRail(
         HorizontalDivider(color = BoardBuddyColors.RailDivider)
         Spacer(modifier = Modifier.height(14.dp))
 
-        val primaryDestinations = listOf(
-            NavDestination.TODAY to BoardBuddyIcons.Today,
-            NavDestination.SUBJECTS to BoardBuddyIcons.Subjects,
-            NavDestination.SCHEDULE to BoardBuddyIcons.Schedule,
-            NavDestination.DEADLINES to BoardBuddyIcons.Deadlines,
-            NavDestination.NOTES to BoardBuddyIcons.Notes,
-            NavDestination.WHITEBOARD to BoardBuddyIcons.Whiteboard
-        )
-
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            primaryDestinations.forEach { (destination, icon) ->
+            railPrimaryDestinations.forEach { (destination, icon) ->
                 RailNavItem(
                     label = destination.label,
                     icon = icon,

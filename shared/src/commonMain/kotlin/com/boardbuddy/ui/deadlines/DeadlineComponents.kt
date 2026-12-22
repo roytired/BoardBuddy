@@ -16,11 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -258,67 +255,5 @@ fun StatusBadge(status: AssignmentStatus) {
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
         )
-    }
-}
-
-@Composable
-internal fun EmptyDeadlinesState(
-    onCreateAssignment: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = BoardBuddyColors.SurfaceCard,
-            border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle),
-            modifier = Modifier.widthIn(max = 460.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = BoardBuddyColors.BrandPrimarySoft,
-                    modifier = Modifier.size(52.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.Deadlines,
-                            contentDescription = null,
-                            tint = BoardBuddyColors.BrandPrimary,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-                Text("No deadlines yet", style = MaterialTheme.typography.titleLarge)
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Add homework, exams, or personal tasks—linked to a subject or standalone—and stay ahead of every due date.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(modifier = Modifier.height(20.dp))
-                Button(
-                    onClick = onCreateAssignment,
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = BoardBuddyColors.BrandPrimary,
-                        contentColor = BoardBuddyColors.OnBrandPrimary
-                    )
-                ) {
-                    Icon(
-                        imageVector = BoardBuddyIcons.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Create Assignment", fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
     }
 }

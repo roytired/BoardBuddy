@@ -5,13 +5,48 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.await
+import com.boardbuddy.android.BoardBuddyAppContainer
 import com.boardbuddy.android.BoardBuddyApplication
+import com.boardbuddy.model.Assignment
 import com.boardbuddy.model.ReminderEngine
+import com.boardbuddy.model.ScheduleBlock
+import com.boardbuddy.model.ScheduleOverride
+import com.boardbuddy.model.Subject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
+
+internal data class ReminderSnapshot(
+    val subjectsById: Map<String, Subject>,
+    val blocks: List<ScheduleBlock>,
+    val overrides: List<ScheduleOverride>,
+    val assignments: List<Assignment>,
+    val firedKeys: Set<String>,
+    val nowZoned: ZonedDateTime,
+    val nowDate: LocalDate,
+    val nowMinute: Int
+)
+
+internal suspend fun loadReminderSnapshot(
+    session: BoardBuddyAppContainer.DatabaseSession,
+    nowZoned: ZonedDateTime = ZonedDateTime.now()
+): ReminderSnapshot {
+    val subjectsById = session.repositories.subjects.observeSubjectsWithStats().first()
+        .map { it.subject }
+        .associateBy { it.id }
+    return ReminderSnapshot(
+        subjectsById = subjectsById,
+        blocks = session.repositories.schedule.observeAllBlocks().first(),
+        overrides = session.repositories.schedule.observeAllOverrides().first(),
+        assignments = session.repositories.assignments.observeAllAssignments().first(),
+        firedKeys = session.repositories.settings.getFiredReminderKeys(),
+        nowZoned = nowZoned,
+        nowDate = LocalDate(nowZoned.year, nowZoned.monthValue, nowZoned.dayOfMonth),
+        nowMinute = nowZoned.hour * 60 + nowZoned.minute
+    )
+}
 
 object ReminderScheduler {
     const val UNIQUE_REMINDER_WORK = "boardbuddy_reminder_sync"
@@ -32,37 +67,28 @@ object ReminderScheduler {
         val app = context.applicationContext as? BoardBuddyApplication ?: return
         val session = app.container.session.value ?: return
 
-        val settings = session.settingsRepository.getSettings()
+        val settings = session.repositories.settings.getSettings()
         if (settings.remindersMuted) {
             WorkManager.getInstance(app).cancelUniqueWork(UNIQUE_REMINDER_WORK).await()
             return
         }
 
-        val subjectsById = session.subjectRepository.observeSubjectsWithStats().first()
-            .map { it.subject }
-            .associateBy { it.id }
-        val blocks = session.scheduleRepository.observeAllBlocks().first()
-        val overrides = session.scheduleRepository.observeAllOverrides().first()
-        val assignments = session.assignmentRepository.observeAllAssignments().first()
-        val firedKeys = session.settingsRepository.getFiredReminderKeys()
-        val nowZoned = ZonedDateTime.now()
-        val nowDate = LocalDate(nowZoned.year, nowZoned.monthValue, nowZoned.dayOfMonth)
-        val nowMinute = nowZoned.hour * 60 + nowZoned.minute
+        val snapshot = loadReminderSnapshot(session)
 
         val nextTrigger = ReminderEngine.findNextReminderTrigger(
-            blocks = blocks,
-            overrides = overrides,
-            assignments = assignments,
-            subjectsById = subjectsById,
+            blocks = snapshot.blocks,
+            overrides = snapshot.overrides,
+            assignments = snapshot.assignments,
+            subjectsById = snapshot.subjectsById,
             settings = settings,
-            today = nowDate,
-            currentMinute = nowMinute,
-            firedKeys = firedKeys
+            today = snapshot.nowDate,
+            currentMinute = snapshot.nowMinute,
+            firedKeys = snapshot.firedKeys
         )
         val delayMillis = ReminderScheduleMath.computeNextWorkDelayMillis(
             trigger = nextTrigger,
             remindersMuted = settings.remindersMuted,
-            nowZoned = nowZoned
+            nowZoned = snapshot.nowZoned
         )
 
         val workManager = WorkManager.getInstance(app)

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -43,14 +42,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.boardbuddy.model.Attachment
 import com.boardbuddy.model.AttachmentImportOutcome
-import com.boardbuddy.model.AttachmentLink
-import com.boardbuddy.model.AttachmentTargetType
 import com.boardbuddy.model.Note
 import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.ScheduleInstance
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.ui.attachments.AttachmentSection
+import com.boardbuddy.ui.components.ConfirmDeleteDialog
+import com.boardbuddy.ui.components.DetailKeyValueRow
+import com.boardbuddy.ui.components.SlideOverNotFoundState
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.notes.NoteSummaryCard
 import com.boardbuddy.ui.theme.BoardBuddyColors
@@ -70,7 +70,7 @@ fun ScheduleDetailSlideOver(
     overlappingInstances: List<ScheduleInstance>,
     attachedNotes: List<Note>,
     attachments: List<Attachment>,
-    allAttachmentLinks: List<AttachmentLink>,
+    noteAttachmentCountById: Map<String, Int>,
     defaultClassReminderMinutes: Int = 15,
     resolveAttachmentPath: (Attachment) -> String,
     onClose: () -> Unit,
@@ -86,30 +86,7 @@ fun ScheduleDetailSlideOver(
     onRemoveAttachment: (blockId: String, Attachment) -> Unit
 ) {
     if (instance == null) {
-        Box(
-            modifier = Modifier.fillMaxSize().padding(24.dp)
-        ) {
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier.align(Alignment.TopEnd)
-            ) {
-                Icon(
-                    imageVector = BoardBuddyIcons.Close,
-                    contentDescription = "Close panel",
-                    tint = BoardBuddyColors.TextSecondary
-                )
-            }
-            Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("Schedule block not found.", style = MaterialTheme.typography.bodyMedium)
-                OutlinedButton(onClick = onClose, shape = RoundedCornerShape(8.dp)) {
-                    Text("Close")
-                }
-            }
-        }
+        SlideOverNotFoundState(message = "Schedule block not found.", onClose = onClose)
         return
     }
 
@@ -267,22 +244,22 @@ fun ScheduleDetailSlideOver(
                     val dayName = ScheduleEngine.dayOfWeekFullLabel(
                         ScheduleEngine.isoDayOfWeek(instance.effectiveDate)
                     )
-                    DetailPairRow(
+                    DetailKeyValueRow(
                         label = "Date",
                         value = "$dayName, ${ScheduleEngine.formatShortDate(instance.effectiveDate)} (${instance.effectiveDate})"
                     )
                     HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
-                    DetailPairRow(
+                    DetailKeyValueRow(
                         label = "Time",
                         value = ScheduleEngine.formatTimeRange(instance.startMinute, instance.endMinute)
                     )
                     HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
-                    DetailPairRow(
+                    DetailKeyValueRow(
                         label = "Location",
                         value = instance.location.ifBlank { "Not specified" }
                     )
                     HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
-                    DetailPairRow(
+                    DetailKeyValueRow(
                         label = "Subject",
                         value = subject?.let { "${it.code} — ${it.name}" } ?: "Standalone / Custom"
                     )
@@ -297,7 +274,7 @@ fun ScheduleDetailSlideOver(
                         instance.reminderMinutesBefore != null -> "${instance.reminderMinutesBefore} min before"
                         else -> defaultClassLabel
                     }
-                    DetailPairRow(label = "Reminder", value = reminderLabel)
+                    DetailKeyValueRow(label = "Reminder", value = reminderLabel)
                 }
             }
 
@@ -405,18 +382,12 @@ fun ScheduleDetailSlideOver(
                         color = BoardBuddyColors.TextMuted
                     )
                 } else {
-                    val noteAttCounts = remember(allAttachmentLinks) {
-                        allAttachmentLinks
-                            .filter { it.targetType == AttachmentTargetType.NOTE }
-                            .groupingBy { it.targetId }
-                            .eachCount()
-                    }
                     attachedNotes.forEach { note ->
                         NoteSummaryCard(
                             note = note,
                             subject = subject,
                             contextLabel = null,
-                            attachmentCount = noteAttCounts[note.id] ?: 0,
+                            attachmentCount = noteAttachmentCountById[note.id] ?: 0,
                             onClick = { onOpenNote(note.id) }
                         )
                     }
@@ -437,39 +408,17 @@ fun ScheduleDetailSlideOver(
     }
 
     if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = {
-                Text(if (instance.isRecurring) "Delete weekly series?" else "Delete schedule block?")
+        ConfirmDeleteDialog(
+            title = if (instance.isRecurring) "Delete weekly series?" else "Delete schedule block?",
+            message = if (instance.isRecurring) {
+                "\"${instance.title}\" and all of its per-date overrides will be permanently deleted."
+            } else {
+                "\"${instance.title}\" will be removed from your schedule."
             },
-            text = {
-                Text(
-                    if (instance.isRecurring) {
-                        "\"${instance.title}\" and all of its per-date overrides will be permanently deleted."
-                    } else {
-                        "\"${instance.title}\" will be removed from your schedule."
-                    },
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteDialog = false
-                        onDeleteBlockConfirmed(instance.blockId)
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = BoardBuddyColors.Danger,
-                        contentColor = BoardBuddyColors.OnDanger
-                    )
-                ) {
-                    Text("Delete")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Cancel")
-                }
+            onDismiss = { showDeleteDialog = false },
+            onConfirm = {
+                showDeleteDialog = false
+                onDeleteBlockConfirmed(instance.blockId)
             }
         )
     }

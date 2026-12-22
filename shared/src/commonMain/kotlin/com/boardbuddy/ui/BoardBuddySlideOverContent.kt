@@ -2,23 +2,13 @@ package com.boardbuddy.ui
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import com.boardbuddy.data.AssignmentRepository
-import com.boardbuddy.data.AttachmentRepository
-import com.boardbuddy.data.NoteRepository
-import com.boardbuddy.data.ScheduleRepository
-import com.boardbuddy.data.SubjectRepository
-import com.boardbuddy.model.AppSettings
+import androidx.compose.runtime.remember
+import com.boardbuddy.data.BoardBuddyRepositories
 import com.boardbuddy.model.Assignment
 import com.boardbuddy.model.Attachment
 import com.boardbuddy.model.AttachmentImportOutcome
-import com.boardbuddy.model.AttachmentLink
 import com.boardbuddy.model.AttachmentTargetType
-import com.boardbuddy.model.Note
-import com.boardbuddy.model.ScheduleBlock
 import com.boardbuddy.model.ScheduleEngine
-import com.boardbuddy.model.ScheduleOverride
-import com.boardbuddy.model.Subject
-import com.boardbuddy.model.SubjectWithStats
 import com.boardbuddy.ui.deadlines.AssignmentDetailSlideOver
 import com.boardbuddy.ui.deadlines.AssignmentFormSlideOver
 import com.boardbuddy.ui.navigation.SlideOverStack
@@ -38,25 +28,12 @@ import kotlinx.datetime.LocalDate
 internal fun BoardBuddySlideOverContent(
     layer: BoardBuddySlideOver,
     depthIndex: Int,
-    subjectsWithStats: List<SubjectWithStats>,
-    subjects: List<Subject>,
-    subjectsById: Map<String, Subject>,
-    scheduleBlocks: List<ScheduleBlock>,
-    scheduleOverrides: List<ScheduleOverride>,
-    assignments: List<Assignment>,
-    notes: List<Note>,
-    attachmentLinks: List<AttachmentLink>,
-    appSettings: AppSettings,
+    workspace: WorkspaceSnapshot,
     today: LocalDate,
     currentMinute: Int,
-    subjectRepository: SubjectRepository,
-    scheduleRepository: ScheduleRepository,
-    assignmentRepository: AssignmentRepository,
-    noteRepository: NoteRepository,
-    attachmentRepository: AttachmentRepository,
+    repositories: BoardBuddyRepositories,
     coroutineScope: CoroutineScope,
     snackbarHostState: SnackbarHostState,
-    attachmentsForTarget: (AttachmentTargetType, String) -> List<Attachment>,
     importPathsForTarget: suspend (AttachmentTargetType, String, List<String>) -> List<AttachmentImportOutcome>,
     removeAttachmentFromTarget: (AttachmentTargetType, String, Attachment) -> Unit,
     onToggleAssignmentDone: (Assignment) -> Unit,
@@ -76,13 +53,43 @@ internal fun BoardBuddySlideOverContent(
         }
     }
 
+    fun deleteEntityAndCleanup(
+        errorPrefix: String,
+        targetType: AttachmentTargetType,
+        targetId: String,
+        clearStack: Boolean,
+        notifyReminders: Boolean,
+        deletedMessage: String,
+        deleteAction: suspend () -> Boolean
+    ) {
+        coroutineScope.launchSafely(snackbarHostState, errorPrefix) {
+            val deleted = deleteAction()
+            if (deleted) {
+                withContext(NonCancellable) {
+                    repositories.attachments.cleanupLinksForDeletedTarget(targetType, targetId)
+                }
+            }
+            if (clearStack) clearIfTopMatches() else popIfTopMatches()
+            if (deleted) {
+                if (notifyReminders) onReminderDataChanged()
+                snackbarHostState.showSnackbar(deletedMessage)
+            }
+        }
+    }
+
     when (layer) {
         is BoardBuddySlideOver.SubjectDetail -> {
-            val item = subjectsWithStats.firstOrNull { it.subject.id == layer.subjectId }
-            val subjectBlocks = scheduleBlocks.filter { it.subjectId == layer.subjectId }
-            val subjectAssignments = assignments.filter { it.subjectId == layer.subjectId }
-            val subjectNotes = notes.filter { it.subjectId == layer.subjectId }
-            val subjectAttachments = attachmentsForTarget(AttachmentTargetType.SUBJECT, layer.subjectId)
+            val item = workspace.subjectsWithStats.firstOrNull { it.subject.id == layer.subjectId }
+            val subjectBlocks = remember(workspace.scheduleBlocks, layer.subjectId) {
+                workspace.scheduleBlocks.filter { it.subjectId == layer.subjectId }
+            }
+            val subjectAssignments = remember(workspace.assignments, layer.subjectId) {
+                workspace.assignments.filter { it.subjectId == layer.subjectId }
+            }
+            val subjectNotes = remember(workspace.notes, layer.subjectId) {
+                workspace.notes.filter { it.subjectId == layer.subjectId }
+            }
+            val subjectAttachments = workspace.attachmentsForTarget(AttachmentTargetType.SUBJECT, layer.subjectId)
 
             SubjectDetailSlideOver(
                 subjectWithStats = item,
@@ -90,10 +97,10 @@ internal fun BoardBuddySlideOverContent(
                 assignmentsForSubject = subjectAssignments,
                 notesForSubject = subjectNotes,
                 attachmentsForSubject = subjectAttachments,
-                allAttachmentLinks = attachmentLinks,
+                noteAttachmentCountById = workspace.noteAttachmentCountById,
                 today = today,
                 currentMinute = currentMinute,
-                resolveAttachmentPath = attachmentRepository::resolveAttachmentPath,
+                resolveAttachmentPath = repositories.attachments::resolveAttachmentPath,
                 onClose = { onUpdateSlideOverStack { it.pop() } },
                 onEdit = { subjectId ->
                     onUpdateSlideOverStack { current ->
@@ -103,22 +110,15 @@ internal fun BoardBuddySlideOverContent(
                     }
                 },
                 onDeleteConfirmed = { subjectId ->
-                    coroutineScope.launchSafely(snackbarHostState, "Failed to delete subject") {
-                        val deleted = subjectRepository.deleteSubject(subjectId)
-                        if (deleted) {
-                            withContext(NonCancellable) {
-                                attachmentRepository.cleanupLinksForDeletedTarget(
-                                    AttachmentTargetType.SUBJECT,
-                                    subjectId
-                                )
-                            }
-                        }
-                        clearIfTopMatches()
-                        if (deleted) {
-                            onReminderDataChanged()
-                            snackbarHostState.showSnackbar("Subject deleted")
-                        }
-                    }
+                    deleteEntityAndCleanup(
+                        errorPrefix = "Failed to delete subject",
+                        targetType = AttachmentTargetType.SUBJECT,
+                        targetId = subjectId,
+                        clearStack = true,
+                        notifyReminders = true,
+                        deletedMessage = "Subject deleted",
+                        deleteAction = { repositories.subjects.deleteSubject(subjectId) }
+                    )
                 },
                 onAddScheduleBlock = { subjectId ->
                     onUpdateSlideOverStack { current ->
@@ -175,7 +175,7 @@ internal fun BoardBuddySlideOverContent(
 
         is BoardBuddySlideOver.SubjectForm -> {
             val editingSubject = layer.editingSubjectId?.let { id ->
-                subjectsById[id]
+                workspace.subjectsById[id]
             }
             SubjectFormSlideOver(
                 existingSubject = editingSubject,
@@ -183,17 +183,15 @@ internal fun BoardBuddySlideOverContent(
                 onCancel = { onUpdateSlideOverStack { it.pop() } },
                 onSave = { draft ->
                     if (layer.editingSubjectId == null) {
-                        val created = subjectRepository.createSubject(draft)
+                        val created = repositories.subjects.createSubject(draft)
                         onUpdateSlideOverStack {
-                            SlideOverStack(
-                                layers = listOf(BoardBuddySlideOver.SubjectDetail(created.id))
-                            )
+                            SlideOverStack.single(BoardBuddySlideOver.SubjectDetail(created.id))
                         }
                         coroutineScope.launchSafely {
                             snackbarHostState.showSnackbar("Created ${created.code}")
                         }
                     } else {
-                        val updated = subjectRepository.updateSubject(
+                        val updated = repositories.subjects.updateSubject(
                             id = layer.editingSubjectId,
                             draft = draft
                         )
@@ -210,53 +208,69 @@ internal fun BoardBuddySlideOverContent(
         }
 
         is BoardBuddySlideOver.ScheduleDetail -> {
-            val block = scheduleBlocks.firstOrNull { it.id == layer.blockId }
-            val resolvedInstance = block?.let { blk ->
-                val matchingOverride = scheduleOverrides.firstOrNull {
-                    it.blockId == blk.id && it.occurrenceDate == layer.originalOccurrenceDate
-                }
-                val targetDate = matchingOverride?.overrideDate ?: layer.originalOccurrenceDate
-                ScheduleEngine.expandRange(
-                    blocks = listOf(blk),
-                    overrides = scheduleOverrides,
-                    subjectsById = subjectsById,
-                    startDate = targetDate,
-                    endDate = targetDate
-                ).firstOrNull {
-                    it.blockId == blk.id && it.originalOccurrenceDate == layer.originalOccurrenceDate
+            val block = workspace.scheduleBlocks.firstOrNull { it.id == layer.blockId }
+            val resolvedInstance = remember(
+                block,
+                workspace.scheduleOverrides,
+                workspace.subjectsById,
+                layer.originalOccurrenceDate
+            ) {
+                block?.let { blk ->
+                    val matchingOverride = workspace.scheduleOverrides.firstOrNull {
+                        it.blockId == blk.id && it.occurrenceDate == layer.originalOccurrenceDate
+                    }
+                    val targetDate = matchingOverride?.overrideDate ?: layer.originalOccurrenceDate
+                    ScheduleEngine.expandRange(
+                        blocks = listOf(blk),
+                        overrides = workspace.scheduleOverrides,
+                        subjectsById = workspace.subjectsById,
+                        startDate = targetDate,
+                        endDate = targetDate
+                    ).firstOrNull {
+                        it.blockId == blk.id && it.originalOccurrenceDate == layer.originalOccurrenceDate
+                    }
                 }
             }
-            val dayOverlaps = if (resolvedInstance != null) {
-                val dayInstances = ScheduleEngine.expandRange(
-                    blocks = scheduleBlocks,
-                    overrides = scheduleOverrides,
-                    subjectsById = subjectsById,
-                    startDate = resolvedInstance.effectiveDate,
-                    endDate = resolvedInstance.effectiveDate
-                )
-                ScheduleEngine.findOverlaps(
-                    candidateDate = resolvedInstance.effectiveDate,
-                    startMinute = resolvedInstance.startMinute,
-                    endMinute = resolvedInstance.endMinute,
-                    existingInstances = dayInstances,
-                    ignoreBlockId = resolvedInstance.blockId,
-                    ignoreOriginalDate = resolvedInstance.originalOccurrenceDate
-                )
-            } else {
-                emptyList()
+            val dayOverlaps = remember(
+                resolvedInstance,
+                workspace.scheduleBlocks,
+                workspace.scheduleOverrides,
+                workspace.subjectsById
+            ) {
+                if (resolvedInstance != null) {
+                    val dayInstances = ScheduleEngine.expandRange(
+                        blocks = workspace.scheduleBlocks,
+                        overrides = workspace.scheduleOverrides,
+                        subjectsById = workspace.subjectsById,
+                        startDate = resolvedInstance.effectiveDate,
+                        endDate = resolvedInstance.effectiveDate
+                    )
+                    ScheduleEngine.findOverlaps(
+                        candidateDate = resolvedInstance.effectiveDate,
+                        startMinute = resolvedInstance.startMinute,
+                        endMinute = resolvedInstance.endMinute,
+                        existingInstances = dayInstances,
+                        ignoreBlockId = resolvedInstance.blockId,
+                        ignoreOriginalDate = resolvedInstance.originalOccurrenceDate
+                    )
+                } else {
+                    emptyList()
+                }
             }
-            val blockNotes = notes.filter { it.scheduleBlockId == layer.blockId }
-            val blockAttachments = attachmentsForTarget(AttachmentTargetType.SCHEDULE_BLOCK, layer.blockId)
+            val blockNotes = remember(workspace.notes, layer.blockId) {
+                workspace.notes.filter { it.scheduleBlockId == layer.blockId }
+            }
+            val blockAttachments = workspace.attachmentsForTarget(AttachmentTargetType.SCHEDULE_BLOCK, layer.blockId)
 
             ScheduleDetailSlideOver(
                 instance = resolvedInstance,
-                subject = resolvedInstance?.subjectId?.let { subjectsById[it] },
+                subject = resolvedInstance?.subjectId?.let { workspace.subjectsById[it] },
                 overlappingInstances = dayOverlaps,
                 attachedNotes = blockNotes,
                 attachments = blockAttachments,
-                allAttachmentLinks = attachmentLinks,
-                defaultClassReminderMinutes = appSettings.defaultClassReminderMinutes,
-                resolveAttachmentPath = attachmentRepository::resolveAttachmentPath,
+                noteAttachmentCountById = workspace.noteAttachmentCountById,
+                defaultClassReminderMinutes = workspace.appSettings.defaultClassReminderMinutes,
+                resolveAttachmentPath = repositories.attachments::resolveAttachmentPath,
                 onClose = { onUpdateSlideOverStack { it.pop() } },
                 onEditOccurrence = { inst ->
                     onUpdateSlideOverStack { current ->
@@ -274,7 +288,7 @@ internal fun BoardBuddySlideOverContent(
                 },
                 onCancelOccurrence = { blockId, occurrenceDate ->
                     coroutineScope.launchSafely(snackbarHostState, "Failed to cancel session") {
-                        scheduleRepository.cancelOccurrence(blockId, occurrenceDate)
+                        repositories.schedule.cancelOccurrence(blockId, occurrenceDate)
                         onReminderDataChanged()
                         clearIfTopMatches()
                         snackbarHostState.showSnackbar(
@@ -284,28 +298,21 @@ internal fun BoardBuddySlideOverContent(
                 },
                 onRestoreOccurrence = { blockId, occurrenceDate ->
                     coroutineScope.launchSafely(snackbarHostState, "Failed to revert session") {
-                        scheduleRepository.restoreOccurrence(blockId, occurrenceDate)
+                        repositories.schedule.restoreOccurrence(blockId, occurrenceDate)
                         onReminderDataChanged()
                         snackbarHostState.showSnackbar("Reverted session to weekly series")
                     }
                 },
                 onDeleteBlockConfirmed = { blockId ->
-                    coroutineScope.launchSafely(snackbarHostState, "Failed to delete schedule block") {
-                        val deleted = scheduleRepository.deleteBlock(blockId)
-                        if (deleted) {
-                            withContext(NonCancellable) {
-                                attachmentRepository.cleanupLinksForDeletedTarget(
-                                    AttachmentTargetType.SCHEDULE_BLOCK,
-                                    blockId
-                                )
-                            }
-                        }
-                        clearIfTopMatches()
-                        if (deleted) {
-                            onReminderDataChanged()
-                            snackbarHostState.showSnackbar("Schedule block deleted")
-                        }
-                    }
+                    deleteEntityAndCleanup(
+                        errorPrefix = "Failed to delete schedule block",
+                        targetType = AttachmentTargetType.SCHEDULE_BLOCK,
+                        targetId = blockId,
+                        clearStack = true,
+                        notifyReminders = true,
+                        deletedMessage = "Schedule block deleted",
+                        deleteAction = { repositories.schedule.deleteBlock(blockId) }
+                    )
                 },
                 onAddNote = { blockId, subjectId ->
                     onUpdateSlideOverStack { current ->
@@ -336,32 +343,32 @@ internal fun BoardBuddySlideOverContent(
 
         is BoardBuddySlideOver.ScheduleBlockForm -> {
             val editingBlock = layer.editingBlockId?.let { id ->
-                scheduleBlocks.firstOrNull { it.id == id }
+                workspace.scheduleBlocks.firstOrNull { it.id == id }
             }
             ScheduleBlockFormSlideOver(
                 existingBlock = editingBlock,
-                subjects = subjects,
-                allBlocks = scheduleBlocks,
-                allOverrides = scheduleOverrides,
+                subjects = workspace.subjects,
+                allBlocks = workspace.scheduleBlocks,
+                allOverrides = workspace.scheduleOverrides,
                 initialSubjectId = layer.initialSubjectId,
                 initialDayOfWeek = layer.initialDayOfWeek,
                 initialDate = layer.initialDate,
                 initialStartMinute = layer.initialStartMinute,
                 initialEndMinute = layer.initialEndMinute,
-                defaultClassReminderMinutes = appSettings.defaultClassReminderMinutes,
+                defaultClassReminderMinutes = workspace.appSettings.defaultClassReminderMinutes,
                 isStackedLayer = depthIndex > 0,
                 today = today,
                 onCancel = { onUpdateSlideOverStack { it.pop() } },
                 onSave = { draft ->
                     if (layer.editingBlockId == null) {
-                        val created = scheduleRepository.createBlock(draft)
+                        val created = repositories.schedule.createBlock(draft)
                         onReminderDataChanged()
                         popIfTopMatches()
                         coroutineScope.launchSafely {
                             snackbarHostState.showSnackbar("Added ${created.title}")
                         }
                     } else {
-                        val updated = scheduleRepository.updateBlock(
+                        val updated = repositories.schedule.updateBlock(
                             id = layer.editingBlockId,
                             draft = draft
                         )
@@ -407,14 +414,14 @@ internal fun BoardBuddySlideOverContent(
         is BoardBuddySlideOver.ScheduleOverrideForm -> {
             ScheduleOverrideFormSlideOver(
                 instance = layer.instance,
-                allBlocks = scheduleBlocks,
-                allOverrides = scheduleOverrides,
-                subjects = subjects,
+                allBlocks = workspace.scheduleBlocks,
+                allOverrides = workspace.scheduleOverrides,
+                subjects = workspace.subjects,
                 today = today,
                 onCancel = { onUpdateSlideOverStack { it.pop() } },
                 onRevertToSeries = {
                     try {
-                        scheduleRepository.restoreOccurrence(
+                        repositories.schedule.restoreOccurrence(
                             blockId = layer.instance.blockId,
                             occurrenceDate = layer.instance.originalOccurrenceDate
                         )
@@ -434,7 +441,7 @@ internal fun BoardBuddySlideOverContent(
                     }
                 },
                 onSave = { draft ->
-                    scheduleRepository.saveOccurrenceOverride(
+                    repositories.schedule.saveOccurrenceOverride(
                         blockId = layer.instance.blockId,
                         occurrenceDate = layer.instance.originalOccurrenceDate,
                         draft = draft
@@ -451,20 +458,22 @@ internal fun BoardBuddySlideOverContent(
         }
 
         is BoardBuddySlideOver.AssignmentDetail -> {
-            val assignment = assignments.firstOrNull { it.id == layer.assignmentId }
-            val assignmentNotes = notes.filter { it.assignmentId == layer.assignmentId }
-            val assignmentAttachments = attachmentsForTarget(AttachmentTargetType.ASSIGNMENT, layer.assignmentId)
+            val assignment = workspace.assignments.firstOrNull { it.id == layer.assignmentId }
+            val assignmentNotes = remember(workspace.notes, layer.assignmentId) {
+                workspace.notes.filter { it.assignmentId == layer.assignmentId }
+            }
+            val assignmentAttachments = workspace.attachmentsForTarget(AttachmentTargetType.ASSIGNMENT, layer.assignmentId)
 
             AssignmentDetailSlideOver(
                 assignment = assignment,
-                subject = assignment?.subjectId?.let { subjectsById[it] },
+                subject = assignment?.subjectId?.let { workspace.subjectsById[it] },
                 attachedNotes = assignmentNotes,
                 attachments = assignmentAttachments,
-                allAttachmentLinks = attachmentLinks,
+                noteAttachmentCountById = workspace.noteAttachmentCountById,
                 today = today,
                 currentMinute = currentMinute,
-                defaultAssignmentReminderOffsets = appSettings.defaultAssignmentReminderOffsets,
-                resolveAttachmentPath = attachmentRepository::resolveAttachmentPath,
+                defaultAssignmentReminderOffsets = workspace.appSettings.defaultAssignmentReminderOffsets,
+                resolveAttachmentPath = repositories.attachments::resolveAttachmentPath,
                 isStackedLayer = depthIndex > 0,
                 onClose = { onUpdateSlideOverStack { it.pop() } },
                 onEdit = { id ->
@@ -476,28 +485,21 @@ internal fun BoardBuddySlideOverContent(
                 },
                 onChangeStatus = { id, newStatus ->
                     coroutineScope.launchSafely(snackbarHostState, "Failed to update assignment") {
-                        assignmentRepository.updateAssignmentStatus(id, newStatus)
+                        repositories.assignments.updateAssignmentStatus(id, newStatus)
                         onReminderDataChanged()
                         snackbarHostState.showSnackbar("Marked ${newStatus.label}")
                     }
                 },
                 onDeleteConfirmed = { id ->
-                    coroutineScope.launchSafely(snackbarHostState, "Failed to delete assignment") {
-                        val deleted = assignmentRepository.deleteAssignment(id)
-                        if (deleted) {
-                            withContext(NonCancellable) {
-                                attachmentRepository.cleanupLinksForDeletedTarget(
-                                    AttachmentTargetType.ASSIGNMENT,
-                                    id
-                                )
-                            }
-                        }
-                        popIfTopMatches()
-                        if (deleted) {
-                            onReminderDataChanged()
-                            snackbarHostState.showSnackbar("Assignment deleted")
-                        }
-                    }
+                    deleteEntityAndCleanup(
+                        errorPrefix = "Failed to delete assignment",
+                        targetType = AttachmentTargetType.ASSIGNMENT,
+                        targetId = id,
+                        clearStack = false,
+                        notifyReminders = true,
+                        deletedMessage = "Assignment deleted",
+                        deleteAction = { repositories.assignments.deleteAssignment(id) }
+                    )
                 },
                 onAddNote = { assignmentId, subjectId ->
                     onUpdateSlideOverStack { current ->
@@ -528,27 +530,27 @@ internal fun BoardBuddySlideOverContent(
 
         is BoardBuddySlideOver.AssignmentForm -> {
             val editingAssignment = layer.editingAssignmentId?.let { id ->
-                assignments.firstOrNull { it.id == id }
+                workspace.assignments.firstOrNull { it.id == id }
             }
             AssignmentFormSlideOver(
                 existingAssignment = editingAssignment,
-                subjects = subjects,
+                subjects = workspace.subjects,
                 initialSubjectId = layer.initialSubjectId,
                 initialDueDate = layer.initialDueDate,
-                defaultAssignmentReminderOffsets = appSettings.defaultAssignmentReminderOffsets,
+                defaultAssignmentReminderOffsets = workspace.appSettings.defaultAssignmentReminderOffsets,
                 isStackedLayer = depthIndex > 0,
                 today = today,
                 onCancel = { onUpdateSlideOverStack { it.pop() } },
                 onSave = { draft ->
                     if (layer.editingAssignmentId == null) {
-                        val created = assignmentRepository.createAssignment(draft)
+                        val created = repositories.assignments.createAssignment(draft)
                         onReminderDataChanged()
                         popIfTopMatches()
                         coroutineScope.launchSafely {
                             snackbarHostState.showSnackbar("Created ${created.title}")
                         }
                     } else {
-                        val updated = assignmentRepository.updateAssignment(
+                        val updated = repositories.assignments.updateAssignment(
                             id = layer.editingAssignmentId,
                             draft = draft
                         )
@@ -566,25 +568,25 @@ internal fun BoardBuddySlideOverContent(
 
         is BoardBuddySlideOver.NoteEditor -> {
             val existingNote = layer.noteId?.let { id ->
-                notes.firstOrNull { it.id == id }
+                workspace.notes.firstOrNull { it.id == id }
             }
             val linkedBlockId = existingNote?.scheduleBlockId ?: layer.initialScheduleBlockId
             val linkedAssignmentId = existingNote?.assignmentId ?: layer.initialAssignmentId
             val noteAttachments = layer.noteId?.let { id ->
-                attachmentsForTarget(AttachmentTargetType.NOTE, id)
+                workspace.attachmentsForTarget(AttachmentTargetType.NOTE, id)
             }.orEmpty()
 
             NoteEditorSlideOver(
                 existingNote = existingNote,
-                subjects = subjects,
+                subjects = workspace.subjects,
                 linkedScheduleBlock = linkedBlockId?.let { id ->
-                    scheduleBlocks.firstOrNull { it.id == id }
+                    workspace.scheduleBlocks.firstOrNull { it.id == id }
                 },
                 linkedAssignment = linkedAssignmentId?.let { id ->
-                    assignments.firstOrNull { it.id == id }
+                    workspace.assignments.firstOrNull { it.id == id }
                 },
                 attachmentsForNote = noteAttachments,
-                resolveAttachmentPath = attachmentRepository::resolveAttachmentPath,
+                resolveAttachmentPath = repositories.attachments::resolveAttachmentPath,
                 initialSubjectId = layer.initialSubjectId,
                 initialScheduleBlockId = layer.initialScheduleBlockId,
                 initialAssignmentId = layer.initialAssignmentId,
@@ -592,7 +594,7 @@ internal fun BoardBuddySlideOverContent(
                 onClose = { onUpdateSlideOverStack { it.pop() } },
                 onSave = { draft, closeAfterSave ->
                     if (layer.noteId == null) {
-                        val created = noteRepository.createNote(draft)
+                        val created = repositories.notes.createNote(draft)
                         if (closeAfterSave) {
                             popIfTopMatches()
                         } else {
@@ -610,7 +612,7 @@ internal fun BoardBuddySlideOverContent(
                             snackbarHostState.showSnackbar("Saved ${created.title}")
                         }
                     } else {
-                        val updated = noteRepository.updateNote(layer.noteId, draft)
+                        val updated = repositories.notes.updateNote(layer.noteId, draft)
                         if (closeAfterSave) {
                             popIfTopMatches()
                         }
@@ -621,27 +623,21 @@ internal fun BoardBuddySlideOverContent(
                         }
                     }
                 },
-                onTogglePreviewCheckboxPersist = { noteId, _, draft ->
+                onTogglePreviewCheckboxPersist = { noteId, draft ->
                     coroutineScope.launchSafely(snackbarHostState, "Failed to update note") {
-                        noteRepository.updateNote(noteId, draft)
+                        repositories.notes.updateNote(noteId, draft)
                     }
                 },
                 onDeleteConfirmed = { noteId ->
-                    coroutineScope.launchSafely(snackbarHostState, "Failed to delete note") {
-                        val deleted = noteRepository.deleteNote(noteId)
-                        if (deleted) {
-                            withContext(NonCancellable) {
-                                attachmentRepository.cleanupLinksForDeletedTarget(
-                                    AttachmentTargetType.NOTE,
-                                    noteId
-                                )
-                            }
-                        }
-                        popIfTopMatches()
-                        if (deleted) {
-                            snackbarHostState.showSnackbar("Note deleted")
-                        }
-                    }
+                    deleteEntityAndCleanup(
+                        errorPrefix = "Failed to delete note",
+                        targetType = AttachmentTargetType.NOTE,
+                        targetId = noteId,
+                        clearStack = false,
+                        notifyReminders = false,
+                        deletedMessage = "Note deleted",
+                        deleteAction = { repositories.notes.deleteNote(noteId) }
+                    )
                 },
                 onImportFilesForNote = { noteId, paths ->
                     importPathsForTarget(AttachmentTargetType.NOTE, noteId, paths)

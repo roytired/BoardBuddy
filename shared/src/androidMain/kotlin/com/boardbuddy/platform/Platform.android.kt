@@ -1,18 +1,12 @@
 package com.boardbuddy.platform
 
-import android.database.sqlite.SQLiteDatabase
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.boardbuddy.db.BoardBuddyDatabase
-import kotlinx.datetime.LocalDate
 import java.io.File
-import java.time.LocalDate as JavaLocalDate
-import java.time.LocalDateTime as JavaLocalDateTime
-import java.time.LocalTime as JavaLocalTime
-import java.util.UUID
 
 actual object AppPaths {
     private val resolvedRoot: File
@@ -70,27 +64,6 @@ actual class DatabaseDriverFactory actual constructor() {
                 }
             }
         )
-    }
-}
-
-actual object PlatformUtil {
-    actual fun generateUuid(): String = UUID.randomUUID().toString()
-
-    actual fun currentTimeMillis(): Long = System.currentTimeMillis()
-
-    actual fun todayLocalDate(): LocalDate {
-        val now = JavaLocalDate.now()
-        return LocalDate(now.year, now.monthValue, now.dayOfMonth)
-    }
-
-    actual fun currentMinuteOfDay(): Int {
-        val now = JavaLocalTime.now()
-        return now.hour * 60 + now.minute
-    }
-
-    actual fun currentDateAndMinute(): Pair<LocalDate, Int> {
-        val now = JavaLocalDateTime.now()
-        return LocalDate(now.year, now.monthValue, now.dayOfMonth) to (now.hour * 60 + now.minute)
     }
 }
 

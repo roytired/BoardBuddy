@@ -60,7 +60,7 @@ actual object BackupService {
                 createdAtEpochMillis = nowMillis,
                 attachmentCount = 0
             )
-            val attachmentCount = AndroidBackupArchiveHelper.packArchive(
+            val attachmentCount = BackupArchiveHelper.packArchive(
                 snapshotDb = snapshotDb,
                 attachmentsDir = File(attachmentsDir),
                 manifest = manifest,
@@ -147,15 +147,15 @@ actual object BackupService {
             }
 
             val extraction = zipStream.use { stream ->
-                AndroidBackupArchiveHelper.extractAndValidateArchive(
+                BackupArchiveHelper.extractAndValidateArchive(
                     zipInput = stream,
                     stagingDir = stagingDir,
                     currentSchemaVersion = BoardBuddyDatabase.Schema.version
                 )
             }
             val (manifest, stagedDb) = when (extraction) {
-                is AndroidBackupArchiveHelper.ExtractionResult.Success -> extraction.manifest to extraction.stagedDb
-                is AndroidBackupArchiveHelper.ExtractionResult.Failure ->
+                is BackupArchiveHelper.ExtractionResult.Success -> extraction.manifest to extraction.stagedDb
+                is BackupArchiveHelper.ExtractionResult.Failure ->
                     return@withContext BackupRestoreResult.Failure(extraction.reason)
             }
 
@@ -179,7 +179,7 @@ actual object BackupService {
                 }
             }
 
-            AndroidBackupArchiveHelper.executeRestoreSwap(
+            BackupArchiveHelper.executeRestoreSwap(
                 manifest = manifest,
                 stagedDb = stagedDb,
                 stagingDir = stagingDir,
@@ -202,7 +202,7 @@ actual object BackupService {
     private fun createConsistentSnapshot(sourceDb: File, snapshotDb: File) {
         snapshotDb.parentFile?.mkdirs()
         if (snapshotDb.exists()) snapshotDb.delete()
-        AndroidBackupArchiveHelper.deleteSqliteSidecars(snapshotDb)
+        BackupArchiveHelper.deleteSqliteSidecars(snapshotDb)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val escapedSnapshotPath = snapshotDb.absolutePath.replace("'", "''")
@@ -248,7 +248,7 @@ actual object BackupService {
                     "Snapshot database failed integrity check ($integrity)."
                 }
             }
-            AndroidBackupArchiveHelper.deleteSqliteSidecars(snapshotDb)
+            BackupArchiveHelper.deleteSqliteSidecars(snapshotDb)
         }
     }
 
@@ -270,7 +270,7 @@ actual object BackupService {
                     tables += cursor.getString(0)
                 }
             }
-            AndroidBackupArchiveHelper.validateSqliteMetadata(
+            BackupArchiveHelper.validateSqliteMetadata(
                 integrityResult = integrity,
                 dbUserVersion = userVersion,
                 tables = tables,

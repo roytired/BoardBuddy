@@ -29,7 +29,6 @@ expect object PlatformFiles {
     suspend fun pickBackupExportPath(suggestedFileName: String): String?
     suspend fun pickBackupImportPath(): String?
     fun probeSourceFile(sourcePath: String): SourceFileProbe?
-    fun computeSha256(sourcePath: String): String
     fun copyIntoAttachments(sourcePath: String, attachmentsDir: String, storedFilename: String): Boolean
     fun stageIntoAttachments(
         sourcePath: String,

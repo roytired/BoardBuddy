@@ -37,7 +37,6 @@ import com.boardbuddy.android.reminders.ReminderChannels
 import com.boardbuddy.android.reminders.ReminderDeepLinkIntent
 import com.boardbuddy.android.reminders.ReminderNotifier
 import com.boardbuddy.android.reminders.ReminderScheduler
-import com.boardbuddy.model.AppSettings
 import com.boardbuddy.model.NotificationPermissionStatus
 import com.boardbuddy.model.PlatformCapabilities
 import com.boardbuddy.model.ThemeMode
@@ -129,7 +128,7 @@ class MainActivity : ComponentActivity() {
 
             var lastKnownSettings by remember { mutableStateOf(container.lastKnownSettings) }
             val observedSettings by remember(activeSession) {
-                activeSession?.settingsRepository?.observeSettings() ?: flowOf(lastKnownSettings)
+                activeSession?.repositories?.settings?.observeSettings() ?: flowOf(lastKnownSettings)
             }.collectAsState(initial = lastKnownSettings)
 
             LaunchedEffect(activeSession, observedSettings) {
@@ -175,12 +174,7 @@ class MainActivity : ComponentActivity() {
             if (sessionSnapshot != null) {
                 key(sessionSnapshot.generation) {
                     BoardBuddyApp(
-                        subjectRepository = sessionSnapshot.subjectRepository,
-                        scheduleRepository = sessionSnapshot.scheduleRepository,
-                        assignmentRepository = sessionSnapshot.assignmentRepository,
-                        noteRepository = sessionSnapshot.noteRepository,
-                        attachmentRepository = sessionSnapshot.attachmentRepository,
-                        settingsRepository = sessionSnapshot.settingsRepository,
+                        repositories = sessionSnapshot.repositories,
                         platformCapabilities = platformCapabilities,
                         initialSettings = lastKnownSettings,
                         initialBannerMessage = postRestoreMessage,

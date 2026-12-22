@@ -25,7 +25,6 @@ interface SettingsRepository {
     fun observeSettings(): Flow<AppSettings>
     suspend fun getSettings(): AppSettings
     suspend fun updateSettings(transform: (AppSettings) -> AppSettings): AppSettings
-    suspend fun setRemindersMuted(muted: Boolean)
     suspend fun recordBackupTimestamp(epochMillis: Long)
     suspend fun getFiredReminderKeys(): Set<String>
     suspend fun recordFiredReminderKeys(keys: Set<String>)
@@ -62,10 +61,6 @@ class SqlDelightSettingsRepository(
                 }
             }
         }
-
-    override suspend fun setRemindersMuted(muted: Boolean) {
-        updateSettings { it.copy(remindersMuted = muted) }
-    }
 
     override suspend fun recordBackupTimestamp(epochMillis: Long) {
         updateSettings { it.copy(lastBackupEpochMillis = epochMillis) }

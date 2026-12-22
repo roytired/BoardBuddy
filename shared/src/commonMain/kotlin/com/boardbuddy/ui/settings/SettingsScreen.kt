@@ -50,6 +50,7 @@ import com.boardbuddy.model.PlatformCapabilities
 import com.boardbuddy.platform.AppPaths
 import com.boardbuddy.platform.PlatformFiles
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.ui.components.DismissibleStatusBanner
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
@@ -137,41 +138,47 @@ fun SettingsScreen(
                 modifier = Modifier.padding(if (isCompact) 18.dp else 22.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                val reminderHeaderInfo: @Composable (Modifier) -> Unit = { rowModifier ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = rowModifier
+                    ) {
+                        Icon(
+                            imageVector = BoardBuddyIcons.Bell,
+                            contentDescription = null,
+                            tint = BoardBuddyColors.BrandPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(modifier = if (isCompact) Modifier.weight(1f) else Modifier) {
+                            Text("Offline Reminders", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = if (platformCapabilities.showDesktopTrayCard) {
+                                    "Local Windows notifications for classes and deadlines (no internet required)."
+                                } else {
+                                    "Local device notifications for classes and deadlines (no internet required)."
+                                },
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
+                val testNotificationButton: @Composable () -> Unit = {
+                    OutlinedButton(
+                        onClick = onSendTestNotification,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Send Test Notification")
+                    }
+                }
+
                 if (isCompact) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(
-                                imageVector = BoardBuddyIcons.Bell,
-                                contentDescription = null,
-                                tint = BoardBuddyColors.BrandPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Offline Reminders", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = if (platformCapabilities.showDesktopTrayCard) {
-                                        "Local Windows notifications for classes and deadlines (no internet required)."
-                                    } else {
-                                        "Local device notifications for classes and deadlines (no internet required)."
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
-                        }
-
-                        OutlinedButton(
-                            onClick = onSendTestNotification,
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Send Test Notification")
-                        }
+                        reminderHeaderInfo(Modifier.fillMaxWidth())
+                        testNotificationButton()
                     }
                 } else {
                     Row(
@@ -179,38 +186,9 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = BoardBuddyIcons.Bell,
-                                contentDescription = null,
-                                tint = BoardBuddyColors.BrandPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Column {
-                                Text("Offline Reminders", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = if (platformCapabilities.showDesktopTrayCard) {
-                                        "Local Windows notifications for classes and deadlines (no internet required)."
-                                    } else {
-                                        "Local device notifications for classes and deadlines (no internet required)."
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
-                        }
-
+                        reminderHeaderInfo(Modifier.weight(1f))
                         Spacer(modifier = Modifier.width(12.dp))
-
-                        OutlinedButton(
-                            onClick = onSendTestNotification,
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Send Test Notification")
-                        }
+                        testNotificationButton()
                     }
                 }
 
@@ -355,28 +333,11 @@ fun SettingsScreen(
                 )
 
                 startupError?.let { msg ->
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = BoardBuddyColors.DangerSoft,
-                        border = BorderStroke(1.dp, BoardBuddyColors.Danger.copy(alpha = 0.4f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = msg,
-                                color = BoardBuddyColors.Danger,
-                                fontSize = 13.sp,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = { startupError = null }) {
-                                Text("Dismiss")
-                            }
-                        }
-                    }
+                    DismissibleStatusBanner(
+                        isError = true,
+                        message = msg,
+                        onDismiss = { startupError = null }
+                    )
                 }
             }
         }
@@ -533,32 +494,11 @@ fun SettingsScreen(
                 }
 
                 backupBanner?.let { (isError, msg) ->
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isError) BoardBuddyColors.DangerSoft else BoardBuddyColors.SuccessSoft,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isError) BoardBuddyColors.Danger.copy(alpha = 0.4f)
-                            else BoardBuddyColors.Success.copy(alpha = 0.4f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = msg,
-                                color = if (isError) BoardBuddyColors.Danger else BoardBuddyColors.Success,
-                                fontSize = 13.sp,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = { backupBanner = null }) {
-                                Text("Dismiss")
-                            }
-                        }
-                    }
+                    DismissibleStatusBanner(
+                        isError = isError,
+                        message = msg,
+                        onDismiss = { backupBanner = null }
+                    )
                 }
             }
         }

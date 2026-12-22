@@ -50,11 +50,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -317,63 +319,21 @@ fun WhiteboardScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    TooltipBox(
-                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-                        tooltip = {
-                            PlainTooltip {
-                                Text(
-                                    text = if (capabilities.supportsKeyboardShortcuts) "Undo (Ctrl+Z)" else "Undo",
-                                    color = MaterialTheme.colorScheme.inverseOnSurface
-                                )
-                            }
-                        },
-                        state = rememberTooltipState()
-                    ) {
-                        IconButton(
-                            onClick = onUndo,
-                            enabled = state.canUndo,
-                            modifier = Modifier.sizeIn(minWidth = 40.dp, minHeight = 40.dp),
-                            colors = IconButtonDefaults.iconButtonColors(
-                                contentColor = BoardBuddyColors.TextPrimary,
-                                disabledContentColor = BoardBuddyColors.TextMuted.copy(alpha = 0.45f)
-                            )
-                        ) {
-                            Icon(
-                                imageVector = BoardBuddyIcons.Undo,
-                                contentDescription = "Undo",
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
+                    WhiteboardHistoryButton(
+                        icon = BoardBuddyIcons.Undo,
+                        label = "Undo",
+                        shortcutHint = if (capabilities.supportsKeyboardShortcuts) "Undo (Ctrl+Z)" else "Undo",
+                        enabled = state.canUndo,
+                        onClick = onUndo
+                    )
 
-                    TooltipBox(
-                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-                        tooltip = {
-                            PlainTooltip {
-                                Text(
-                                    text = if (capabilities.supportsKeyboardShortcuts) "Redo (Ctrl+Y)" else "Redo",
-                                    color = MaterialTheme.colorScheme.inverseOnSurface
-                                )
-                            }
-                        },
-                        state = rememberTooltipState()
-                    ) {
-                        IconButton(
-                            onClick = onRedo,
-                            enabled = state.canRedo,
-                            modifier = Modifier.sizeIn(minWidth = 40.dp, minHeight = 40.dp),
-                            colors = IconButtonDefaults.iconButtonColors(
-                                contentColor = BoardBuddyColors.TextPrimary,
-                                disabledContentColor = BoardBuddyColors.TextMuted.copy(alpha = 0.45f)
-                            )
-                        ) {
-                            Icon(
-                                imageVector = BoardBuddyIcons.Redo,
-                                contentDescription = "Redo",
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
+                    WhiteboardHistoryButton(
+                        icon = BoardBuddyIcons.Redo,
+                        label = "Redo",
+                        shortcutHint = if (capabilities.supportsKeyboardShortcuts) "Redo (Ctrl+Y)" else "Redo",
+                        enabled = state.canRedo,
+                        onClick = onRedo
+                    )
 
                     OutlinedButton(
                         onClick = onClear,
@@ -413,29 +373,12 @@ fun WhiteboardScreen(
                     .clipToBounds()
             ) {
                 // Layer 1: Theme-aware dot-grid background (untouched by BlendMode.Clear eraser)
-                Canvas(
+                WhiteboardDotGrid(
+                    dotColor = gridDotColor,
                     modifier = Modifier
                         .fillMaxSize()
                         .clipToBounds()
-                ) {
-                    val spacingPx = 24.dp.toPx()
-                    val dotRadius = 1.2.dp.toPx()
-                    if (spacingPx > 0f) {
-                        var y = spacingPx / 2f
-                        while (y < size.height) {
-                            var x = spacingPx / 2f
-                            while (x < size.width) {
-                                drawCircle(
-                                    color = gridDotColor,
-                                    radius = dotRadius,
-                                    center = Offset(x, y)
-                                )
-                                x += spacingPx
-                            }
-                            y += spacingPx
-                        }
-                    }
-                }
+                )
 
                 // Layer 2: Offscreen-composited ink & BlendMode.Clear eraser layer
                 Canvas(
@@ -510,6 +453,86 @@ fun WhiteboardScreen(
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WhiteboardHistoryButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    shortcutHint: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+        tooltip = {
+            PlainTooltip {
+                Text(
+                    text = shortcutHint,
+                    color = MaterialTheme.colorScheme.inverseOnSurface
+                )
+            }
+        },
+        state = rememberTooltipState()
+    ) {
+        IconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.sizeIn(minWidth = 40.dp, minHeight = 40.dp),
+            colors = IconButtonDefaults.iconButtonColors(
+                contentColor = BoardBuddyColors.TextPrimary,
+                disabledContentColor = BoardBuddyColors.TextMuted.copy(alpha = 0.45f)
+            )
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun WhiteboardDotGrid(
+    dotColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Spacer(
+        modifier = modifier.drawWithCache {
+            val spacingPx = 24.dp.toPx()
+            val dotDiameterPx = 1.2.dp.toPx() * 2f
+            val canvasWidth = size.width
+            val canvasHeight = size.height
+            val points = if (spacingPx > 0f) {
+                buildList {
+                    var y = spacingPx / 2f
+                    while (y < canvasHeight) {
+                        var x = spacingPx / 2f
+                        while (x < canvasWidth) {
+                            add(Offset(x, y))
+                            x += spacingPx
+                        }
+                        y += spacingPx
+                    }
+                }
+            } else {
+                emptyList()
+            }
+            onDrawBehind {
+                if (points.isNotEmpty()) {
+                    drawPoints(
+                        points = points,
+                        pointMode = PointMode.Points,
+                        color = dotColor,
+                        strokeWidth = dotDiameterPx,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

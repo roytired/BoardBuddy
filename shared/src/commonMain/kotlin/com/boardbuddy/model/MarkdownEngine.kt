@@ -24,6 +24,8 @@ object MarkdownEngine {
     private val headingRegex = Regex("^(#{1,3})\\s+(.*)$")
     private val checklistRegex = Regex("^\\s*[-*]\\s+\\[([ xX])]\\s*(.*)$")
     private val bulletRegex = Regex("^\\s*[-*]\\s+(.*)$")
+    private val checklistPrefixRegex = Regex("^[-*]\\s+\\[[ xX]]\\s*")
+    private val bulletPrefixRegex = Regex("^[-*]\\s+")
 
     fun parseBlocks(markdown: String): List<MarkdownBlock> {
         if (markdown.isEmpty()) return emptyList()
@@ -137,8 +139,8 @@ object MarkdownEngine {
                         .removePrefix("### ")
                         .removePrefix("## ")
                         .removePrefix("# ")
-                        .replace(Regex("^[-*]\\s+\\[[ xX]]\\s*"), "")
-                        .replace(Regex("^[-*]\\s+"), "")
+                        .replace(checklistPrefixRegex, "")
+                        .replace(bulletPrefixRegex, "")
                         .replace("**", "")
                         .trim()
                         .takeIf { it.isNotEmpty() }

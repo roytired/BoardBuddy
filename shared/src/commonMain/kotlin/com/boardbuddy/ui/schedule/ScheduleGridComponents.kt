@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,6 +40,7 @@ import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.ScheduleInstance
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
+import com.boardbuddy.ui.components.SubjectChipSelector
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import kotlinx.datetime.LocalDate
 
@@ -53,38 +52,16 @@ internal fun SubjectFilterChips(
     selectedSubjectId: String?,
     onSelectSubject: (String?) -> Unit
 ) {
-    FilterChip(
-        selected = selectedSubjectId == null,
-        onClick = { onSelectSubject(null) },
-        label = { Text("All Subjects", maxLines = 1) },
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-            selectedLabelColor = BoardBuddyColors.BrandPrimary
-        )
+    SubjectChipSelector(
+        subjects = subjects,
+        selectedSubjectId = selectedSubjectId,
+        onSelectSubject = { subject ->
+            onSelectSubject(if (selectedSubjectId == subject.id) null else subject.id)
+        },
+        nullOptionLabel = "All Subjects",
+        onSelectNull = { onSelectSubject(null) },
+        dotSize = 9.dp
     )
-    subjects.forEach { subject ->
-        val swatchColor = SubjectColorPalette.parseHexColor(subject.colorHex)
-        val selected = selectedSubjectId == subject.id
-        FilterChip(
-            selected = selected,
-            onClick = {
-                onSelectSubject(if (selected) null else subject.id)
-            },
-            leadingIcon = {
-                Box(
-                    modifier = Modifier
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(swatchColor)
-                )
-            },
-            label = { Text(subject.code, maxLines = 1) },
-            colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = swatchColor.copy(alpha = 0.14f),
-                selectedLabelColor = BoardBuddyColors.TextPrimary
-            )
-        )
-    }
 }
 
 @Composable
@@ -225,18 +202,6 @@ internal fun ScheduleDayColumn(
     val positioned = remember(dayInstances) {
         ScheduleEngine.computeColumnLayout(dayInstances)
     }
-    val overlapKeys = remember(dayInstances) {
-        dayInstances.filter { inst ->
-            ScheduleEngine.findOverlaps(
-                candidateDate = date,
-                startMinute = inst.startMinute,
-                endMinute = inst.endMinute,
-                existingInstances = dayInstances,
-                ignoreBlockId = inst.blockId,
-                ignoreOriginalDate = inst.originalOccurrenceDate
-            ).isNotEmpty()
-        }.map { it.blockId to it.originalOccurrenceDate }.toSet()
-    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -275,7 +240,7 @@ internal fun ScheduleDayColumn(
             val heightDp = SCHEDULE_HOUR_HEIGHT * (durationMinutes / 60f)
             val colWidth = columnWidth / item.totalColumns
             val leftDp = colWidth * item.columnIndex
-            val hasOverlap = (inst.blockId to inst.originalOccurrenceDate) in overlapKeys
+            val hasOverlap = item.totalColumns > 1
 
             ScheduleGridCard(
                 positioned = item,
@@ -323,7 +288,11 @@ private fun ScheduleGridCard(
     modifier: Modifier = Modifier
 ) {
     val inst = positioned.instance
-    val accent = SubjectColorPalette.parseHexColor(inst.colorHex)
+    val isDark = BoardBuddyColors.IsDark
+    val accent = remember(inst.colorHex) { SubjectColorPalette.parseHexColor(inst.colorHex) }
+    val readableAccent = remember(accent, isDark) {
+        SubjectColorPalette.readableOnSurface(accent, isDark)
+    }
     val durationMinutes = inst.endMinute - inst.startMinute
 
     Surface(
@@ -365,7 +334,7 @@ private fun ScheduleGridCard(
                     val badgeText = inst.subjectCode ?: if (inst.isRecurring) "Class" else "One-off"
                     Text(
                         text = badgeText,
-                        color = SubjectColorPalette.readableOnSurface(accent, BoardBuddyColors.IsDark),
+                        color = readableAccent,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,

@@ -32,6 +32,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -133,28 +134,32 @@ internal fun AndroidNotificationStatusRow(
         }
     }
 
+    val statusText: @Composable (Modifier) -> Unit = { textModifier ->
+        Column(modifier = textModifier) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (status == NotificationPermissionStatus.GRANTED) {
+                    BoardBuddyColors.TextPrimary
+                } else {
+                    BoardBuddyColors.Warning
+                }
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = BoardBuddyColors.TextSecondary
+            )
+        }
+    }
+
     if (isCompact) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (status == NotificationPermissionStatus.GRANTED) {
-                        BoardBuddyColors.TextPrimary
-                    } else {
-                        BoardBuddyColors.Warning
-                    }
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = BoardBuddyColors.TextSecondary
-                )
-            }
+            statusText(Modifier.fillMaxWidth())
             actionButton()
         }
     } else {
@@ -163,23 +168,7 @@ internal fun AndroidNotificationStatusRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (status == NotificationPermissionStatus.GRANTED) {
-                        BoardBuddyColors.TextPrimary
-                    } else {
-                        BoardBuddyColors.Warning
-                    }
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = BoardBuddyColors.TextSecondary
-                )
-            }
+            statusText(Modifier.weight(1f))
             Spacer(modifier = Modifier.width(12.dp))
             actionButton()
         }
@@ -226,33 +215,40 @@ internal fun AppearanceSettingsCard(
 
             HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
 
+            val themeModeDescription: @Composable (Modifier) -> Unit = { descModifier ->
+                Column(modifier = descModifier) {
+                    Text("Theme Mode", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = "Also toggleable anytime via the Sun/Moon button in the navigation bar.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+            val themeModeChips: @Composable () -> Unit = {
+                ThemeMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = themeMode == mode,
+                        onClick = { onSelectMode(mode) },
+                        label = { Text(mode.label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
+                            selectedLabelColor = BoardBuddyColors.BrandPrimary
+                        )
+                    )
+                }
+            }
+
             if (isCompact) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text("Theme Mode", style = MaterialTheme.typography.labelLarge)
-                        Text(
-                            text = "Also toggleable anytime via the Sun/Moon button in the navigation bar.",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
+                    themeModeDescription(Modifier.fillMaxWidth())
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        ThemeMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = themeMode == mode,
-                                onClick = { onSelectMode(mode) },
-                                label = { Text(mode.label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                                    selectedLabelColor = BoardBuddyColors.BrandPrimary
-                                )
-                            )
-                        }
+                        themeModeChips()
                     }
                 }
             } else {
@@ -261,26 +257,10 @@ internal fun AppearanceSettingsCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Theme Mode", style = MaterialTheme.typography.labelLarge)
-                        Text(
-                            text = "Also toggleable anytime via the Sun/Moon button in the navigation bar.",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
+                    themeModeDescription(Modifier.weight(1f))
                     Spacer(modifier = Modifier.width(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThemeMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = themeMode == mode,
-                                onClick = { onSelectMode(mode) },
-                                label = { Text(mode.label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                                    selectedLabelColor = BoardBuddyColors.BrandPrimary
-                                )
-                            )
-                        }
+                        themeModeChips()
                     }
                 }
             }
@@ -340,7 +320,7 @@ private fun ThemePresetSwatchCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val preview = resolveBoardBuddyPalette(preset, themeMode)
+    val preview = remember(preset, themeMode) { resolveBoardBuddyPalette(preset, themeMode) }
     val borderColor = if (selected) BoardBuddyColors.BrandPrimary else BoardBuddyColors.BorderSubtle
     val cardBg = if (selected) BoardBuddyColors.BrandPrimarySoft.copy(alpha = 0.45f) else BoardBuddyColors.SurfaceMuted
 

@@ -2,18 +2,14 @@ package com.boardbuddy.ui.deadlines
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,16 +36,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.boardbuddy.model.Assignment
@@ -60,8 +50,11 @@ import com.boardbuddy.model.AssignmentStatus
 import com.boardbuddy.model.DeadlineBucket
 import com.boardbuddy.model.DeadlineTimeFilter
 import com.boardbuddy.model.Subject
-import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.ui.components.EmptyWorkspaceCard
+import com.boardbuddy.ui.components.SubjectChipSelector
+import com.boardbuddy.ui.components.enumOrdinalSaver
+import com.boardbuddy.ui.components.nullableEnumOrdinalSaver
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
@@ -87,28 +80,13 @@ fun DeadlinesScreen(
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var timeFilter by rememberSaveable(
-        stateSaver = Saver(
-            save = { it.ordinal },
-            restore = { ord -> DeadlineTimeFilter.entries.getOrElse(ord) { DeadlineTimeFilter.ALL } }
-        )
-    ) {
+    var timeFilter by rememberSaveable(stateSaver = enumOrdinalSaver(DeadlineTimeFilter.ALL)) {
         mutableStateOf(DeadlineTimeFilter.ALL)
     }
-    var statusFilter by rememberSaveable(
-        stateSaver = Saver<AssignmentStatus?, Int>(
-            save = { it?.ordinal ?: -1 },
-            restore = { ord -> if (ord < 0) null else AssignmentStatus.entries.getOrNull(ord) }
-        )
-    ) {
+    var statusFilter by rememberSaveable(stateSaver = nullableEnumOrdinalSaver()) {
         mutableStateOf<AssignmentStatus?>(null)
     }
-    var priorityFilter by rememberSaveable(
-        stateSaver = Saver<AssignmentPriority?, Int>(
-            save = { it?.ordinal ?: -1 },
-            restore = { ord -> if (ord < 0) null else AssignmentPriority.entries.getOrNull(ord) }
-        )
-    ) {
+    var priorityFilter by rememberSaveable(stateSaver = nullableEnumOrdinalSaver()) {
         mutableStateOf<AssignmentPriority?>(null)
     }
     var subjectFilter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -160,6 +138,95 @@ fun DeadlinesScreen(
             )
     ) {
         // Header Row
+        val titleWithBadges: @Composable () -> Unit = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp)
+            ) {
+                Text(
+                    text = "Deadlines",
+                    style = if (isCompact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium
+                )
+                Surface(
+                    color = BoardBuddyColors.BrandPrimarySoft,
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    Text(
+                        text = "$openCount Open",
+                        color = BoardBuddyColors.BrandPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = if (isCompact) 9.dp else 10.dp, vertical = 3.dp)
+                    )
+                }
+                if (overdueCount > 0) {
+                    Surface(
+                        color = BoardBuddyColors.DangerSoft,
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            text = "$overdueCount Overdue",
+                            color = BoardBuddyColors.Danger,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = if (isCompact) 9.dp else 10.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+        }
+        val filterField: @Composable (Modifier) -> Unit = { fieldModifier ->
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Filter deadlines...", fontSize = 13.sp) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = BoardBuddyIcons.Search,
+                        contentDescription = null,
+                        tint = BoardBuddyColors.TextMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                singleLine = true,
+                modifier = fieldModifier,
+                shape = RoundedCornerShape(8.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = BoardBuddyColors.SurfaceCard,
+                    unfocusedContainerColor = BoardBuddyColors.SurfaceCard,
+                    focusedBorderColor = BoardBuddyColors.BrandPrimary,
+                    unfocusedBorderColor = BoardBuddyColors.BorderSubtle
+                )
+            )
+        }
+        val primaryAction: @Composable () -> Unit = {
+            Button(
+                onClick = {
+                    val preselect = subjectFilter?.takeIf { it.isNotEmpty() }
+                    onCreateAssignment(preselect)
+                },
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BoardBuddyColors.BrandPrimary,
+                    contentColor = BoardBuddyColors.OnBrandPrimary
+                ),
+                contentPadding = if (isCompact) {
+                    PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                } else {
+                    PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                },
+                modifier = if (isCompact) Modifier.heightIn(min = 44.dp) else Modifier
+            ) {
+                Icon(
+                    imageVector = BoardBuddyIcons.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(if (isCompact) 16.dp else 18.dp)
+                )
+                Spacer(modifier = Modifier.width(if (isCompact) 6.dp else 8.dp))
+                Text("New Assignment", fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+
         if (isCompact) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 FlowRow(
@@ -168,88 +235,12 @@ fun DeadlinesScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     itemVerticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Deadlines",
-                            style = MaterialTheme.typography.headlineSmall
-                        )
-                        Surface(
-                            color = BoardBuddyColors.BrandPrimarySoft,
-                            shape = RoundedCornerShape(999.dp)
-                        ) {
-                            Text(
-                                text = "$openCount Open",
-                                color = BoardBuddyColors.BrandPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                            )
-                        }
-                        if (overdueCount > 0) {
-                            Surface(
-                                color = BoardBuddyColors.DangerSoft,
-                                shape = RoundedCornerShape(999.dp)
-                            ) {
-                                Text(
-                                    text = "$overdueCount Overdue",
-                                    color = BoardBuddyColors.Danger,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Button(
-                        onClick = {
-                            val preselect = subjectFilter?.takeIf { it.isNotEmpty() }
-                            onCreateAssignment(preselect)
-                        },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = BoardBuddyColors.BrandPrimary,
-                            contentColor = BoardBuddyColors.OnBrandPrimary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                        modifier = Modifier.heightIn(min = 44.dp)
-                    ) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("New Assignment", fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    }
+                    titleWithBadges()
+                    primaryAction()
                 }
 
                 if (assignments.isNotEmpty()) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Filter deadlines...", fontSize = 13.sp) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = BoardBuddyIcons.Search,
-                                contentDescription = null,
-                                tint = BoardBuddyColors.TextMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = BoardBuddyColors.SurfaceCard,
-                            unfocusedContainerColor = BoardBuddyColors.SurfaceCard,
-                            focusedBorderColor = BoardBuddyColors.BrandPrimary,
-                            unfocusedBorderColor = BoardBuddyColors.BorderSubtle
-                        )
-                    )
+                    filterField(Modifier.fillMaxWidth())
                 }
             }
         } else {
@@ -259,41 +250,7 @@ fun DeadlinesScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "Deadlines",
-                            style = MaterialTheme.typography.headlineMedium
-                        )
-                        Surface(
-                            color = BoardBuddyColors.BrandPrimarySoft,
-                            shape = RoundedCornerShape(999.dp)
-                        ) {
-                            Text(
-                                text = "$openCount Open",
-                                color = BoardBuddyColors.BrandPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                            )
-                        }
-                        if (overdueCount > 0) {
-                            Surface(
-                                color = BoardBuddyColors.DangerSoft,
-                                shape = RoundedCornerShape(999.dp)
-                            ) {
-                                Text(
-                                    text = "$overdueCount Overdue",
-                                    color = BoardBuddyColors.Danger,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                    }
+                    titleWithBadges()
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Track assignments, due dates, priority levels, and completion progress offline.",
@@ -308,50 +265,9 @@ fun DeadlinesScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (assignments.isNotEmpty()) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text("Filter deadlines...", fontSize = 13.sp) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = BoardBuddyIcons.Search,
-                                    contentDescription = null,
-                                    tint = BoardBuddyColors.TextMuted,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            singleLine = true,
-                            modifier = Modifier.widthIn(min = 230.dp, max = 290.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = BoardBuddyColors.SurfaceCard,
-                                unfocusedContainerColor = BoardBuddyColors.SurfaceCard,
-                                focusedBorderColor = BoardBuddyColors.BrandPrimary,
-                                unfocusedBorderColor = BoardBuddyColors.BorderSubtle
-                            )
-                        )
+                        filterField(Modifier.widthIn(min = 230.dp, max = 290.dp))
                     }
-
-                    Button(
-                        onClick = {
-                            val preselect = subjectFilter?.takeIf { it.isNotEmpty() }
-                            onCreateAssignment(preselect)
-                        },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = BoardBuddyColors.BrandPrimary,
-                            contentColor = BoardBuddyColors.OnBrandPrimary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        Icon(
-                            imageVector = BoardBuddyIcons.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("New Assignment", fontWeight = FontWeight.SemiBold)
-                    }
+                    primaryAction()
                 }
             }
         }
@@ -444,27 +360,14 @@ fun DeadlinesScreen(
                                     selectedLabelColor = BoardBuddyColors.BrandPrimary
                                 )
                             )
-                            subjects.forEach { subj ->
-                                val selected = subjectFilter == subj.id
-                                val swatch = SubjectColorPalette.parseHexColor(subj.colorHex)
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { subjectFilter = if (selected) null else subj.id },
-                                    leadingIcon = {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(CircleShape)
-                                                .background(swatch)
-                                        )
-                                    },
-                                    label = { Text(subj.code, fontSize = 12.sp) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = swatch.copy(alpha = 0.14f),
-                                        selectedLabelColor = BoardBuddyColors.TextPrimary
-                                    )
-                                )
-                            }
+                            SubjectChipSelector(
+                                subjects = subjects,
+                                selectedSubjectId = subjectFilter,
+                                onSelectSubject = { subj ->
+                                    subjectFilter = if (subjectFilter == subj.id) null else subj.id
+                                },
+                                labelFontSize = 12.sp
+                            )
                         }
                     }
                 }
@@ -475,8 +378,12 @@ fun DeadlinesScreen(
 
         when {
             assignments.isEmpty() -> {
-                EmptyDeadlinesState(
-                    onCreateAssignment = { onCreateAssignment(null) },
+                EmptyWorkspaceCard(
+                    icon = BoardBuddyIcons.Deadlines,
+                    title = "No deadlines yet",
+                    description = "Add homework, exams, or personal tasks—linked to a subject or standalone—and stay ahead of every due date.",
+                    actionLabel = "Create Assignment",
+                    onAction = { onCreateAssignment(null) },
                     modifier = Modifier.fillMaxSize()
                 )
             }

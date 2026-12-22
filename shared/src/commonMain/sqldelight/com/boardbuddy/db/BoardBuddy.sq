@@ -196,26 +196,6 @@ SELECT
 FROM schedule_block
 ORDER BY is_recurring DESC, day_of_week ASC, specific_date ASC, start_minute ASC, title COLLATE NOCASE ASC;
 
-selectScheduleBlocksBySubject:
-SELECT
-    id,
-    subject_id,
-    title,
-    location,
-    day_of_week,
-    specific_date,
-    start_minute,
-    end_minute,
-    is_recurring,
-    color_hex,
-    reminder_minutes_before,
-    reminder_muted,
-    created_at,
-    updated_at
-FROM schedule_block
-WHERE subject_id = ?
-ORDER BY is_recurring DESC, day_of_week ASC, specific_date ASC, start_minute ASC, title COLLATE NOCASE ASC;
-
 selectScheduleBlockById:
 SELECT
     id,
@@ -291,23 +271,6 @@ SELECT
 FROM schedule_override
 ORDER BY occurrence_date ASC;
 
-selectOverridesForBlock:
-SELECT
-    id,
-    block_id,
-    occurrence_date,
-    is_canceled,
-    override_date,
-    override_title,
-    override_location,
-    override_start_minute,
-    override_end_minute,
-    created_at,
-    updated_at
-FROM schedule_override
-WHERE block_id = ?
-ORDER BY occurrence_date ASC;
-
 selectOverrideForBlockAndDate:
 SELECT
     id,
@@ -365,25 +328,6 @@ SELECT
     created_at,
     updated_at
 FROM assignment
-ORDER BY due_date ASC, due_minute ASC, title COLLATE NOCASE ASC;
-
-selectAssignmentsBySubject:
-SELECT
-    id,
-    subject_id,
-    title,
-    description,
-    due_date,
-    due_minute,
-    status,
-    priority,
-    reminder_offsets_csv,
-    reminder_muted,
-    completed_at,
-    created_at,
-    updated_at
-FROM assignment
-WHERE subject_id = ?
 ORDER BY due_date ASC, due_minute ASC, title COLLATE NOCASE ASC;
 
 selectAssignmentById:
@@ -475,48 +419,6 @@ SELECT
     updated_at
 FROM note
 WHERE id = ?;
-
-selectNotesBySubject:
-SELECT
-    id,
-    title,
-    content_markdown,
-    subject_id,
-    schedule_block_id,
-    assignment_id,
-    created_at,
-    updated_at
-FROM note
-WHERE subject_id = ?
-ORDER BY updated_at DESC, title COLLATE NOCASE ASC;
-
-selectNotesByScheduleBlock:
-SELECT
-    id,
-    title,
-    content_markdown,
-    subject_id,
-    schedule_block_id,
-    assignment_id,
-    created_at,
-    updated_at
-FROM note
-WHERE schedule_block_id = ?
-ORDER BY updated_at DESC, title COLLATE NOCASE ASC;
-
-selectNotesByAssignment:
-SELECT
-    id,
-    title,
-    content_markdown,
-    subject_id,
-    schedule_block_id,
-    assignment_id,
-    created_at,
-    updated_at
-FROM note
-WHERE assignment_id = ?
-ORDER BY updated_at DESC, title COLLATE NOCASE ASC;
 
 insertNote:
 INSERT INTO note (
