@@ -20,7 +20,7 @@ Offline-first student companion app for **Windows Desktop** and **Android** shar
 - **`androidApp/` (`main`, `test`):** `BoardBuddyApplication`, `BoardBuddyAppContainer`, `singleTop` `MainActivity` (edge-to-edge + `adjustResize`), `SafFilePickerBridge`, `FileProvider`, `WorkManager` reminders (`ReminderWorker`, `ReminderScheduler`, `ReminderSystemReceiver`), API 33+ notification permission flow, adaptive vector icons, Compose Previews.
 
 ## Local Storage & `.boardbuddy` Backup
-- **Data root:** `%LOCALAPPDATA%\BoardBuddy\` (Windows) · app-private `filesDir` (Android).
+- **Data root:** `%APPDATA%\BoardBuddy\` (Windows, with automatic one-time migration from legacy `%LOCALAPPDATA%\BoardBuddy\`) · app-private `filesDir` (Android).
   - `data/boardbuddy.db` — SQLite DB.
   - `attachments/<uuid>.<ext>` — copied files (metadata + SHA-256 in SQLite; 50 MB limit; orphan cleanup).
   - `backups/` — exported `.boardbuddy` ZIPs and automatic pre-restore safety snapshots.

@@ -13,7 +13,7 @@ enum class AttachmentTargetType(val dbValue: String) {
 }
 
 /**
- * File or image safely copied into local BoardBuddy storage (`%LOCALAPPDATA%\BoardBuddy\attachments`).
+ * File or image safely copied into local BoardBuddy storage (`%APPDATA%\BoardBuddy\attachments`).
  */
 data class Attachment(
     val id: String,
