@@ -74,6 +74,7 @@ object QuickSearchEngine {
             val score = maxOf(
                 scoreField(assignment.title, q, base = 95),
                 scoreField(subject?.code.orEmpty(), q, base = 60),
+                scoreField(subject?.name.orEmpty(), q, base = 55),
                 scoreField(assignment.description, q, base = 35)
             )
             if (score > 0) {
@@ -100,6 +101,7 @@ object QuickSearchEngine {
             val score = maxOf(
                 scoreField(note.title, q, base = 92),
                 scoreField(subject?.code.orEmpty(), q, base = 55),
+                scoreField(subject?.name.orEmpty(), q, base = 50),
                 scoreField(note.contentMarkdown, q, base = 35)
             )
             if (score > 0) {

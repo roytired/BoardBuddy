@@ -78,4 +78,99 @@ class QuickSearchEngineTest {
         assertEquals(AttachmentTargetType.NOTE, attMatch.linkedTargetType)
         assertEquals(note.id, attMatch.linkedTargetId)
     }
+
+    @Test
+    fun matchesAssignmentsAndNotesBySubjectNameAndRanksCodeAheadOfName() {
+        val algorithmsSubject = Subject(
+            id = "sub-algo",
+            code = "CS 201",
+            name = "Algorithms",
+            instructor = "Prof. Reyes",
+            room = "Room 304",
+            colorHex = "#1565C0",
+            description = "Complexity and trees",
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+        val algoAssignment = Assignment(
+            id = "asg-algo",
+            subjectId = algorithmsSubject.id,
+            title = "Problem Set 1",
+            description = "Solve recurrence relations",
+            dueDate = LocalDate(2026, 12, 20),
+            dueMinute = 23 * 60 + 59,
+            status = AssignmentStatus.TODO,
+            priority = AssignmentPriority.MEDIUM,
+            reminderOffsetsMinutes = null,
+            reminderMuted = false,
+            completedAt = null,
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+        val algoNote = Note(
+            id = "note-algo",
+            title = "Lecture 1 Summary",
+            contentMarkdown = "Master theorem notes",
+            subjectId = algorithmsSubject.id,
+            scheduleBlockId = null,
+            assignmentId = null,
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+        val byName = QuickSearchEngine.search(
+            query = "algorithms",
+            subjects = listOf(algorithmsSubject),
+            assignments = listOf(algoAssignment),
+            notes = listOf(algoNote),
+            attachments = emptyList(),
+            attachmentLinks = emptyList()
+        )
+        assertEquals(
+            listOf(SearchResultKind.SUBJECT, SearchResultKind.ASSIGNMENT, SearchResultKind.NOTE),
+            byName.map { it.kind }
+        )
+
+        val codeMatchSubject = Subject(
+            id = "sub-code",
+            code = "DATA",
+            name = "Information Systems",
+            instructor = "",
+            room = "",
+            colorHex = "#2E7D32",
+            description = "",
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+        val nameMatchSubject = Subject(
+            id = "sub-name",
+            code = "CS 310",
+            name = "Data Structures",
+            instructor = "",
+            room = "",
+            colorHex = "#6A1B9A",
+            description = "",
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+        val codeAssignment = algoAssignment.copy(
+            id = "asg-code",
+            subjectId = codeMatchSubject.id,
+            title = "Homework A"
+        )
+        val nameAssignment = algoAssignment.copy(
+            id = "asg-name",
+            subjectId = nameMatchSubject.id,
+            title = "Homework B"
+        )
+        val assignmentMatches = QuickSearchEngine.search(
+            query = "data",
+            subjects = listOf(codeMatchSubject, nameMatchSubject),
+            assignments = listOf(nameAssignment, codeAssignment),
+            notes = emptyList(),
+            attachments = emptyList(),
+            attachmentLinks = emptyList()
+        ).filter { it.kind == SearchResultKind.ASSIGNMENT }
+
+        assertEquals(listOf("asg-code", "asg-name"), assignmentMatches.map { it.id })
+    }
 }
