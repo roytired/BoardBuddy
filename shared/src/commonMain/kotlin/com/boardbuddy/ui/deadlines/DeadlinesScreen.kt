@@ -23,8 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -53,6 +51,7 @@ import com.boardbuddy.model.DeadlineTimeFilter
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.resolveValidSubjectFilter
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.ui.components.BoardBuddyFilterChip
 import com.boardbuddy.ui.components.EmptyWorkspaceCard
 import com.boardbuddy.ui.components.SubjectChipSelector
 import com.boardbuddy.ui.components.enumOrdinalSaver
@@ -308,14 +307,10 @@ fun DeadlinesScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         DeadlineTimeFilter.entries.forEach { tf ->
-                            FilterChip(
+                            BoardBuddyFilterChip(
                                 selected = timeFilter == tf,
                                 onClick = { timeFilter = tf },
-                                label = { Text(tf.label, fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                                    selectedLabelColor = BoardBuddyColors.BrandPrimary
-                                )
+                                label = { Text(tf.label, fontSize = 12.sp) }
                             )
                         }
 
@@ -323,14 +318,10 @@ fun DeadlinesScreen(
 
                         AssignmentStatus.entries.forEach { st ->
                             val selected = statusFilter == st
-                            FilterChip(
+                            BoardBuddyFilterChip(
                                 selected = selected,
                                 onClick = { statusFilter = if (selected) null else st },
-                                label = { Text(st.label, fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                                    selectedLabelColor = BoardBuddyColors.BrandPrimary
-                                )
+                                label = { Text(st.label, fontSize = 12.sp) }
                             )
                         }
 
@@ -338,14 +329,10 @@ fun DeadlinesScreen(
 
                         AssignmentPriority.entries.forEach { pri ->
                             val selected = priorityFilter == pri
-                            FilterChip(
+                            BoardBuddyFilterChip(
                                 selected = selected,
                                 onClick = { priorityFilter = if (selected) null else pri },
-                                label = { Text("${pri.label} Priority", fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                                    selectedLabelColor = BoardBuddyColors.BrandPrimary
-                                )
+                                label = { Text("${pri.label} Priority", fontSize = 12.sp) }
                             )
                         }
                     }
@@ -355,16 +342,12 @@ fun DeadlinesScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            FilterChip(
+                            BoardBuddyFilterChip(
                                 selected = effectiveSubjectFilter == null,
                                 onClick = { subjectFilter = null },
-                                label = { Text("All Subjects", fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                                    selectedLabelColor = BoardBuddyColors.BrandPrimary
-                                )
+                                label = { Text("All Subjects", fontSize = 12.sp) }
                             )
-                            FilterChip(
+                            BoardBuddyFilterChip(
                                 selected = effectiveSubjectFilter == AssignmentEngine.STANDALONE_FILTER_KEY,
                                 onClick = {
                                     subjectFilter = if (effectiveSubjectFilter == AssignmentEngine.STANDALONE_FILTER_KEY) {
@@ -373,11 +356,7 @@ fun DeadlinesScreen(
                                         AssignmentEngine.STANDALONE_FILTER_KEY
                                     }
                                 },
-                                label = { Text("Standalone", fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                                    selectedLabelColor = BoardBuddyColors.BrandPrimary
-                                )
+                                label = { Text("Standalone", fontSize = 12.sp) }
                             )
                             SubjectChipSelector(
                                 subjects = subjects,

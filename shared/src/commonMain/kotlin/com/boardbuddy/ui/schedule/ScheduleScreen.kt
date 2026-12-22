@@ -25,8 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +54,7 @@ import com.boardbuddy.model.ScheduleOverride
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.resolveValidSubjectFilter
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.ui.components.BoardBuddyFilterChip
 import com.boardbuddy.ui.components.enumOrdinalSaver
 import com.boardbuddy.ui.components.localDateSaver
 import com.boardbuddy.ui.icons.BoardBuddyIcons
@@ -248,14 +247,10 @@ fun ScheduleScreen(
                         )
 
                         ScheduleCompactMode.entries.forEach { mode ->
-                            FilterChip(
+                            BoardBuddyFilterChip(
                                 selected = compactMode == mode,
                                 onClick = { compactMode = mode },
-                                label = { Text(mode.label, maxLines = 1) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                                    selectedLabelColor = BoardBuddyColors.BrandPrimary
-                                )
+                                label = { Text(mode.label, maxLines = 1) }
                             )
                         }
 

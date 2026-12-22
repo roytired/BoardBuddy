@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +48,7 @@ import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.attachments.AttachmentSection
+import com.boardbuddy.ui.components.BoardBuddyFilterChip
 import com.boardbuddy.ui.components.ConfirmDeleteDialog
 import com.boardbuddy.ui.components.DetailKeyValueRow
 import com.boardbuddy.ui.components.SlideOverNotFoundState
@@ -215,22 +214,20 @@ fun AssignmentDetailSlideOver(
                 ) {
                     AssignmentStatus.entries.forEach { st ->
                         val selected = assignment.status == st
-                        FilterChip(
+                        BoardBuddyFilterChip(
                             selected = selected,
                             onClick = { onChangeStatus(assignment.id, st) },
                             label = { Text(st.label) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = if (st == AssignmentStatus.DONE) {
-                                    BoardBuddyColors.SuccessSoft
-                                } else {
-                                    BoardBuddyColors.BrandPrimarySoft
-                                },
-                                selectedLabelColor = if (st == AssignmentStatus.DONE) {
-                                    BoardBuddyColors.Success
-                                } else {
-                                    BoardBuddyColors.BrandPrimary
-                                }
-                            )
+                            selectedContainerColor = if (st == AssignmentStatus.DONE) {
+                                BoardBuddyColors.SuccessSoft
+                            } else {
+                                BoardBuddyColors.BrandPrimarySoft
+                            },
+                            selectedLabelColor = if (st == AssignmentStatus.DONE) {
+                                BoardBuddyColors.Success
+                            } else {
+                                BoardBuddyColors.BrandPrimary
+                            }
                         )
                     }
                 }

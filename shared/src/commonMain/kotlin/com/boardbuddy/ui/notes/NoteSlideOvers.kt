@@ -22,8 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,6 +58,7 @@ import com.boardbuddy.model.ScheduleBlock
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.ui.attachments.AttachmentSection
+import com.boardbuddy.ui.components.BoardBuddyFilterChip
 import com.boardbuddy.ui.components.ConfirmDeleteDialog
 import com.boardbuddy.ui.components.SubjectChipSelector
 import com.boardbuddy.ui.icons.BoardBuddyIcons
@@ -200,7 +199,7 @@ fun NoteEditorSlideOver(
             }
         }
         val modeChips: @Composable () -> Unit = {
-            FilterChip(
+            BoardBuddyFilterChip(
                 selected = !isPreviewMode,
                 onClick = { isPreviewMode = false },
                 leadingIcon = {
@@ -210,13 +209,9 @@ fun NoteEditorSlideOver(
                         modifier = Modifier.size(15.dp)
                     )
                 },
-                label = { Text("Edit") },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                    selectedLabelColor = BoardBuddyColors.BrandPrimary
-                )
+                label = { Text("Edit") }
             )
-            FilterChip(
+            BoardBuddyFilterChip(
                 selected = isPreviewMode,
                 onClick = { isPreviewMode = true },
                 leadingIcon = {
@@ -226,11 +221,7 @@ fun NoteEditorSlideOver(
                         modifier = Modifier.size(15.dp)
                     )
                 },
-                label = { Text("Preview") },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                    selectedLabelColor = BoardBuddyColors.BrandPrimary
-                )
+                label = { Text("Preview") }
             )
         }
         val headerEndActions: @Composable () -> Unit = {

@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -37,6 +35,7 @@ import com.boardbuddy.model.ScheduleEngine
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.ui.components.BoardBuddyFilterChip
 import com.boardbuddy.ui.components.SlideOverFormScaffold
 import com.boardbuddy.ui.components.SubjectChipSelector
 import com.boardbuddy.ui.components.formatReminderOffsetsShort
@@ -253,17 +252,13 @@ fun AssignmentFormSlideOver(
                         "5:00 PM" to 17 * 60,
                         "11:59 PM" to 23 * 60 + 59
                     ).forEach { (label, mins) ->
-                        FilterChip(
+                        BoardBuddyFilterChip(
                             selected = dueMinute == mins,
                             onClick = {
                                 dueMinute = mins
                                 revalidateIfNeeded()
                             },
-                            label = { Text(label, fontSize = 12.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                                selectedLabelColor = BoardBuddyColors.BrandPrimary
-                            )
+                            label = { Text(label, fontSize = 12.sp) }
                         )
                     }
                 }
@@ -285,14 +280,10 @@ fun AssignmentFormSlideOver(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     AssignmentPriority.entries.forEach { pri ->
-                        FilterChip(
+                        BoardBuddyFilterChip(
                             selected = priority == pri,
                             onClick = { priority = pri },
-                            label = { Text(pri.label) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                                selectedLabelColor = BoardBuddyColors.BrandPrimary
-                            )
+                            label = { Text(pri.label) }
                         )
                     }
                 }
@@ -308,14 +299,10 @@ fun AssignmentFormSlideOver(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     AssignmentStatus.entries.forEach { st ->
-                        FilterChip(
+                        BoardBuddyFilterChip(
                             selected = status == st,
                             onClick = { status = st },
-                            label = { Text(st.label) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                                selectedLabelColor = BoardBuddyColors.BrandPrimary
-                            )
+                            label = { Text(st.label) }
                         )
                     }
                 }
@@ -339,27 +326,21 @@ fun AssignmentFormSlideOver(
                 )
                 presets.forEach { (label, offsets) ->
                     val selected = !reminderMuted && reminderOffsets == offsets
-                    FilterChip(
+                    BoardBuddyFilterChip(
                         selected = selected,
                         onClick = {
                             reminderMuted = false
                             reminderOffsets = offsets
                         },
-                        label = { Text(label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                            selectedLabelColor = BoardBuddyColors.BrandPrimary
-                        )
+                        label = { Text(label) }
                     )
                 }
-                FilterChip(
+                BoardBuddyFilterChip(
                     selected = reminderMuted,
                     onClick = { reminderMuted = true },
                     label = { Text("Muted") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = BoardBuddyColors.DangerSoft,
-                        selectedLabelColor = BoardBuddyColors.Danger
-                    )
+                    selectedContainerColor = BoardBuddyColors.DangerSoft,
+                    selectedLabelColor = BoardBuddyColors.Danger
                 )
             }
         }

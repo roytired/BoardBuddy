@@ -21,8 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +49,7 @@ import com.boardbuddy.model.PlatformCapabilities
 import com.boardbuddy.platform.AppPaths
 import com.boardbuddy.platform.PlatformFiles
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.ui.components.BoardBuddyFilterChip
 import com.boardbuddy.ui.components.DismissibleStatusBanner
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
@@ -236,16 +235,12 @@ fun SettingsScreen(
                     ) {
                         listOf(5, 10, 15, 30, 60).forEach { mins ->
                             val label = if (mins == 60) "1 hour before" else "$mins min before"
-                            FilterChip(
+                            BoardBuddyFilterChip(
                                 selected = settings.defaultClassReminderMinutes == mins,
                                 onClick = {
                                     onUpdateSettings { it.copy(defaultClassReminderMinutes = mins) }
                                 },
-                                label = { Text(label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                                    selectedLabelColor = BoardBuddyColors.BrandPrimary
-                                )
+                                label = { Text(label) }
                             )
                         }
                     }
@@ -265,16 +260,12 @@ fun SettingsScreen(
                             "At due time" to listOf(0)
                         )
                         presets.forEach { (label, offsets) ->
-                            FilterChip(
+                            BoardBuddyFilterChip(
                                 selected = settings.defaultAssignmentReminderOffsets == offsets,
                                 onClick = {
                                     onUpdateSettings { it.copy(defaultAssignmentReminderOffsets = offsets) }
                                 },
-                                label = { Text(label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                                    selectedLabelColor = BoardBuddyColors.BrandPrimary
-                                )
+                                label = { Text(label) }
                             )
                         }
                     }
