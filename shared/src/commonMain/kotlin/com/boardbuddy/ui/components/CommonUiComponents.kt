@@ -1,9 +1,14 @@
 package com.boardbuddy.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,12 +42,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -290,6 +299,88 @@ internal fun SubjectColorSwatchPicker(
 }
 
 @Composable
+internal fun BoardBuddyFilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    selectedContainerColor: Color = BoardBuddyColors.BrandPrimarySoft,
+    selectedLabelColor: Color = BoardBuddyColors.BrandPrimary,
+    selectedLeadingIconColor: Color = selectedLabelColor,
+    hoverBorderAccent: Color = selectedLabelColor
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val isHighlighted = isHovered || isFocused
+    val isDark = BoardBuddyColors.IsDark
+    val animSpec = tween<Color>(durationMillis = 120)
+
+    val unselectedContainerColor by animateColorAsState(
+        targetValue = if (isHighlighted) BoardBuddyColors.SurfaceCard else Color.Transparent,
+        animationSpec = animSpec,
+        label = "chipContainerColor"
+    )
+    val unselectedLabelColor by animateColorAsState(
+        targetValue = if (isHighlighted) BoardBuddyColors.TextPrimary else BoardBuddyColors.TextSecondary,
+        animationSpec = animSpec,
+        label = "chipLabelColor"
+    )
+    val unselectedBorderColor by animateColorAsState(
+        targetValue = if (isHighlighted) {
+            hoverBorderAccent.copy(alpha = if (isDark) 0.65f else 0.50f)
+        } else {
+            BoardBuddyColors.BorderSubtle
+        },
+        animationSpec = animSpec,
+        label = "chipBorderColor"
+    )
+    val selectedBorderColor by animateColorAsState(
+        targetValue = if (isHighlighted) {
+            hoverBorderAccent.copy(alpha = if (isDark) 0.65f else 0.45f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = animSpec,
+        label = "chipSelectedBorderColor"
+    )
+
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = label,
+        modifier = modifier.pointerHoverIcon(PointerIcon.Hand),
+        leadingIcon = leadingIcon,
+        interactionSource = interactionSource,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = unselectedContainerColor,
+            labelColor = unselectedLabelColor,
+            iconColor = unselectedLabelColor,
+            selectedContainerColor = selectedContainerColor,
+            selectedLabelColor = selectedLabelColor,
+            selectedLeadingIconColor = selectedLeadingIconColor
+        ),
+        elevation = FilterChipDefaults.filterChipElevation(
+            elevation = 0.dp,
+            pressedElevation = 0.dp,
+            focusedElevation = 0.dp,
+            hoveredElevation = 0.dp,
+            draggedElevation = 0.dp,
+            disabledElevation = 0.dp
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = unselectedBorderColor,
+            selectedBorderColor = selectedBorderColor,
+            borderWidth = 1.dp,
+            selectedBorderWidth = 1.dp
+        )
+    )
+}
+
+@Composable
 internal fun SubjectChipSelector(
     subjects: List<Subject>,
     selectedSubjectId: String?,
@@ -300,20 +391,16 @@ internal fun SubjectChipSelector(
     dotSize: Dp = 8.dp
 ) {
     if (nullOptionLabel != null && onSelectNull != null) {
-        FilterChip(
+        BoardBuddyFilterChip(
             selected = selectedSubjectId == null,
             onClick = onSelectNull,
-            label = { Text(nullOptionLabel, fontSize = labelFontSize, maxLines = 1) },
-            colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                selectedLabelColor = BoardBuddyColors.BrandPrimary
-            )
+            label = { Text(nullOptionLabel, fontSize = labelFontSize, maxLines = 1) }
         )
     }
     subjects.forEach { subject ->
         val selected = selectedSubjectId == subject.id
         val swatch = SubjectColorPalette.parseHexColor(subject.colorHex)
-        FilterChip(
+        BoardBuddyFilterChip(
             selected = selected,
             onClick = { onSelectSubject(subject) },
             leadingIcon = {
@@ -325,10 +412,9 @@ internal fun SubjectChipSelector(
                 )
             },
             label = { Text(subject.code, fontSize = labelFontSize, maxLines = 1) },
-            colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = swatch.copy(alpha = 0.14f),
-                selectedLabelColor = BoardBuddyColors.TextPrimary
-            )
+            selectedContainerColor = swatch.copy(alpha = 0.14f),
+            selectedLabelColor = BoardBuddyColors.TextPrimary,
+            hoverBorderAccent = swatch
         )
     }
 }

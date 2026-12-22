@@ -27,8 +27,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +57,7 @@ import com.boardbuddy.model.ScheduleBlock
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.model.resolveValidSubjectFilter
+import com.boardbuddy.ui.components.BoardBuddyFilterChip
 import com.boardbuddy.ui.components.EmptyWorkspaceCard
 import com.boardbuddy.ui.components.SubjectChipSelector
 import com.boardbuddy.ui.components.enumOrdinalSaver
@@ -270,17 +269,13 @@ fun NotesScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 NoteScopeFilter.entries.forEach { sf ->
-                    FilterChip(
+                    BoardBuddyFilterChip(
                         selected = scopeFilter == sf,
                         onClick = {
                             scopeFilter = sf
                             if (sf == NoteScopeFilter.STANDALONE) selectedSubjectId = null
                         },
-                        label = { Text(sf.label, fontSize = 12.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                            selectedLabelColor = BoardBuddyColors.BrandPrimary
-                        )
+                        label = { Text(sf.label, fontSize = 12.sp) }
                     )
                 }
 

@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -28,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.boardbuddy.model.ScheduleEngine
+import com.boardbuddy.ui.components.BoardBuddyFilterChip
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import kotlinx.datetime.DateTimeUnit
@@ -235,17 +234,13 @@ internal fun TimeRangeNudgeEditor(
                     "2h" to 120
                 ).forEach { (label, mins) ->
                     val active = (endMinute - startMinute) == mins
-                    FilterChip(
+                    BoardBuddyFilterChip(
                         selected = active,
                         onClick = {
                             val (newStart, newEnd) = ScheduleEngine.applyDurationPreset(startMinute, mins)
                             onRangeChange(newStart, newEnd)
                         },
-                        label = { Text(label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                            selectedLabelColor = BoardBuddyColors.BrandPrimary
-                        )
+                        label = { Text(label) }
                     )
                 }
             }

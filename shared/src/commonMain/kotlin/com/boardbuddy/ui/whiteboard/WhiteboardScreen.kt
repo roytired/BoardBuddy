@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -79,6 +77,7 @@ import com.boardbuddy.model.WhiteboardInk
 import com.boardbuddy.model.WhiteboardState
 import com.boardbuddy.model.WhiteboardStroke
 import com.boardbuddy.model.WhiteboardTool
+import com.boardbuddy.ui.components.BoardBuddyFilterChip
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
@@ -188,7 +187,7 @@ fun WhiteboardScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    FilterChip(
+                    BoardBuddyFilterChip(
                         selected = state.selectedTool == WhiteboardTool.PEN,
                         onClick = { onSelectTool(WhiteboardTool.PEN) },
                         leadingIcon = {
@@ -199,14 +198,9 @@ fun WhiteboardScreen(
                             )
                         },
                         label = { Text("Pen") },
-                        modifier = Modifier.heightIn(min = 40.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                            selectedLabelColor = BoardBuddyColors.BrandPrimary,
-                            selectedLeadingIconColor = BoardBuddyColors.BrandPrimary
-                        )
+                        modifier = Modifier.heightIn(min = 40.dp)
                     )
-                    FilterChip(
+                    BoardBuddyFilterChip(
                         selected = state.selectedTool == WhiteboardTool.ERASER,
                         onClick = { onSelectTool(WhiteboardTool.ERASER) },
                         leadingIcon = {
@@ -217,12 +211,7 @@ fun WhiteboardScreen(
                             )
                         },
                         label = { Text("Eraser") },
-                        modifier = Modifier.heightIn(min = 40.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                            selectedLabelColor = BoardBuddyColors.BrandPrimary,
-                            selectedLeadingIconColor = BoardBuddyColors.BrandPrimary
-                        )
+                        modifier = Modifier.heightIn(min = 40.dp)
                     )
                 }
 

@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -28,6 +26,7 @@ import com.boardbuddy.model.ScheduleValidator
 import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.platform.PlatformUtil
+import com.boardbuddy.ui.components.BoardBuddyFilterChip
 import com.boardbuddy.ui.components.SlideOverFormScaffold
 import com.boardbuddy.ui.components.SubjectChipSelector
 import com.boardbuddy.ui.components.SubjectColorSwatchPicker
@@ -217,29 +216,21 @@ fun ScheduleBlockFormSlideOver(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Schedule Type", style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
+                BoardBuddyFilterChip(
                     selected = isRecurring,
                     onClick = {
                         isRecurring = true
                         revalidateIfNeeded(currentDraft().copy(isRecurring = true, dayOfWeek = dayOfWeek))
                     },
-                    label = { Text("Weekly Recurring") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                        selectedLabelColor = BoardBuddyColors.BrandPrimary
-                    )
+                    label = { Text("Weekly Recurring") }
                 )
-                FilterChip(
+                BoardBuddyFilterChip(
                     selected = !isRecurring,
                     onClick = {
                         isRecurring = false
                         revalidateIfNeeded(currentDraft().copy(isRecurring = false))
                     },
-                    label = { Text("One-Off Block") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                        selectedLabelColor = BoardBuddyColors.BrandPrimary
-                    )
+                    label = { Text("One-Off Block") }
                 )
             }
         }
@@ -302,17 +293,13 @@ fun ScheduleBlockFormSlideOver(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     (1..7).forEach { day ->
-                        FilterChip(
+                        BoardBuddyFilterChip(
                             selected = dayOfWeek == day,
                             onClick = {
                                 dayOfWeek = day
                                 revalidateIfNeeded(currentDraft().copy(dayOfWeek = day))
                             },
-                            label = { Text(ScheduleEngine.dayOfWeekShortLabel(day)) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                                selectedLabelColor = BoardBuddyColors.BrandPrimary
-                            )
+                            label = { Text(ScheduleEngine.dayOfWeekShortLabel(day)) }
                         )
                     }
                 }
@@ -372,27 +359,21 @@ fun ScheduleBlockFormSlideOver(
                 )
                 options.forEach { (label, mins) ->
                     val selected = !reminderMuted && reminderMinutesBefore == mins
-                    FilterChip(
+                    BoardBuddyFilterChip(
                         selected = selected,
                         onClick = {
                             reminderMuted = false
                             reminderMinutesBefore = mins
                         },
-                        label = { Text(label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                            selectedLabelColor = BoardBuddyColors.BrandPrimary
-                        )
+                        label = { Text(label) }
                     )
                 }
-                FilterChip(
+                BoardBuddyFilterChip(
                     selected = reminderMuted,
                     onClick = { reminderMuted = true },
                     label = { Text("Muted") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = BoardBuddyColors.DangerSoft,
-                        selectedLabelColor = BoardBuddyColors.Danger
-                    )
+                    selectedContainerColor = BoardBuddyColors.DangerSoft,
+                    selectedLabelColor = BoardBuddyColors.Danger
                 )
             }
         }

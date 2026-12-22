@@ -21,8 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.boardbuddy.model.NotificationPermissionStatus
 import com.boardbuddy.model.ThemeMode
 import com.boardbuddy.model.ThemePreset
+import com.boardbuddy.ui.components.BoardBuddyFilterChip
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.resolveBoardBuddyPalette
@@ -226,14 +225,10 @@ internal fun AppearanceSettingsCard(
             }
             val themeModeChips: @Composable () -> Unit = {
                 ThemeMode.entries.forEach { mode ->
-                    FilterChip(
+                    BoardBuddyFilterChip(
                         selected = themeMode == mode,
                         onClick = { onSelectMode(mode) },
-                        label = { Text(mode.label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BoardBuddyColors.BrandPrimarySoft,
-                            selectedLabelColor = BoardBuddyColors.BrandPrimary
-                        )
+                        label = { Text(mode.label) }
                     )
                 }
             }
