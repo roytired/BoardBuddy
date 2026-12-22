@@ -7,7 +7,7 @@ description: BoardBuddy workflow, guardrails, key paths, and verification.
 ## Git & Verify
 - Stay on `beta`; no extra branches, merge to `main`, or push without approval.
 - Verify before commit (`--rerun-tasks` for pre-merge/CI only; `gradle.properties` sets `configuration-cache=false`):
-  - `.\gradlew.bat :shared:jvmTest :shared:testAndroidHostTest :desktopApp:compileKotlinJvm :androidApp:lintDebug :androidApp:assembleDebug --console=plain -q`
+  - `.\gradlew.bat :shared:jvmTest :shared:testAndroidHostTest :desktopApp:compileKotlinJvm :androidApp:lintDebug :androidApp:assembleDebug :androidApp:assembleRelease --console=plain -q`
   - `$env:JAVA_TOOL_OPTIONS="-Duser.language=tr -Duser.country=TR"; .\gradlew.bat :androidApp:testDebugUnitTest --console=plain -q`
   - `.\gradlew.bat :desktopApp:run --args="--smoke-test" --console=plain` (expect `BOARDBUDDY_SMOKE_TEST_OK`, exit `0`)
 
@@ -19,7 +19,7 @@ description: BoardBuddy workflow, guardrails, key paths, and verification.
 - **Notes & files:** Lightweight Markdown editor + toolbar + Edit/Preview clickable checkboxes (no WYSIWYG). 50 MB per-file cap (incl. unknown-size SAF streams) + orphan-only cleanup.
 - **Platform gating:** Gate Tray, Windows startup, Explorer open/reveal, drag-and-drop, shortcut hints, and Android notification controls via `PlatformCapabilities`.
 - **Desktop:** Built-in Compose `Tray` (no third-party JNI/DLLs); disable Windows startup registration in `./gradlew run` dev mode.
-- **Android:** Dynamic `FileProvider` (`"${context.packageName}.fileprovider"`); self-rescheduling `WorkManager` `OneTimeWorkRequest`s + `Boot/Time/Timezone` receiver + API 33+ `POST_NOTIFICATIONS`; one-shot cold/warm deep links on `singleTop` `MainActivity`.
+- **Android:** Dynamic `FileProvider` (`"${context.packageName}.fileprovider"`); self-rescheduling `WorkManager` `OneTimeWorkRequest`s + `Boot/Time/Timezone` receiver + API 33+ `POST_NOTIFICATIONS`; one-shot cold/warm deep links on `singleTop` `MainActivity`; preserve R8 full-mode keep rules in `androidApp/proguard-rules.pro` (`RoomDatabase.<init>()`, `InputMerger.<init>()`, `ReminderWorker.doWork`).
 - **Logo:** Keep Concept 5 pure-vector (`BoardBuddyLogo.kt`, synced with `assets/branding/boardbuddy-logo.svg`, `.ico`, adaptive XMLs).
 
 ## Key Paths
