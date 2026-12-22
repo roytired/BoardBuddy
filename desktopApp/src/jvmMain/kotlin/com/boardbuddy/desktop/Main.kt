@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.awt.Dimension
 import java.nio.file.Files
@@ -343,11 +344,13 @@ fun main(args: Array<String>) = application {
                         if (isSmokeTest) {
                             BackupExportResult.Failure("Export is disabled in smoke-test mode.")
                         } else {
-                            val result = BackupService.exportBackup(
-                                dbPath = AppPaths.databasePath(),
-                                attachmentsDir = AppPaths.attachmentsDir,
-                                outputZipPath = outputZipPath
-                            )
+                            val result = dbWriteMutex.withLock {
+                                BackupService.exportBackup(
+                                    dbPath = AppPaths.databasePath(),
+                                    attachmentsDir = AppPaths.attachmentsDir,
+                                    outputZipPath = outputZipPath
+                                )
+                            }
                             if (result is BackupExportResult.Success) {
                                 settingsRepository.recordBackupTimestamp(PlatformUtil.currentTimeMillis())
                             }
@@ -360,27 +363,29 @@ fun main(args: Array<String>) = application {
                         } else {
                             appScope.async {
                                 var driverWasClosed = false
-                                val result = BackupService.restoreBackup(
-                                    zipPath = zipPath,
-                                    dbPath = AppPaths.databasePath(),
-                                    attachmentsDir = AppPaths.attachmentsDir,
-                                    backupsDir = AppPaths.backupsDir,
-                                    closeActiveDriver = {
-                                        withContext(Dispatchers.Main) {
-                                            driverWasClosed = true
-                                            val old = activeDriver
-                                            activeDriver = null
-                                            delay(50L)
-                                            old?.close()
+                                val result = dbWriteMutex.withLock {
+                                    BackupService.restoreBackup(
+                                        zipPath = zipPath,
+                                        dbPath = AppPaths.databasePath(),
+                                        attachmentsDir = AppPaths.attachmentsDir,
+                                        backupsDir = AppPaths.backupsDir,
+                                        closeActiveDriver = {
+                                            withContext(Dispatchers.Main) {
+                                                driverWasClosed = true
+                                                val old = activeDriver
+                                                activeDriver = null
+                                                delay(50L)
+                                                old?.close()
+                                            }
+                                        },
+                                        reopenDriver = {
+                                            withContext(Dispatchers.Main) {
+                                                activeDriver = DatabaseDriverFactory().createDriver(dbPath = AppPaths.databasePath())
+                                                databaseGeneration++
+                                            }
                                         }
-                                    },
-                                    reopenDriver = {
-                                        withContext(Dispatchers.Main) {
-                                            activeDriver = DatabaseDriverFactory().createDriver(dbPath = AppPaths.databasePath())
-                                            databaseGeneration++
-                                        }
-                                    }
-                                )
+                                    )
+                                }
                                 withContext(Dispatchers.Main) {
                                     when (result) {
                                         is com.boardbuddy.model.BackupRestoreResult.Success -> {

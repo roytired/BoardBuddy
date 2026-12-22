@@ -15,7 +15,6 @@ import com.boardbuddy.model.AttachmentConstants
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
-import java.security.MessageDigest
 
 actual object PlatformFiles {
 
@@ -129,20 +128,12 @@ actual object PlatformFiles {
     }
 
     actual fun computeSha256(sourcePath: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(64 * 1024)
         val input = openSourceInputStream(sourcePath)
             ?: error("Unable to open source file for SHA-256 calculation.")
-        input.use { stream ->
-            while (true) {
-                val read = stream.read(buffer)
-                if (read <= 0) break
-                digest.update(buffer, 0, read)
-            }
+        val hash = input.use { stream ->
+            computeSha256Capped(stream, AttachmentConstants.MAX_FILE_SIZE_BYTES)
         }
-        return digest.digest().joinToString("") { byte ->
-            ((byte.toInt() and 0xFF) + 0x100).toString(16).substring(1)
-        }
+        return hash ?: error("File exceeds the ${AttachmentConstants.MAX_FILE_SIZE_LABEL} per-file limit.")
     }
 
     actual fun copyIntoAttachments(

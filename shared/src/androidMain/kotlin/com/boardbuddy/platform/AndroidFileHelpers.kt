@@ -3,6 +3,7 @@ package com.boardbuddy.platform
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.URLDecoder
+import java.security.MessageDigest
 
 private const val STREAM_BUFFER_BYTES = 64 * 1024
 
@@ -65,6 +66,25 @@ internal fun copyStreamCapped(input: InputStream, output: OutputStream, maxBytes
     }
     output.flush()
     return true
+}
+
+internal fun computeSha256Capped(input: InputStream, maxBytes: Long): String? {
+    val limit = maxBytes.coerceAtLeast(0L)
+    val digest = MessageDigest.getInstance("SHA-256")
+    val buffer = ByteArray(STREAM_BUFFER_BYTES)
+    var total = 0L
+    while (true) {
+        val read = input.read(buffer)
+        if (read <= 0) break
+        total += read
+        if (total > limit) {
+            return null
+        }
+        digest.update(buffer, 0, read)
+    }
+    return digest.digest().joinToString("") { byte ->
+        ((byte.toInt() and 0xFF) + 0x100).toString(16).substring(1)
+    }
 }
 
 internal fun calculateInSampleSize(

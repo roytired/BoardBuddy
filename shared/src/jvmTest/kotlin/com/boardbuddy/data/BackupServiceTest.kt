@@ -450,6 +450,62 @@ class BackupServiceTest {
         }
     }
 
+    @Test
+    fun walModeRollbackPreservesCommittedDataWhenReopenFails() = runTest {
+        val tempRoot = createTempDirectory("boardbuddy-wal-rollback-test").toFile()
+        val dataDir = File(tempRoot, "data").apply { mkdirs() }
+        val attachmentsDir = File(tempRoot, "attachments").apply { mkdirs() }
+        val backupsDir = File(tempRoot, "backups").apply { mkdirs() }
+        val dbFile = File(dataDir, "boardbuddy.db")
+        val backupZip = File(tempRoot, "initial.boardbuddy")
+
+        var driver = DatabaseDriverFactory().createDriver(dbFile.absolutePath)
+        try {
+            // Switch live DB into WAL mode (matching Android 9+ SQLite defaults)
+            DriverManager.getConnection("jdbc:sqlite:${dbFile.absolutePath}").use { conn ->
+                conn.createStatement().use { stmt ->
+                    stmt.executeQuery("PRAGMA journal_mode = WAL").close()
+                }
+            }
+
+            val db1 = BoardBuddyDatabase(driver)
+            SqlDelightSubjectRepository(db1).createSubject(SubjectDraft(code = "OLD 100", name = "Old Course"))
+            val exportRes = BackupService.exportBackup(
+                dbPath = dbFile.absolutePath,
+                attachmentsDir = attachmentsDir.absolutePath,
+                outputZipPath = backupZip.absolutePath,
+                nowMillis = 1000L
+            )
+            assertTrue(exportRes is BackupExportResult.Success)
+
+            val walLiveSubject = SqlDelightSubjectRepository(db1)
+                .createSubject(SubjectDraft(code = "WAL 202", name = "WAL Course"))
+
+            var reopenCalls = 0
+            val restoreRes = BackupService.restoreBackup(
+                zipPath = backupZip.absolutePath,
+                dbPath = dbFile.absolutePath,
+                attachmentsDir = attachmentsDir.absolutePath,
+                backupsDir = backupsDir.absolutePath,
+                closeActiveDriver = { driver.close() },
+                reopenDriver = {
+                    reopenCalls++
+                    if (reopenCalls == 1) error("Simulated reopen failure")
+                    driver = DatabaseDriverFactory().createDriver(dbFile.absolutePath)
+                },
+                nowMillis = 2000L
+            )
+
+            assertTrue(restoreRes is BackupRestoreResult.Failure)
+            assertEquals(2, reopenCalls)
+            val subjects = SqlDelightSubjectRepository(BoardBuddyDatabase(driver)).observeSubjectsWithStats().first()
+            assertTrue(subjects.any { it.subject.id == walLiveSubject.id && it.subject.code == "WAL 202" })
+        } finally {
+            runCatching { driver.close() }
+            tempRoot.deleteRecursively()
+        }
+    }
+
     private fun rewriteDbPragmaVersionInZip(
         sourceZip: File,
         targetZip: File,

@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -28,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.boardbuddy.android.reminders.NotificationDispatchResult
 import com.boardbuddy.android.reminders.ReminderChannels
 import com.boardbuddy.android.reminders.ReminderDeepLinkIntent
@@ -48,6 +50,7 @@ class MainActivity : ComponentActivity() {
 
     private var safPickerBridge: SafFilePickerBridge? = null
     private var requestNotificationPermissionLauncher: ActivityResultLauncher<String>? = null
+    private var pendingUserPermissionRequestAtMs: Long? = null
     private val notificationPermissionStatusState = mutableStateOf(NotificationPermissionStatus.NOT_APPLICABLE)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,8 +66,23 @@ class MainActivity : ComponentActivity() {
 
         requestNotificationPermissionLauncher = registerForActivityResult(
             ActivityResultContracts.RequestPermission()
-        ) {
+        ) { granted ->
+            val launchedAtMs = pendingUserPermissionRequestAtMs
+            pendingUserPermissionRequestAtMs = null
+            getSharedPreferences("boardbuddy_prefs", MODE_PRIVATE).edit {
+                putBoolean("notif_permission_prompted", true)
+            }
             notificationPermissionStatusState.value = resolveNotificationPermissionStatus()
+            if (granted) {
+                ReminderScheduler.syncScheduleAsync(applicationContext)
+            } else if (launchedAtMs != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val elapsedMs = SystemClock.elapsedRealtime() - launchedAtMs
+                val suppressedByOs = elapsedMs < 350L &&
+                    !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+                if (suppressedByOs) {
+                    openAppNotificationSettings()
+                }
+            }
         }
         notificationPermissionStatusState.value = resolveNotificationPermissionStatus()
 
@@ -95,12 +113,12 @@ class MainActivity : ComponentActivity() {
                     ) == PackageManager.PERMISSION_GRANTED
                     if (!alreadyPrompted && !granted) {
                         requestNotificationPermissionLauncher?.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        prefs.edit().putBoolean("notif_permission_prompted", true).apply()
+                        prefs.edit { putBoolean("notif_permission_prompted", true) }
                     }
                 }
             }
 
-            var lastKnownSettings by remember { mutableStateOf(AppSettings()) }
+            var lastKnownSettings by remember { mutableStateOf(container.lastKnownSettings) }
             val observedSettings by remember(activeSession) {
                 activeSession?.settingsRepository?.observeSettings() ?: flowOf(lastKnownSettings)
             }.collectAsState(initial = lastKnownSettings)
@@ -108,6 +126,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(activeSession, observedSettings) {
                 if (activeSession != null) {
                     lastKnownSettings = observedSettings
+                    container.updateCachedSettings(observedSettings)
                 }
             }
 
@@ -262,6 +281,7 @@ class MainActivity : ComponentActivity() {
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
             if (!granted) {
+                pendingUserPermissionRequestAtMs = SystemClock.elapsedRealtime()
                 requestNotificationPermissionLauncher?.launch(Manifest.permission.POST_NOTIFICATIONS)
                 return
             }

@@ -82,6 +82,7 @@ fun AttachmentSection(
     val capabilities = LocalPlatformCapabilities.current
     val coroutineScope = rememberCoroutineScope()
     var isDragging by remember { mutableStateOf(false) }
+    var isPickingFiles by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<Pair<Boolean, String>?>(null) } // isError to message
 
     fun handleIncomingPaths(paths: List<String>) {
@@ -132,10 +133,17 @@ fun AttachmentSection(
             }
 
             OutlinedButton(
+                enabled = !isPickingFiles,
                 onClick = {
+                    if (isPickingFiles) return@OutlinedButton
+                    isPickingFiles = true
                     coroutineScope.launch {
-                        val picked = PlatformFiles.pickFilesForImport()
-                        handleIncomingPaths(picked)
+                        try {
+                            val picked = PlatformFiles.pickFilesForImport()
+                            handleIncomingPaths(picked)
+                        } finally {
+                            isPickingFiles = false
+                        }
                     }
                 },
                 shape = RoundedCornerShape(8.dp)
@@ -164,10 +172,16 @@ fun AttachmentSection(
                         Modifier
                     }
                 )
-                .clickable {
+                .clickable(enabled = !isPickingFiles) {
+                    if (isPickingFiles) return@clickable
+                    isPickingFiles = true
                     coroutineScope.launch {
-                        val picked = PlatformFiles.pickFilesForImport()
-                        handleIncomingPaths(picked)
+                        try {
+                            val picked = PlatformFiles.pickFilesForImport()
+                            handleIncomingPaths(picked)
+                        } finally {
+                            isPickingFiles = false
+                        }
                     }
                 },
             shape = RoundedCornerShape(10.dp),

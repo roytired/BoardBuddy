@@ -118,6 +118,7 @@ actual object BackupService {
                 sizeBytes = targetFile.length()
             )
         } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             BackupExportResult.Failure(t.message ?: "Failed to export backup.")
         } finally {
             stagingDir.deleteRecursively()
@@ -157,6 +158,9 @@ actual object BackupService {
                     if (entry.isDirectory) {
                         outFile.mkdirs()
                     } else {
+                        if (outCanonical == stagingCanonical) {
+                            return@withContext BackupRestoreResult.Failure("Unsafe archive entry path: ${entry.name}")
+                        }
                         outFile.parentFile?.mkdirs()
                         FileOutputStream(outFile).use { out ->
                             zis.copyTo(out, bufferSize = 64 * 1024)
@@ -245,6 +249,14 @@ actual object BackupService {
                     val rollbackDb = File(rollbackDir, "boardbuddy.db")
                     if (hadExistingDb) {
                         Files.copy(liveDb.toPath(), rollbackDb.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                        val liveWal = File(liveDb.absolutePath + "-wal")
+                        if (liveWal.exists() && liveWal.isFile && liveWal.length() > 0L) {
+                            Files.copy(
+                                liveWal.toPath(),
+                                File(rollbackDb.absolutePath + "-wal").toPath(),
+                                StandardCopyOption.REPLACE_EXISTING
+                            )
+                        }
                     }
                     val rollbackAttachments = File(rollbackDir, "attachments")
                     if (hadExistingAttachments) {
@@ -301,6 +313,14 @@ actual object BackupService {
                                     File(liveDb.absolutePath + suffix).delete()
                                 }
                                 Files.copy(rollbackDb.toPath(), liveDb.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                                val rollbackWal = File(rollbackDb.absolutePath + "-wal")
+                                if (rollbackWal.exists() && rollbackWal.isFile) {
+                                    Files.copy(
+                                        rollbackWal.toPath(),
+                                        File(liveDb.absolutePath + "-wal").toPath(),
+                                        StandardCopyOption.REPLACE_EXISTING
+                                    )
+                                }
                             } else if (!hadExistingDb) {
                                 listOf("-wal", "-shm", "-journal").forEach { suffix ->
                                     File(liveDb.absolutePath + suffix).delete()
@@ -329,6 +349,7 @@ actual object BackupService {
                 }
             }
         } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             BackupRestoreResult.Failure(t.message ?: "Failed to read backup archive.")
         } finally {
             stagingDir.deleteRecursively()

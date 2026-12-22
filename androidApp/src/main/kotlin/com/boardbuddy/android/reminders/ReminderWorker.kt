@@ -61,7 +61,11 @@ class ReminderWorker(
                 session.settingsRepository.recordFiredReminderKeys(handledKeys)
             }
 
-            val updatedFiredKeys = firedKeys + handledKeys
+            // Exclude all due keys already attempted on this wake-up when calculating the next
+            // scheduled trigger so denied POST_NOTIFICATIONS permission never triggers a 15-second
+            // background spin loop. Unhandled keys remain unpersisted in SQLite so granting
+            // permission later still catches them up on sync/resume.
+            val keysExcludedFromNextSchedule = firedKeys + handledKeys + due.map { it.dedupKey }
             val nextTrigger = ReminderEngine.findNextReminderTrigger(
                 blocks = blocks,
                 overrides = overrides,
@@ -70,7 +74,7 @@ class ReminderWorker(
                 settings = currentSettings,
                 today = nowDate,
                 currentMinute = nowMinute,
-                firedKeys = updatedFiredKeys
+                firedKeys = keysExcludedFromNextSchedule
             )
             val nextDelay = ReminderScheduleMath.computeNextWorkDelayMillis(
                 trigger = nextTrigger,

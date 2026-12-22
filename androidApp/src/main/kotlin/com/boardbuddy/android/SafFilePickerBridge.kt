@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import com.boardbuddy.platform.AndroidFilePickerBridge
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -60,10 +61,11 @@ class SafFilePickerBridge(
                 openMultipleDocumentsLauncher.launch(arrayOf("*/*"))
             }
             deferred.await()
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
             if (pendingImportFiles === deferred) {
                 pendingImportFiles = null
             }
+            if (t is CancellationException) throw t
             emptyList()
         }
     }
@@ -81,10 +83,11 @@ class SafFilePickerBridge(
                 createBackupDocumentLauncher.launch(normalizedName)
             }
             deferred.await()
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
             if (pendingBackupExport === deferred) {
                 pendingBackupExport = null
             }
+            if (t is CancellationException) throw t
             null
         }
     }
@@ -99,10 +102,11 @@ class SafFilePickerBridge(
                 )
             }
             deferred.await()
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
             if (pendingBackupImport === deferred) {
                 pendingBackupImport = null
             }
+            if (t is CancellationException) throw t
             null
         }
     }

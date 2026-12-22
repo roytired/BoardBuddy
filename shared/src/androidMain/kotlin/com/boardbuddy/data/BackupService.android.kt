@@ -179,6 +179,10 @@ actual object BackupService {
                     val rollbackDb = File(rollbackDir, "boardbuddy.db")
                     if (hadExistingDb) {
                         liveDb.copyTo(rollbackDb, overwrite = true)
+                        val liveWal = File(liveDb.absolutePath + "-wal")
+                        if (liveWal.exists() && liveWal.isFile && liveWal.length() > 0L) {
+                            liveWal.copyTo(File(rollbackDb.absolutePath + "-wal"), overwrite = true)
+                        }
                     }
                     val rollbackAttachments = File(rollbackDir, "attachments")
                     if (hadExistingAttachments) {
@@ -217,10 +221,15 @@ actual object BackupService {
                     if (!swapped) {
                         runCatching {
                             val rollbackDb = File(rollbackDir, "boardbuddy.db")
-                            deleteSqliteSidecars(liveDb)
                             if (hadExistingDb && rollbackDb.exists()) {
+                                deleteSqliteSidecars(liveDb)
                                 rollbackDb.copyTo(liveDb, overwrite = true)
+                                val rollbackWal = File(rollbackDb.absolutePath + "-wal")
+                                if (rollbackWal.exists() && rollbackWal.isFile) {
+                                    rollbackWal.copyTo(File(liveDb.absolutePath + "-wal"), overwrite = true)
+                                }
                             } else if (!hadExistingDb) {
+                                deleteSqliteSidecars(liveDb)
                                 liveDb.delete()
                             }
 
@@ -271,7 +280,10 @@ actual object BackupService {
                 db.execSQL("VACUUM INTO '$escapedSnapshotPath'")
             }
         } else {
-            // Android 8–10 (SQLite < 3.27) does not support VACUUM INTO: checkpoint WAL, copy, and switch to DELETE mode.
+            // Android 8–10 (SQLite < 3.27) does not support VACUUM INTO: attempt a WAL checkpoint,
+            // copy the main DB plus any non-empty uncheckpointed -wal file (intentionally omitting
+            // the ephemeral -shm file so SQLite cleanly rebuilds the WAL index from -wal on open),
+            // then checkpoint & switch the isolated copy to DELETE mode.
             SQLiteDatabase.openDatabase(
                 sourceDb.absolutePath,
                 null,
@@ -281,11 +293,17 @@ actual object BackupService {
                 db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
             }
             sourceDb.copyTo(snapshotDb, overwrite = true)
+            val srcWal = File(sourceDb.absolutePath + "-wal")
+            if (srcWal.exists() && srcWal.isFile && srcWal.length() > 0L) {
+                srcWal.copyTo(File(snapshotDb.absolutePath + "-wal"), overwrite = true)
+            }
             SQLiteDatabase.openDatabase(
                 snapshotDb.absolutePath,
                 null,
                 SQLiteDatabase.OPEN_READWRITE
             ).use { copyDb ->
+                copyDb.rawQuery("PRAGMA busy_timeout = 5000", null).use { it.moveToFirst() }
+                copyDb.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
                 copyDb.rawQuery("PRAGMA journal_mode = DELETE", null).use { it.moveToFirst() }
                 val integrity = copyDb.rawQuery("PRAGMA integrity_check", null).use { cursor ->
                     if (cursor.moveToFirst()) cursor.getString(0) else null

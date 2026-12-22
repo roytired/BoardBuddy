@@ -7,6 +7,8 @@ import java.io.InputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AndroidFileHelpersTest {
@@ -77,6 +79,25 @@ class AndroidFileHelpersTest {
         val oversizedStream = SyntheticByteStream(maxBytes + 1024L)
         assertFalse(copyStreamCapped(oversizedStream, nullOut, maxBytes))
         assertTrue(nullOut.bytesWritten <= maxBytes)
+    }
+
+    @Test
+    fun computeSha256CappedComputesValidHashAndAbortsOver50Mb() {
+        val maxBytes = AttachmentConstants.MAX_FILE_SIZE_BYTES
+
+        val validHash = computeSha256Capped(ByteArrayInputStream("hello".toByteArray(Charsets.UTF_8)), maxBytes)
+        assertNotNull(validHash)
+        assertEquals(
+            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+            validHash
+        )
+
+        val oversizedStream = SyntheticByteStream(80L * 1024L * 1024L)
+        assertNull(computeSha256Capped(oversizedStream, maxBytes))
+        assertTrue(
+            oversizedStream.bytesRead <= maxBytes + 64L * 1024L,
+            "Expected early abort near 50 MB cap, but read ${oversizedStream.bytesRead} bytes"
+        )
     }
 
     @Test

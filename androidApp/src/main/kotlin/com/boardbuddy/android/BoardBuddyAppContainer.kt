@@ -15,6 +15,7 @@ import com.boardbuddy.data.SqlDelightSettingsRepository
 import com.boardbuddy.data.SqlDelightSubjectRepository
 import com.boardbuddy.data.SubjectRepository
 import com.boardbuddy.db.BoardBuddyDatabase
+import com.boardbuddy.model.AppSettings
 import com.boardbuddy.model.BackupExportResult
 import com.boardbuddy.model.BackupRestoreResult
 import com.boardbuddy.platform.AppPaths
@@ -23,7 +24,9 @@ import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.BoardBuddyDeepLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,6 +57,7 @@ class BoardBuddyAppContainer(
     )
 
     val reminderScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val lifecycleMutex = Mutex()
     private var nextGeneration = 1
@@ -66,6 +70,14 @@ class BoardBuddyAppContainer(
 
     private val _pendingDeepLink = MutableStateFlow<BoardBuddyDeepLink?>(null)
     val pendingDeepLink: StateFlow<BoardBuddyDeepLink?> = _pendingDeepLink.asStateFlow()
+
+    @Volatile
+    var lastKnownSettings: AppSettings = AppSettings()
+        private set
+
+    fun updateCachedSettings(settings: AppSettings) {
+        lastKnownSettings = settings
+    }
 
     fun consumePostRestoreMessage() {
         _pendingPostRestoreMessage.value = null
@@ -96,46 +108,62 @@ class BoardBuddyAppContainer(
         result
     }
 
-    suspend fun restoreBackup(zipPath: String): BackupRestoreResult = lifecycleMutex.withLock {
-        var driverWasClosed = false
-        val result = BackupService.restoreBackup(
-            zipPath = zipPath,
-            dbPath = AppPaths.databasePath(),
-            attachmentsDir = AppPaths.attachmentsDir,
-            backupsDir = AppPaths.backupsDir,
-            closeActiveDriver = {
-                withContext(Dispatchers.Main.immediate) {
-                    driverWasClosed = true
-                    val oldSession = _session.value
-                    _session.value = null
-                    delay(50L)
-                    oldSession?.driver?.close()
+    suspend fun restoreBackup(zipPath: String): BackupRestoreResult = appScope.async {
+        lifecycleMutex.withLock {
+            var driverWasClosed = false
+            val currentSession = _session.value
+            val result = if (currentSession != null) {
+                // Serialize against any in-flight DB writes (e.g. background ReminderWorker) during
+                // pre-restore safety snapshot creation and active driver teardown.
+                currentSession.writeMutex.withLock {
+                    runRestoreSwap(zipPath) { driverWasClosed = true }
                 }
-            },
-            reopenDriver = {
-                withContext(Dispatchers.Main.immediate) {
-                    _session.value = createSession(nextGeneration++)
-                }
+            } else {
+                runRestoreSwap(zipPath) { driverWasClosed = true }
             }
-        )
 
-        withContext(Dispatchers.Main.immediate) {
-            when (result) {
-                is BackupRestoreResult.Success -> {
-                    _pendingPostRestoreMessage.value =
-                        "Backup restored cleanly (${result.restoredAttachmentCount} attachment(s))."
-                    onBackupRestored()
-                }
-                is BackupRestoreResult.Failure -> {
-                    if (driverWasClosed) {
+            withContext(NonCancellable + Dispatchers.Main.immediate) {
+                when (result) {
+                    is BackupRestoreResult.Success -> {
                         _pendingPostRestoreMessage.value =
-                            "Backup restore failed: ${result.reason}"
+                            "Backup restored cleanly (${result.restoredAttachmentCount} attachment(s))."
+                        onBackupRestored()
+                    }
+                    is BackupRestoreResult.Failure -> {
+                        if (driverWasClosed) {
+                            _pendingPostRestoreMessage.value =
+                                "Backup restore failed: ${result.reason}"
+                        }
                     }
                 }
             }
+            result
         }
-        result
-    }
+    }.await()
+
+    private suspend fun runRestoreSwap(
+        zipPath: String,
+        onDriverClosed: () -> Unit
+    ): BackupRestoreResult = BackupService.restoreBackup(
+        zipPath = zipPath,
+        dbPath = AppPaths.databasePath(),
+        attachmentsDir = AppPaths.attachmentsDir,
+        backupsDir = AppPaths.backupsDir,
+        closeActiveDriver = {
+            withContext(NonCancellable + Dispatchers.Main.immediate) {
+                onDriverClosed()
+                val oldSession = _session.value
+                _session.value = null
+                delay(50L)
+                oldSession?.driver?.close()
+            }
+        },
+        reopenDriver = {
+            withContext(NonCancellable + Dispatchers.Main.immediate) {
+                _session.value = createSession(nextGeneration++)
+            }
+        }
+    )
 
     private fun createSession(generation: Int): DatabaseSession {
         AppPaths.ensureDirectories()

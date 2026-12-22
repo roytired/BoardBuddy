@@ -343,4 +343,69 @@ class ReminderEngineTest {
         assertNotNull(next)
         assertEquals(9 * 60 + 30, next.triggerMinute)
     }
+
+    @Test
+    fun excludingAttemptedDueKeysAdvancesNextTriggerInsteadOfSpinningOnUnhandledReminder() {
+        val overdueTriggerTask = Assignment(
+            id = "asg-unhandled",
+            subjectId = subjectCs.id,
+            title = "Lab 1",
+            description = "",
+            dueDate = today,
+            dueMinute = 11 * 60, // 11:00 AM -> 60m offset triggered at 10:00 AM
+            status = AssignmentStatus.TODO,
+            priority = AssignmentPriority.HIGH,
+            reminderOffsetsMinutes = listOf(60),
+            reminderMuted = false,
+            completedAt = null,
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+        val futureTask = Assignment(
+            id = "asg-future",
+            subjectId = subjectCs.id,
+            title = "Lab 2",
+            description = "",
+            dueDate = today,
+            dueMinute = 18 * 60, // 6:00 PM -> 60m offset triggers at 5:00 PM
+            status = AssignmentStatus.TODO,
+            priority = AssignmentPriority.MEDIUM,
+            reminderOffsetsMinutes = listOf(60),
+            reminderMuted = false,
+            completedAt = null,
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+
+        val due = ReminderEngine.evaluateDueReminders(
+            blocks = emptyList(),
+            overrides = emptyList(),
+            assignments = listOf(overdueTriggerTask, futureTask),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = AppSettings(),
+            today = today,
+            currentMinute = 10 * 60 + 10, // 10:10 AM -> Lab 1 reminder is due in 65m lookback
+            firedKeys = emptySet(),
+            lookbackMinutes = 65
+        )
+        assertEquals(1, due.size)
+        assertEquals(overdueTriggerTask.id, due.first().targetId)
+
+        // When notification permission is denied, ReminderWorker does not persist dedupKey to DB,
+        // but must exclude attempted due keys from findNextReminderTrigger so it advances to Lab 2
+        // instead of rescheduling itself every 15s for 65 minutes.
+        val next = ReminderEngine.findNextReminderTrigger(
+            blocks = emptyList(),
+            overrides = emptyList(),
+            assignments = listOf(overdueTriggerTask, futureTask),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = AppSettings(),
+            today = today,
+            currentMinute = 10 * 60 + 10,
+            firedKeys = due.map { it.dedupKey }.toSet(),
+            lookbackMinutes = 65
+        )
+        assertNotNull(next)
+        assertEquals(17 * 60, next.triggerMinute)
+    }
 }

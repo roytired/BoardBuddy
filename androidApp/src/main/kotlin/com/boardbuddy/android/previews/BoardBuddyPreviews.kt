@@ -14,9 +14,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import com.boardbuddy.model.AppSettings
 import com.boardbuddy.model.Assignment
 import com.boardbuddy.model.AssignmentPriority
 import com.boardbuddy.model.AssignmentStatus
+import com.boardbuddy.model.BackupExportResult
+import com.boardbuddy.model.BackupRestoreResult
 import com.boardbuddy.model.NavDestination
 import com.boardbuddy.model.Note
 import com.boardbuddy.model.NotificationPermissionStatus
@@ -36,6 +39,7 @@ import com.boardbuddy.ui.components.MobileBottomNavBar
 import com.boardbuddy.ui.components.MobileTopAppBar
 import com.boardbuddy.ui.notes.NoteEditorSlideOver
 import com.boardbuddy.ui.schedule.ScheduleScreen
+import com.boardbuddy.ui.settings.SettingsScreen
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyTheme
 import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
@@ -352,6 +356,23 @@ fun NoteEditorPhonePreview() {
                 onRemoveAttachment = { _, _ -> }
             )
         }
+    }
+}
+
+@Preview(name = "Settings 320dp 2x", widthDp = 320, heightDp = 960, fontScale = 2.0f, showBackground = true)
+@Preview(name = "Settings 411dp", widthDp = 411, heightDp = 960, showBackground = true)
+@Composable
+fun SettingsPhonePreview() {
+    MobileShellScaffoldPreview(destination = NavDestination.SETTINGS) {
+        SettingsScreen(
+            settings = AppSettings(),
+            platformCapabilities = previewAndroidCapabilities,
+            onUpdateSettings = {},
+            onToggleWindowsStartup = { Result.success(Unit) },
+            onSendTestNotification = {},
+            onExportBackup = { BackupExportResult.Failure("Preview") },
+            onRestoreBackup = { BackupRestoreResult.Failure("Preview") }
+        )
     }
 }
 

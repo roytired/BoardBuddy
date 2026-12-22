@@ -21,8 +21,10 @@ class ReminderSystemReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                ReminderChannels.ensureChannels(appContext)
-                ReminderScheduler.syncScheduleNow(appContext)
+                runCatching {
+                    ReminderChannels.ensureChannels(appContext)
+                    ReminderScheduler.syncScheduleNow(appContext)
+                }
             } finally {
                 pendingResult.finish()
             }
