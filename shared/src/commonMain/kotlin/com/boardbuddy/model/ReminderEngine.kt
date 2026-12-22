@@ -74,7 +74,7 @@ object ReminderEngine {
             overrides = overrides,
             subjectsById = subjectsById,
             startDate = today,
-            endDate = horizonEndDate
+            endDate = horizonEndDate.plus(maxClassLeadDays(blocks, settings), DateTimeUnit.DAY)
         )
         for (inst in expandedClasses) {
             if (inst.reminderMuted) continue
@@ -143,13 +143,14 @@ object ReminderEngine {
         val windowStart = nowAbs - lookbackMinutes.coerceAtLeast(0)
         val due = mutableListOf<DueReminder>()
 
-        // 1. Evaluate today's and early-tomorrow's expanded class blocks (respects overrides & cancellations)
+        // 1. Evaluate today's and upcoming expanded class blocks covering the largest configured lead time
+        //    (respects overrides & cancellations)
         val expandedClasses = ScheduleEngine.expandRange(
             blocks = blocks,
             overrides = overrides,
             subjectsById = subjectsById,
             startDate = today,
-            endDate = today.plus(1, DateTimeUnit.DAY)
+            endDate = today.plus(maxClassLeadDays(blocks, settings), DateTimeUnit.DAY)
         )
         for (inst in expandedClasses) {
             if (inst.reminderMuted) continue
@@ -209,6 +210,14 @@ object ReminderEngine {
         }
 
         return due.sortedBy { it.triggerEpochMinute }
+    }
+
+    private fun maxClassLeadDays(blocks: List<ScheduleBlock>, settings: AppSettings): Int {
+        val maxLeadMinutes = maxOf(
+            settings.defaultClassReminderMinutes.coerceAtLeast(0),
+            blocks.maxOfOrNull { (it.reminderMinutesBefore ?: 0).coerceAtLeast(0) } ?: 0
+        )
+        return ((maxLeadMinutes + 1439) / 1440).coerceAtLeast(1)
     }
 
     private fun isWithinClassDeliveryWindow(nowAbs: Long, startAbs: Long, endAbs: Long): Boolean =

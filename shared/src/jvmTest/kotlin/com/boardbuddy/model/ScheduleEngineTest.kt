@@ -298,4 +298,50 @@ class ScheduleEngineTest {
         assertEquals(LocalDate(2026, 12, 16), instances.single().effectiveDate)
         assertEquals("Chem Lab", instances.single().title)
     }
+
+    @Test
+    fun canceledOccurrencesInRangeIncludesMovedCanceledOccurrenceOnBothOriginalAndOverrideWeeks() {
+        val monBlock = recurringBlock(id = "blk-mon", dayOfWeek = 1, title = "CS 101 Lecture")
+        val movedAndCanceled = ScheduleOverride(
+            id = "ov-move-cancel",
+            blockId = monBlock.id,
+            occurrenceDate = LocalDate(2026, 12, 14), // Week 1 Monday
+            isCanceled = true,
+            overrideDate = LocalDate(2026, 12, 22),   // Moved to Week 2 Tuesday, then canceled
+            overrideTitle = "Makeup Lecture",
+            overrideLocation = "Hall B",
+            overrideStartMinute = 13 * 60,
+            overrideEndMinute = 14 * 60,
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+        val subjectsById = mapOf(subjectCs.id to subjectCs)
+
+        val week1Canceled = ScheduleEngine.canceledOccurrencesInRange(
+            blocks = listOf(monBlock),
+            overrides = listOf(movedAndCanceled),
+            subjectsById = subjectsById,
+            startDate = LocalDate(2026, 12, 14),
+            endDate = LocalDate(2026, 12, 20)
+        )
+        assertEquals(1, week1Canceled.size)
+        assertEquals(LocalDate(2026, 12, 14), week1Canceled.single().originalOccurrenceDate)
+        assertEquals(LocalDate(2026, 12, 22), week1Canceled.single().effectiveDate)
+
+        val week2Canceled = ScheduleEngine.canceledOccurrencesInRange(
+            blocks = listOf(monBlock),
+            overrides = listOf(movedAndCanceled),
+            subjectsById = subjectsById,
+            startDate = LocalDate(2026, 12, 21),
+            endDate = LocalDate(2026, 12, 27)
+        )
+        assertEquals(1, week2Canceled.size)
+        assertEquals(LocalDate(2026, 12, 22), week2Canceled.single().effectiveDate)
+    }
+
+    @Test
+    fun shiftRangeClampsOverlongDurationWithoutThrowing() {
+        assertEquals(0 to 1440, ScheduleEngine.shiftRange(0, 1500, delta = 30))
+        assertEquals(0 to 1440, ScheduleEngine.shiftRange(10, 1600, delta = -30))
+    }
 }

@@ -6,7 +6,9 @@ import androidx.work.WorkerParameters
 import com.boardbuddy.android.BoardBuddyApplication
 import com.boardbuddy.model.ReminderEngine
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import java.time.ZonedDateTime
 
@@ -60,7 +62,9 @@ class ReminderWorker(
             }
 
             if (handledKeys.isNotEmpty()) {
-                session.settingsRepository.recordFiredReminderKeys(handledKeys)
+                withContext(NonCancellable) {
+                    session.settingsRepository.recordFiredReminderKeys(handledKeys)
+                }
             }
 
             // Exclude all due keys already attempted on this wake-up when calculating the next

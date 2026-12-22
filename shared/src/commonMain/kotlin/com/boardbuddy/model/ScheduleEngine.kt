@@ -102,7 +102,7 @@ object ScheduleEngine {
      * Shifts both start and end by [delta] while preserving exact block duration inside [0, 1440].
      */
     fun shiftRange(startMinute: Int, endMinute: Int, delta: Int): Pair<Int, Int> {
-        val duration = (endMinute - startMinute).coerceAtLeast(15)
+        val duration = (endMinute - startMinute).coerceIn(15, 1440)
         val clampedStart = (startMinute + delta).coerceIn(0, 1440 - duration)
         return clampedStart to (clampedStart + duration)
     }
@@ -138,7 +138,9 @@ object ScheduleEngine {
                         val ov = overridesByBlockAndDate[block.id to cursor]
                         val instance = resolveInstance(block, subject, cursor, ov)
                         seenKeys += block.id to cursor
-                        if (instance.effectiveDate in startDate..endDate && (includeCanceled || !instance.isCanceled)) {
+                        if ((instance.effectiveDate in startDate..endDate && (includeCanceled || !instance.isCanceled)) ||
+                            (includeCanceled && instance.isCanceled)
+                        ) {
                             results += instance
                         }
                     }

@@ -262,23 +262,25 @@ internal object AndroidBackupArchiveHelper {
             )
         } catch (t: Throwable) {
             if (!swapped) {
-                runCatching {
-                    if (dbMutated) {
+                if (dbMutated) {
+                    runCatching {
                         val rollbackDb = File(rollbackDir, "boardbuddy.db")
                         if (hadExistingDb && rollbackDbReady && rollbackDb.exists()) {
-                            deleteSqliteSidecars(liveDb)
+                            deleteSqliteSidecarsBestEffort(liveDb)
                             rollbackDb.copyTo(liveDb, overwrite = true)
                             val rollbackWal = File(rollbackDb.absolutePath + "-wal")
                             if (rollbackWal.exists() && rollbackWal.isFile) {
                                 rollbackWal.copyTo(File(liveDb.absolutePath + "-wal"), overwrite = true)
                             }
                         } else if (!hadExistingDb) {
-                            deleteSqliteSidecars(liveDb)
+                            deleteSqliteSidecarsBestEffort(liveDb)
                             liveDb.delete()
                         }
                     }
+                }
 
-                    if (attachmentsMutated) {
+                if (attachmentsMutated) {
+                    runCatching {
                         val rollbackAtt = File(rollbackDir, "attachments")
                         if (hadExistingAttachments && rollbackAttachmentsReady && rollbackAtt.exists()) {
                             liveAttachments.deleteRecursively()
@@ -292,6 +294,7 @@ internal object AndroidBackupArchiveHelper {
                         }
                     }
                 }
+
                 runCatching {
                     reopenDriver()
                 }
@@ -307,6 +310,12 @@ internal object AndroidBackupArchiveHelper {
             if (sidecar.exists() && !sidecar.delete()) {
                 error("Could not delete stale SQLite sidecar ${sidecar.name}.")
             }
+        }
+    }
+
+    private fun deleteSqliteSidecarsBestEffort(dbFile: File) {
+        listOf("-wal", "-shm", "-journal").forEach { suffix ->
+            runCatching { File(dbFile.absolutePath + suffix).delete() }
         }
     }
 

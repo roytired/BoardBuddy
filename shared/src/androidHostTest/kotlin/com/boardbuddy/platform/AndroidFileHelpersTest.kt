@@ -183,6 +183,11 @@ class AndroidFileHelpersTest {
             val valid = resolveSafeStoredFile(attachmentsDir.absolutePath, "att-123.pdf")
             assertNotNull(valid)
             assertEquals("att-123.pdf", valid.name)
+
+            assertEquals("", PlatformFiles.resolveStoredPath(attachmentsDir.absolutePath, "../outside.txt"))
+            assertEquals("", PlatformFiles.resolveStoredPath(attachmentsDir.absolutePath, "sub/file.pdf"))
+            assertEquals(valid.absolutePath, PlatformFiles.resolveStoredPath(attachmentsDir.absolutePath, "att-123.pdf"))
+            assertFalse(PlatformFiles.openInDefaultApp(""))
         } finally {
             tempRoot.deleteRecursively()
         }

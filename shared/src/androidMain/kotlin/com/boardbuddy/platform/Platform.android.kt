@@ -61,7 +61,7 @@ actual class DatabaseDriverFactory actual constructor() {
                 override fun onConfigure(db: SupportSQLiteDatabase) {
                     super.onConfigure(db)
                     db.setForeignKeyConstraintsEnabled(true)
-                    db.query("PRAGMA busy_timeout = 5000", emptyArray()).close()
+                    db.query("PRAGMA busy_timeout = 5000", emptyArray()).use { it.moveToFirst() }
                 }
 
                 override fun onOpen(db: SupportSQLiteDatabase) {

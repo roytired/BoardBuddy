@@ -199,38 +199,40 @@ class SqlDelightScheduleRepository(
 
         val occurrenceText = occurrenceDate.toString()
         writeMutex.withLock {
-            val existing = queries.selectOverrideForBlockAndDate(blockId, occurrenceText).executeAsOneOrNull()
-            val now = clockProvider()
-            val id = existing?.id ?: idProvider()
-            val createdAt = existing?.created_at ?: now
+            database.transactionWithResult {
+                val existing = queries.selectOverrideForBlockAndDate(blockId, occurrenceText).executeAsOneOrNull()
+                val now = clockProvider()
+                val id = existing?.id ?: idProvider()
+                val createdAt = existing?.created_at ?: now
 
-            queries.upsertScheduleOverride(
-                id = id,
-                block_id = blockId,
-                occurrence_date = occurrenceText,
-                is_canceled = 0L,
-                override_date = normalized.overrideDate.toString(),
-                override_title = normalized.title,
-                override_location = normalized.location,
-                override_start_minute = normalized.startMinute.toLong(),
-                override_end_minute = normalized.endMinute.toLong(),
-                created_at = createdAt,
-                updated_at = now
-            )
+                queries.upsertScheduleOverride(
+                    id = id,
+                    block_id = blockId,
+                    occurrence_date = occurrenceText,
+                    is_canceled = 0L,
+                    override_date = normalized.overrideDate.toString(),
+                    override_title = normalized.title,
+                    override_location = normalized.location,
+                    override_start_minute = normalized.startMinute.toLong(),
+                    override_end_minute = normalized.endMinute.toLong(),
+                    created_at = createdAt,
+                    updated_at = now
+                )
 
-            ScheduleOverride(
-                id = id,
-                blockId = blockId,
-                occurrenceDate = occurrenceDate,
-                isCanceled = false,
-                overrideDate = normalized.overrideDate,
-                overrideTitle = normalized.title,
-                overrideLocation = normalized.location,
-                overrideStartMinute = normalized.startMinute,
-                overrideEndMinute = normalized.endMinute,
-                createdAt = createdAt,
-                updatedAt = now
-            )
+                ScheduleOverride(
+                    id = id,
+                    blockId = blockId,
+                    occurrenceDate = occurrenceDate,
+                    isCanceled = false,
+                    overrideDate = normalized.overrideDate,
+                    overrideTitle = normalized.title,
+                    overrideLocation = normalized.location,
+                    overrideStartMinute = normalized.startMinute,
+                    overrideEndMinute = normalized.endMinute,
+                    createdAt = createdAt,
+                    updatedAt = now
+                )
+            }
         }
     }
 
@@ -240,38 +242,40 @@ class SqlDelightScheduleRepository(
     ): ScheduleOverride = withContext(ioDispatcher) {
         val occurrenceText = occurrenceDate.toString()
         writeMutex.withLock {
-            val existing = queries.selectOverrideForBlockAndDate(blockId, occurrenceText).executeAsOneOrNull()
-            val now = clockProvider()
-            val id = existing?.id ?: idProvider()
-            val createdAt = existing?.created_at ?: now
+            database.transactionWithResult {
+                val existing = queries.selectOverrideForBlockAndDate(blockId, occurrenceText).executeAsOneOrNull()
+                val now = clockProvider()
+                val id = existing?.id ?: idProvider()
+                val createdAt = existing?.created_at ?: now
 
-            queries.upsertScheduleOverride(
-                id = id,
-                block_id = blockId,
-                occurrence_date = occurrenceText,
-                is_canceled = 1L,
-                override_date = existing?.override_date,
-                override_title = existing?.override_title,
-                override_location = existing?.override_location,
-                override_start_minute = existing?.override_start_minute,
-                override_end_minute = existing?.override_end_minute,
-                created_at = createdAt,
-                updated_at = now
-            )
+                queries.upsertScheduleOverride(
+                    id = id,
+                    block_id = blockId,
+                    occurrence_date = occurrenceText,
+                    is_canceled = 1L,
+                    override_date = existing?.override_date,
+                    override_title = existing?.override_title,
+                    override_location = existing?.override_location,
+                    override_start_minute = existing?.override_start_minute,
+                    override_end_minute = existing?.override_end_minute,
+                    created_at = createdAt,
+                    updated_at = now
+                )
 
-            ScheduleOverride(
-                id = id,
-                blockId = blockId,
-                occurrenceDate = occurrenceDate,
-                isCanceled = true,
-                overrideDate = existing?.override_date?.let(LocalDate::parse),
-                overrideTitle = existing?.override_title,
-                overrideLocation = existing?.override_location,
-                overrideStartMinute = existing?.override_start_minute?.toInt(),
-                overrideEndMinute = existing?.override_end_minute?.toInt(),
-                createdAt = createdAt,
-                updatedAt = now
-            )
+                ScheduleOverride(
+                    id = id,
+                    blockId = blockId,
+                    occurrenceDate = occurrenceDate,
+                    isCanceled = true,
+                    overrideDate = existing?.override_date?.let(LocalDate::parse),
+                    overrideTitle = existing?.override_title,
+                    overrideLocation = existing?.override_location,
+                    overrideStartMinute = existing?.override_start_minute?.toInt(),
+                    overrideEndMinute = existing?.override_end_minute?.toInt(),
+                    createdAt = createdAt,
+                    updatedAt = now
+                )
+            }
         }
     }
 

@@ -153,28 +153,12 @@ actual object PlatformFiles {
         sourcePath: String,
         attachmentsDir: String,
         storedFilename: String
-    ): Boolean = runCatching {
-        val target = resolveSafeStoredFile(attachmentsDir, storedFilename) ?: return false
-        val source = File(sourcePath)
-        if (!source.exists() || !source.isFile) return false
-        val dir = File(attachmentsDir).apply { mkdirs() }
-        val tempFile = File(dir, "$storedFilename.${UUID.randomUUID()}.tmp")
-        var committed = false
-        try {
-            source.inputStream().use { input ->
-                tempFile.outputStream().use { output ->
-                    input.copyTo(output, bufferSize = 64 * 1024)
-                }
-            }
-            moveOrReplace(tempFile, target)
-            committed = true
-            true
-        } finally {
-            if (!committed) {
-                tempFile.delete()
-            }
-        }
-    }.getOrElse { false }
+    ): Boolean = stageIntoAttachments(
+        sourcePath = sourcePath,
+        attachmentsDir = attachmentsDir,
+        storedFilename = storedFilename,
+        maxBytes = AttachmentConstants.MAX_FILE_SIZE_BYTES
+    ) is StagedAttachmentResult.Staged
 
     actual fun stageIntoAttachments(
         sourcePath: String,
@@ -254,15 +238,15 @@ actual object PlatformFiles {
         return if (file.exists()) file.delete() else true
     }
 
-    actual fun resolveStoredPath(attachmentsDir: String, storedFilename: String): String {
-        return File(attachmentsDir, storedFilename).absolutePath
-    }
+    actual fun resolveStoredPath(attachmentsDir: String, storedFilename: String): String =
+        resolveSafeStoredFile(attachmentsDir, storedFilename)?.absolutePath ?: ""
 
     actual fun displayNameForPath(path: String): String {
         return File(path).name.ifBlank { path }
     }
 
     actual fun loadImageBitmapSafely(path: String): ImageBitmap? = runCatching {
+        if (path.isBlank()) return null
         val file = File(path)
         if (!file.exists() || !file.isFile) return null
         if (file.length() <= 0L || file.length() > AttachmentConstants.MAX_FILE_SIZE_BYTES) return null
@@ -271,8 +255,9 @@ actual object PlatformFiles {
     }.getOrNull()
 
     actual fun openInDefaultApp(path: String): Boolean = runCatching {
+        if (path.isBlank()) return false
         val file = File(path)
-        if (!file.exists()) return false
+        if (!file.exists() || !file.isFile) return false
         if (!Desktop.isDesktopSupported()) return false
         val desktop = Desktop.getDesktop()
         if (!desktop.isSupported(Desktop.Action.OPEN)) return false
@@ -281,8 +266,9 @@ actual object PlatformFiles {
     }.getOrElse { false }
 
     actual fun revealInExplorer(path: String): Boolean = runCatching {
+        if (path.isBlank()) return false
         val file = File(path)
-        if (!file.exists()) return false
+        if (!file.exists() || !file.isFile) return false
         val osName = System.getProperty("os.name").orEmpty().lowercase()
         if (osName.contains("win")) {
             ProcessBuilder("explorer.exe", "/select,", file.absolutePath).start()

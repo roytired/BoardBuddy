@@ -315,6 +315,47 @@ class BackupArchiveHelperTest {
         } finally {
             root3.deleteRecursively()
         }
+
+        // 4. Isolated rollback: if DB rollback encounters a failure (e.g. directory blocking liveDb copy),
+        //    attachment rollback must still execute and restore original files.
+        val root4 = createTempDirectory("boardbuddy-android-swap-isolated-rollback").toFile()
+        try {
+            val liveDb = File(root4, "boardbuddy.db").apply { writeText("LIVE_DB") }
+            val stagingDir = File(root4, "staging").apply { mkdirs() }
+            val stagedDb = File(stagingDir, "boardbuddy.db").apply { writeText("STAGED_DB") }
+            val stagedAttDir = File(stagingDir, "attachments").apply { mkdirs() }
+            File(stagedAttDir, "new.txt").writeText("new")
+            val liveAtt = File(root4, "attachments").apply { mkdirs() }
+            File(liveAtt, "orig.txt").writeText("orig")
+            var reopenAttempts = 0
+
+            val res = AndroidBackupArchiveHelper.executeRestoreSwap(
+                manifest = manifest,
+                stagedDb = stagedDb,
+                stagingDir = stagingDir,
+                rollbackDir = File(root4, "rollback").apply { mkdirs() },
+                liveDb = liveDb,
+                liveAttachments = liveAtt,
+                safetyBackupPath = null,
+                closeActiveDriver = {},
+                reopenDriver = {
+                    reopenAttempts++
+                    if (reopenAttempts == 1) {
+                        // Make rollback DB unreadable/missing to force DB rollback branch to fail
+                        File(root4, "rollback/boardbuddy.db").delete()
+                        File(root4, "rollback/boardbuddy.db").mkdirs()
+                        throw IOException("Simulated lazy SQLite open failure")
+                    }
+                }
+            )
+            assertTrue(res is BackupRestoreResult.Failure)
+            assertEquals(2, reopenAttempts)
+            assertTrue(File(liveAtt, "orig.txt").exists())
+            assertEquals("orig", File(liveAtt, "orig.txt").readText())
+            assertFalse(File(liveAtt, "new.txt").exists())
+        } finally {
+            root4.deleteRecursively()
+        }
     }
 
     private fun buildZipBytes(vararg entries: Pair<String, ByteArray>): ByteArray {

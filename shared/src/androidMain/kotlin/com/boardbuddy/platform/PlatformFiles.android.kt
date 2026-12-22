@@ -228,9 +228,10 @@ actual object PlatformFiles {
     }
 
     actual fun resolveStoredPath(attachmentsDir: String, storedFilename: String): String =
-        File(attachmentsDir, storedFilename).absolutePath
+        resolveSafeStoredFile(attachmentsDir, storedFilename)?.absolutePath ?: ""
 
     actual fun loadImageBitmapSafely(path: String): ImageBitmap? = runCatching {
+        if (path.isBlank()) return null
         val file = File(path)
         if (!file.exists() || !file.isFile) return null
         if (file.length() <= 0L || file.length() > AttachmentConstants.MAX_FILE_SIZE_BYTES) return null
@@ -296,6 +297,7 @@ actual object PlatformFiles {
     }
 
     actual fun openInDefaultApp(path: String): Boolean = runCatching {
+        if (path.isBlank()) return false
         val file = File(path)
         if (!file.exists() || !file.isFile) return false
         val context = AndroidPlatformContext.requireContext()

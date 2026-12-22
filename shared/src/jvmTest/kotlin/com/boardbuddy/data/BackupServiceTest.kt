@@ -812,4 +812,58 @@ class BackupServiceTest {
             zos.closeEntry()
         }
     }
+
+    @Test
+    fun jvmRestoreRollbackIsolatesDbAndAttachmentRecoveryOnFailure() = runTest {
+        val tempRoot = createTempDirectory("boardbuddy-jvm-isolated-rollback").toFile()
+        val dataDir = File(tempRoot, "data").apply { mkdirs() }
+        val attachmentsDir = File(tempRoot, "attachments").apply { mkdirs() }
+        val backupsDir = File(tempRoot, "backups").apply { mkdirs() }
+        val dbFile = File(dataDir, "boardbuddy.db")
+        val backupZip = File(tempRoot, "backup.boardbuddy")
+
+        var driver = DatabaseDriverFactory().createDriver(dbFile.absolutePath)
+        try {
+            val db = BoardBuddyDatabase(driver)
+            SqlDelightSubjectRepository(db).createSubject(SubjectDraft(code = "CS 201", name = "Algorithms"))
+            val stagedAtt = File(attachmentsDir, "restored.txt").apply { writeText("new-file") }
+            val exportRes = BackupService.exportBackup(
+                dbPath = dbFile.absolutePath,
+                attachmentsDir = attachmentsDir.absolutePath,
+                outputZipPath = backupZip.absolutePath,
+                nowMillis = 2000L
+            )
+            assertTrue(exportRes is BackupExportResult.Success)
+            stagedAtt.delete()
+
+            val origFile = File(attachmentsDir, "orig.txt").apply { writeText("orig-data") }
+            var reopenCalls = 0
+            val res = BackupService.restoreBackup(
+                zipPath = backupZip.absolutePath,
+                dbPath = dbFile.absolutePath,
+                attachmentsDir = attachmentsDir.absolutePath,
+                backupsDir = backupsDir.absolutePath,
+                closeActiveDriver = { driver.close() },
+                reopenDriver = {
+                    reopenCalls++
+                    if (reopenCalls == 1) {
+                        // Force DB rollback copy failure by replacing liveDb with a non-empty directory
+                        // while ensuring attachment rollback still runs independently.
+                        dbFile.delete()
+                        dbFile.mkdirs()
+                        File(dbFile, "blocker").writeText("block")
+                        throw java.io.IOException("Simulated reopen failure")
+                    }
+                }
+            )
+            assertTrue(res is BackupRestoreResult.Failure)
+            assertEquals(2, reopenCalls)
+            assertTrue(origFile.exists(), "Attachment rollback must still restore orig.txt even if DB rollback fails")
+            assertEquals("orig-data", origFile.readText())
+            assertFalse(File(attachmentsDir, "restored.txt").exists())
+        } finally {
+            runCatching { driver.close() }
+            tempRoot.deleteRecursively()
+        }
+    }
 }

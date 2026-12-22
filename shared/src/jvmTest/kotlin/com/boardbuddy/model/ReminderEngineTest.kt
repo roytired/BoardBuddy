@@ -507,4 +507,75 @@ class ReminderEngineTest {
         )
         assertNull(nextAt930)
     }
+
+    @Test
+    fun multiDayClassLeadTimeAgreesBetweenFindNextAndEvaluateDueAndExtendsHorizon() {
+        // Class 3 days ahead (Saturday 2026-12-19) with a 3-day (4320 min) lead time -> triggers today (Wed 2026-12-16) at 10:00
+        val threeDayLeadClass = ScheduleBlock(
+            id = "blk-3day",
+            subjectId = subjectCs.id,
+            title = "Major Lab Presentation",
+            location = "Auditorium",
+            isRecurring = false,
+            dayOfWeek = null,
+            specificDate = LocalDate(2026, 12, 19),
+            startMinute = 10 * 60,
+            endMinute = 11 * 60,
+            colorHex = "#1565C0",
+            reminderMinutesBefore = 3 * 1440,
+            reminderMuted = false,
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+        val settings = AppSettings()
+
+        val next = ReminderEngine.findNextReminderTrigger(
+            blocks = listOf(threeDayLeadClass),
+            overrides = emptyList(),
+            assignments = emptyList(),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = settings,
+            today = today,
+            currentMinute = 10 * 60 + 5,
+            firedKeys = emptySet(),
+            lookbackMinutes = 65
+        )
+        assertNotNull(next)
+        assertEquals(today, next.triggerDate)
+        assertEquals(10 * 60, next.triggerMinute)
+
+        val due = ReminderEngine.evaluateDueReminders(
+            blocks = listOf(threeDayLeadClass),
+            overrides = emptyList(),
+            assignments = emptyList(),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = settings,
+            today = today,
+            currentMinute = 10 * 60 + 5,
+            firedKeys = emptySet(),
+            lookbackMinutes = 65
+        )
+        assertEquals(1, due.size)
+        assertEquals(next.dedupKey, due.first().dedupKey)
+
+        // Class at horizonDays + 2 (16 days ahead) with a 3-day lead time triggers at day 13 (inside 14-day horizon)
+        val beyondHorizonClass = threeDayLeadClass.copy(
+            id = "blk-horizon",
+            specificDate = LocalDate(2027, 1, 1) // 16 days after 2026-12-16
+        )
+        val horizonTrigger = ReminderEngine.findNextReminderTrigger(
+            blocks = listOf(beyondHorizonClass),
+            overrides = emptyList(),
+            assignments = emptyList(),
+            subjectsById = mapOf(subjectCs.id to subjectCs),
+            settings = settings,
+            today = today,
+            currentMinute = 9 * 60,
+            firedKeys = emptySet(),
+            horizonDays = 14
+        )
+        assertNotNull(horizonTrigger)
+        assertEquals(LocalDate(2026, 12, 29), horizonTrigger.triggerDate)
+        assertEquals(10 * 60, horizonTrigger.triggerMinute)
+    }
 }

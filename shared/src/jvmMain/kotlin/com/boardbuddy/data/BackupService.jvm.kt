@@ -318,13 +318,13 @@ actual object BackupService {
                     )
                 } catch (t: Throwable) {
                     if (!swapped) {
-                        // Best-effort rollback of live DB & attachments
-                        runCatching {
-                            if (dbMutated) {
+                        // Best-effort rollback of live DB & attachments (isolated so one failure cannot skip the other)
+                        if (dbMutated) {
+                            runCatching {
                                 val rollbackDb = File(rollbackDir, "boardbuddy.db")
                                 if (hadExistingDb && rollbackDbReady && rollbackDb.exists()) {
                                     listOf("-wal", "-shm", "-journal").forEach { suffix ->
-                                        File(liveDb.absolutePath + suffix).delete()
+                                        runCatching { File(liveDb.absolutePath + suffix).delete() }
                                     }
                                     Files.copy(rollbackDb.toPath(), liveDb.toPath(), StandardCopyOption.REPLACE_EXISTING)
                                     val rollbackWal = File(rollbackDb.absolutePath + "-wal")
@@ -337,12 +337,14 @@ actual object BackupService {
                                     }
                                 } else if (!hadExistingDb) {
                                     listOf("-wal", "-shm", "-journal").forEach { suffix ->
-                                        File(liveDb.absolutePath + suffix).delete()
+                                        runCatching { File(liveDb.absolutePath + suffix).delete() }
                                     }
                                     liveDb.delete()
                                 }
                             }
-                            if (attachmentsMutated) {
+                        }
+                        if (attachmentsMutated) {
+                            runCatching {
                                 val rollbackAtt = File(rollbackDir, "attachments")
                                 val liveAtt = File(attachmentsDir)
                                 if (hadExistingAttachments && rollbackAttachmentsReady && rollbackAtt.exists()) {

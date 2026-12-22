@@ -364,6 +364,17 @@ class NoteAndAttachmentRepositoryTest {
 
             assertFalse(PlatformFiles.storedFileExists(attachmentsDir.absolutePath, "../outside.txt"))
             assertFalse(PlatformFiles.deleteStoredAttachment(attachmentsDir.absolutePath, "../outside.txt"))
+            assertEquals("", PlatformFiles.resolveStoredPath(attachmentsDir.absolutePath, "../outside.txt"))
+            assertEquals("", PlatformFiles.resolveStoredPath(attachmentsDir.absolutePath, "sub/file.pdf"))
+            assertFalse(PlatformFiles.openInDefaultApp(""))
+            assertFalse(PlatformFiles.revealInExplorer(""))
+            assertEquals("application/msword", com.boardbuddy.model.AttachmentConstants.inferMimeType("notes.doc"))
+            assertEquals(
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                com.boardbuddy.model.AttachmentConstants.inferMimeType("notes.docx")
+            )
+            assertEquals("application/vnd.ms-powerpoint", com.boardbuddy.model.AttachmentConstants.inferMimeType("slides.ppt"))
+            assertEquals("application/vnd.ms-excel", com.boardbuddy.model.AttachmentConstants.inferMimeType("sheet.xls"))
             assertTrue(outsideFile.exists(), "Traversal delete must never touch files outside attachmentsDir")
         } finally {
             tempRoot.deleteRecursively()

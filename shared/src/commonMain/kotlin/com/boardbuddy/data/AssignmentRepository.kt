@@ -117,68 +117,74 @@ class SqlDelightAssignmentRepository(
         require(validation.isValid) { "Invalid assignment draft: $validation" }
 
         writeMutex.withLock {
-            val existing = queries.selectAssignmentById(id).executeAsOneOrNull() ?: return@withLock null
-            val now = clockProvider()
-            val dueDate = normalized.dueDate ?: error("dueDate validated non-null")
-            val completedAt = when (normalized.status) {
-                AssignmentStatus.DONE -> existing.completed_at ?: now
-                AssignmentStatus.TODO, AssignmentStatus.IN_PROGRESS -> null
+            database.transactionWithResult {
+                val existing = queries.selectAssignmentById(id).executeAsOneOrNull()
+                    ?: return@transactionWithResult null
+                val now = clockProvider()
+                val dueDate = normalized.dueDate ?: error("dueDate validated non-null")
+                val completedAt = when (normalized.status) {
+                    AssignmentStatus.DONE -> existing.completed_at ?: now
+                    AssignmentStatus.TODO, AssignmentStatus.IN_PROGRESS -> null
+                }
+                val offsetsCsv = AssignmentEngine.formatReminderOffsetsCsv(normalized.reminderOffsetsMinutes)
+
+                queries.updateAssignment(
+                    subject_id = normalized.subjectId,
+                    title = normalized.title,
+                    description = normalized.description,
+                    due_date = dueDate.toString(),
+                    due_minute = normalized.dueMinute.toLong(),
+                    status = normalized.status.dbValue,
+                    priority = normalized.priority.dbValue,
+                    reminder_offsets_csv = offsetsCsv,
+                    reminder_muted = if (normalized.reminderMuted) 1L else 0L,
+                    completed_at = completedAt,
+                    updated_at = now,
+                    id = id
+                )
+
+                Assignment(
+                    id = existing.id,
+                    subjectId = normalized.subjectId,
+                    title = normalized.title,
+                    description = normalized.description,
+                    dueDate = dueDate,
+                    dueMinute = normalized.dueMinute,
+                    status = normalized.status,
+                    priority = normalized.priority,
+                    reminderOffsetsMinutes = AssignmentEngine.parseReminderOffsetsCsv(offsetsCsv),
+                    reminderMuted = normalized.reminderMuted,
+                    completedAt = completedAt,
+                    createdAt = existing.created_at,
+                    updatedAt = now
+                )
             }
-            val offsetsCsv = AssignmentEngine.formatReminderOffsetsCsv(normalized.reminderOffsetsMinutes)
-
-            queries.updateAssignment(
-                subject_id = normalized.subjectId,
-                title = normalized.title,
-                description = normalized.description,
-                due_date = dueDate.toString(),
-                due_minute = normalized.dueMinute.toLong(),
-                status = normalized.status.dbValue,
-                priority = normalized.priority.dbValue,
-                reminder_offsets_csv = offsetsCsv,
-                reminder_muted = if (normalized.reminderMuted) 1L else 0L,
-                completed_at = completedAt,
-                updated_at = now,
-                id = id
-            )
-
-            Assignment(
-                id = existing.id,
-                subjectId = normalized.subjectId,
-                title = normalized.title,
-                description = normalized.description,
-                dueDate = dueDate,
-                dueMinute = normalized.dueMinute,
-                status = normalized.status,
-                priority = normalized.priority,
-                reminderOffsetsMinutes = AssignmentEngine.parseReminderOffsetsCsv(offsetsCsv),
-                reminderMuted = normalized.reminderMuted,
-                completedAt = completedAt,
-                createdAt = existing.created_at,
-                updatedAt = now
-            )
         }
     }
 
     override suspend fun updateAssignmentStatus(id: String, status: AssignmentStatus): Assignment? =
         withContext(ioDispatcher) {
             writeMutex.withLock {
-                val existing = queries.selectAssignmentById(id).executeAsOneOrNull() ?: return@withLock null
-                val now = clockProvider()
-                val completedAt = when (status) {
-                    AssignmentStatus.DONE -> existing.completed_at ?: now
-                    AssignmentStatus.TODO, AssignmentStatus.IN_PROGRESS -> null
+                database.transactionWithResult {
+                    val existing = queries.selectAssignmentById(id).executeAsOneOrNull()
+                        ?: return@transactionWithResult null
+                    val now = clockProvider()
+                    val completedAt = when (status) {
+                        AssignmentStatus.DONE -> existing.completed_at ?: now
+                        AssignmentStatus.TODO, AssignmentStatus.IN_PROGRESS -> null
+                    }
+                    queries.updateAssignmentStatus(
+                        status = status.dbValue,
+                        completed_at = completedAt,
+                        updated_at = now,
+                        id = id
+                    )
+                    mapAssignment(existing).copy(
+                        status = status,
+                        completedAt = completedAt,
+                        updatedAt = now
+                    )
                 }
-                queries.updateAssignmentStatus(
-                    status = status.dbValue,
-                    completed_at = completedAt,
-                    updated_at = now,
-                    id = id
-                )
-                mapAssignment(existing).copy(
-                    status = status,
-                    completedAt = completedAt,
-                    updatedAt = now
-                )
             }
         }
 

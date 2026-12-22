@@ -196,7 +196,7 @@ fun main(args: Array<String>) = application {
     }
 
     // Background offline reminder ticker (runs even while minimized to tray)
-    if (!isSmokeTest) {
+    if (!isSmokeTest && traySupported) {
         LaunchedEffect(databaseGeneration, settingsRepository, traySupported) {
             val subjRepo = subjectRepository ?: return@LaunchedEffect
             val schedRepo = scheduleRepository ?: return@LaunchedEffect
@@ -211,9 +211,8 @@ fun main(args: Array<String>) = application {
                     val nowAbs = ReminderEngine.epochDayMinute(nowDate, nowMinute)
                     val dynamicLookback = previousAbsMinute?.let { prev ->
                         val delta = (nowAbs - prev).toInt()
-                        if (delta in 6..65) (delta + 2).coerceAtMost(65) else 5
+                        if (delta > 5) (delta + 2).coerceAtMost(65) else 5
                     } ?: 5
-                    previousAbsMinute = nowAbs
 
                     val currentSettings = setRepo.getSettings()
                     if (!currentSettings.remindersMuted) {
@@ -238,28 +237,24 @@ fun main(args: Array<String>) = application {
                         )
 
                         if (due.isNotEmpty()) {
-                            val dispatchedKeys = if (traySupported) {
-                                val keys = mutableSetOf<String>()
-                                for (reminder in due) {
-                                    trayState.sendNotification(
-                                        Notification(
-                                            title = reminder.title,
-                                            message = reminder.message,
-                                            type = Notification.Type.Info
-                                        )
+                            val keys = mutableSetOf<String>()
+                            for (reminder in due) {
+                                trayState.sendNotification(
+                                    Notification(
+                                        title = reminder.title,
+                                        message = reminder.message,
+                                        type = Notification.Type.Info
                                     )
-                                    keys += reminder.dedupKey
-                                    delay(250L)
-                                }
-                                keys
-                            } else {
-                                due.map { it.dedupKey }.toSet()
+                                )
+                                keys += reminder.dedupKey
+                                delay(250L)
                             }
-                            if (dispatchedKeys.isNotEmpty()) {
-                                setRepo.recordFiredReminderKeys(dispatchedKeys)
+                            if (keys.isNotEmpty()) {
+                                setRepo.recordFiredReminderKeys(keys)
                             }
                         }
                     }
+                    previousAbsMinute = nowAbs
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (_: Throwable) {
