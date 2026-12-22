@@ -41,6 +41,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,11 +86,32 @@ fun DeadlinesScreen(
     val isCompact = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
 
-    var searchQuery by remember { mutableStateOf("") }
-    var timeFilter by remember { mutableStateOf(DeadlineTimeFilter.ALL) }
-    var statusFilter by remember { mutableStateOf<AssignmentStatus?>(null) }
-    var priorityFilter by remember { mutableStateOf<AssignmentPriority?>(null) }
-    var subjectFilter by remember { mutableStateOf<String?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var timeFilter by rememberSaveable(
+        stateSaver = Saver(
+            save = { it.ordinal },
+            restore = { ord -> DeadlineTimeFilter.entries.getOrElse(ord) { DeadlineTimeFilter.ALL } }
+        )
+    ) {
+        mutableStateOf(DeadlineTimeFilter.ALL)
+    }
+    var statusFilter by rememberSaveable(
+        stateSaver = Saver<AssignmentStatus?, Int>(
+            save = { it?.ordinal ?: -1 },
+            restore = { ord -> if (ord < 0) null else AssignmentStatus.entries.getOrNull(ord) }
+        )
+    ) {
+        mutableStateOf<AssignmentStatus?>(null)
+    }
+    var priorityFilter by rememberSaveable(
+        stateSaver = Saver<AssignmentPriority?, Int>(
+            save = { it?.ordinal ?: -1 },
+            restore = { ord -> if (ord < 0) null else AssignmentPriority.entries.getOrNull(ord) }
+        )
+    ) {
+        mutableStateOf<AssignmentPriority?>(null)
+    }
+    var subjectFilter by rememberSaveable { mutableStateOf<String?>(null) }
 
     val openCount = remember(assignments) {
         assignments.count { it.status != AssignmentStatus.DONE }

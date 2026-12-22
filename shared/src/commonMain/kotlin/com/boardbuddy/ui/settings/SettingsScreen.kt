@@ -55,7 +55,9 @@ import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Offline Settings workspace for reminder defaults, Windows System Tray & startup behavior,
@@ -80,7 +82,7 @@ fun SettingsScreen(
     val coroutineScope = rememberCoroutineScope()
     var backupBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) } // isError to message
     var startupError by remember { mutableStateOf<String?>(null) }
-    var pendingRestorePath by remember { mutableStateOf<String?>(null) }
+    var pendingRestoreTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var isBackupBusy by remember { mutableStateOf(false) }
     var isStartupBusy by remember { mutableStateOf(false) }
 
@@ -471,7 +473,9 @@ fun SettingsScreen(
                                     backupBanner = when (res) {
                                         is BackupExportResult.Success -> {
                                             val displayTarget = if (res.outputPath.startsWith("content://", ignoreCase = true)) {
-                                                PlatformFiles.displayNameForPath(res.outputPath)
+                                                withContext(Dispatchers.IO) {
+                                                    PlatformFiles.displayNameForPath(res.outputPath)
+                                                }
                                             } else {
                                                 res.outputPath
                                             }
@@ -505,7 +509,14 @@ fun SettingsScreen(
                             coroutineScope.launch {
                                 try {
                                     val selected = PlatformFiles.pickBackupImportPath() ?: return@launch
-                                    pendingRestorePath = selected
+                                    val displayName = if (selected.startsWith("content://", ignoreCase = true)) {
+                                        withContext(Dispatchers.IO) {
+                                            PlatformFiles.displayNameForPath(selected)
+                                        }
+                                    } else {
+                                        selected
+                                    }
+                                    pendingRestoreTarget = selected to displayName
                                 } catch (ce: CancellationException) {
                                     throw ce
                                 } catch (t: Throwable) {
@@ -567,14 +578,9 @@ fun SettingsScreen(
         }
     }
 
-    pendingRestorePath?.let { zipPath ->
-        val displayZipName = if (zipPath.startsWith("content://", ignoreCase = true)) {
-            PlatformFiles.displayNameForPath(zipPath)
-        } else {
-            zipPath
-        }
+    pendingRestoreTarget?.let { (zipPath, displayZipName) ->
         AlertDialog(
-            onDismissRequest = { pendingRestorePath = null },
+            onDismissRequest = { pendingRestoreTarget = null },
             title = { Text("Restore from .boardbuddy backup?") },
             text = {
                 Text(
@@ -586,7 +592,7 @@ fun SettingsScreen(
                 Button(
                     onClick = {
                         if (isBackupBusy) return@Button
-                        pendingRestorePath = null
+                        pendingRestoreTarget = null
                         isBackupBusy = true
                         coroutineScope.launch {
                             try {
@@ -617,7 +623,7 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingRestorePath = null }) {
+                TextButton(onClick = { pendingRestoreTarget = null }) {
                     Text("Cancel")
                 }
             }

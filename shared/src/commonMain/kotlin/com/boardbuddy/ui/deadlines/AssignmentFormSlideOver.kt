@@ -77,11 +77,11 @@ fun AssignmentFormSlideOver(
     initialDueDate: LocalDate?,
     defaultAssignmentReminderOffsets: List<Int> = listOf(1440, 60),
     isStackedLayer: Boolean,
+    today: LocalDate = PlatformUtil.todayLocalDate(),
     onCancel: () -> Unit,
     onSave: suspend (AssignmentDraft) -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val today = remember { PlatformUtil.todayLocalDate() }
 
     var subjectId by remember(existingAssignment?.id, initialSubjectId) {
         mutableStateOf(existingAssignment?.subjectId ?: initialSubjectId)

@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,6 +54,7 @@ class MainActivity : ComponentActivity() {
     private var requestNotificationPermissionLauncher: ActivityResultLauncher<String>? = null
     private var pendingUserPermissionRequestAtMs: Long? = null
     private val notificationPermissionStatusState = mutableStateOf(NotificationPermissionStatus.NOT_APPLICABLE)
+    private val resumeClockTick = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,7 +102,9 @@ class MainActivity : ComponentActivity() {
             val activeSession by container.session.collectAsState()
             val postRestoreMessage by container.pendingPostRestoreMessage.collectAsState()
             val pendingDeepLink by container.pendingDeepLink.collectAsState()
+            val whiteboardState by container.whiteboardState.collectAsState()
             val permissionStatus by notificationPermissionStatusState
+            val clockRefreshTrigger by resumeClockTick
 
             var startupPromptAttempted by rememberSaveable { mutableStateOf(false) }
             LaunchedEffect(Unit) {
@@ -183,6 +187,9 @@ class MainActivity : ComponentActivity() {
                         onConsumeInitialBannerMessage = container::consumePostRestoreMessage,
                         pendingDeepLink = pendingDeepLink,
                         onConsumeDeepLink = container::consumeDeepLink,
+                        clockRefreshTrigger = clockRefreshTrigger,
+                        externalWhiteboardState = whiteboardState,
+                        onExternalWhiteboardStateChange = container::updateWhiteboardState,
                         onReminderDataChanged = {
                             ReminderScheduler.syncScheduleAsync(applicationContext)
                         },
@@ -238,6 +245,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumeClockTick.intValue++
         notificationPermissionStatusState.value = resolveNotificationPermissionStatus()
         ReminderScheduler.syncScheduleAsync(applicationContext)
     }

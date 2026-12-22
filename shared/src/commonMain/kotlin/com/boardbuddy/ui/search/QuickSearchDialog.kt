@@ -41,6 +41,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -108,7 +109,7 @@ fun QuickSearchDialog(
                 .imePadding()
                 .onPreviewKeyEvent { keyEvent ->
                     if (keyEvent.type == KeyEventType.KeyDown &&
-                        (keyEvent.key == Key.Escape || (keyEvent.isCtrlPressed && keyEvent.key == Key.K))
+                        (keyEvent.key == Key.Escape || (keyEvent.isCtrlPressed && !keyEvent.isAltPressed && keyEvent.key == Key.K))
                     ) {
                         onDismiss()
                         true

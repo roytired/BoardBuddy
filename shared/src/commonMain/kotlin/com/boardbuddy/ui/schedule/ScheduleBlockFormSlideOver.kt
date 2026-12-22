@@ -77,11 +77,11 @@ fun ScheduleBlockFormSlideOver(
     initialEndMinute: Int?,
     defaultClassReminderMinutes: Int = 15,
     isStackedLayer: Boolean,
+    today: LocalDate = PlatformUtil.todayLocalDate(),
     onCancel: () -> Unit,
     onSave: suspend (ScheduleBlockDraft) -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val today = remember { PlatformUtil.todayLocalDate() }
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
 
     val defaultSubject = remember(existingBlock?.id, initialSubjectId, subjects) {

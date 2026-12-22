@@ -42,6 +42,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,9 +89,16 @@ fun NotesScreen(
     modifier: Modifier = Modifier
 ) {
     val isCompact = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
-    var searchQuery by remember { mutableStateOf("") }
-    var scopeFilter by remember { mutableStateOf(NoteScopeFilter.ALL) }
-    var selectedSubjectId by remember { mutableStateOf<String?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var scopeFilter by rememberSaveable(
+        stateSaver = Saver(
+            save = { it.ordinal },
+            restore = { ord -> NoteScopeFilter.entries.getOrElse(ord) { NoteScopeFilter.ALL } }
+        )
+    ) {
+        mutableStateOf(NoteScopeFilter.ALL)
+    }
+    var selectedSubjectId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
     val assignmentsById = remember(assignments) { assignments.associateBy { it.id } }

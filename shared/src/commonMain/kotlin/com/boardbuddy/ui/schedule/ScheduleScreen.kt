@@ -39,6 +39,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,10 +90,28 @@ fun ScheduleScreen(
     currentMinute: Int = PlatformUtil.currentMinuteOfDay(),
     modifier: Modifier = Modifier
 ) {
-    var weekStart by remember { mutableStateOf(ScheduleEngine.weekStartMonday(today)) }
-    var selectedDate by remember { mutableStateOf(today) }
-    var compactMode by remember { mutableStateOf(ScheduleCompactMode.DAY) }
-    var selectedSubjectId by remember { mutableStateOf<String?>(null) }
+    val initialWeekStart = remember { ScheduleEngine.weekStartMonday(today) }
+    val localDateSaver = remember(today) {
+        Saver<LocalDate, String>(
+            save = { it.toString() },
+            restore = { raw -> runCatching { LocalDate.parse(raw) }.getOrDefault(today) }
+        )
+    }
+    var weekStart by rememberSaveable(stateSaver = localDateSaver) {
+        mutableStateOf(initialWeekStart)
+    }
+    var selectedDate by rememberSaveable(stateSaver = localDateSaver) {
+        mutableStateOf(today)
+    }
+    var compactMode by rememberSaveable(
+        stateSaver = Saver(
+            save = { it.ordinal },
+            restore = { ord -> ScheduleCompactMode.entries.getOrElse(ord) { ScheduleCompactMode.DAY } }
+        )
+    ) {
+        mutableStateOf(ScheduleCompactMode.DAY)
+    }
+    var selectedSubjectId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCanceledPanel by remember { mutableStateOf(false) }
 
     val weekEnd = remember(weekStart) { weekStart.plus(6, DateTimeUnit.DAY) }

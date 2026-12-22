@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +69,7 @@ fun SubjectsScreen(
     modifier: Modifier = Modifier
 ) {
     val isCompact = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
     val filteredSubjects = remember(subjects, searchQuery) {
         val query = searchQuery.trim().lowercase()

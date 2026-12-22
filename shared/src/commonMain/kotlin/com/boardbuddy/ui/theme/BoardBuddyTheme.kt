@@ -584,6 +584,12 @@ internal fun boardBuddyTypography(palette: BoardBuddyPalette): Typography = Typo
         fontWeight = FontWeight.Bold,
         color = palette.textPrimary
     ),
+    headlineSmall = TextStyle(
+        fontSize = 21.sp,
+        lineHeight = 27.sp,
+        fontWeight = FontWeight.Bold,
+        color = palette.textPrimary
+    ),
     titleLarge = TextStyle(
         fontSize = 20.sp,
         lineHeight = 26.sp,

@@ -63,12 +63,12 @@ fun ScheduleOverrideFormSlideOver(
     allBlocks: List<ScheduleBlock>,
     allOverrides: List<ScheduleOverride>,
     subjects: List<Subject>,
+    today: LocalDate = PlatformUtil.todayLocalDate(),
     onCancel: () -> Unit,
-    onRevertToSeries: () -> Unit,
+    onRevertToSeries: suspend () -> Unit,
     onSave: suspend (ScheduleOverrideDraft) -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val today = remember { PlatformUtil.todayLocalDate() }
     val subjectsById = remember(subjects) { subjects.associateBy { it.id } }
 
     var dateText by remember(instance.blockId, instance.originalOccurrenceDate) {
@@ -95,6 +95,10 @@ fun ScheduleOverrideFormSlideOver(
     var isSaving by remember(instance.blockId, instance.originalOccurrenceDate) {
         mutableStateOf(false)
     }
+    var isReverting by remember(instance.blockId, instance.originalOccurrenceDate) {
+        mutableStateOf(false)
+    }
+    val isBusy = isSaving || isReverting
 
     val parsedDate = remember(dateText) {
         runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
@@ -294,8 +298,21 @@ fun ScheduleOverrideFormSlideOver(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (instance.isOverridden) {
-                TextButton(onClick = onRevertToSeries) {
-                    Text("Revert to Series")
+                TextButton(
+                    enabled = !isBusy,
+                    onClick = {
+                        if (isBusy) return@TextButton
+                        isReverting = true
+                        coroutineScope.launch {
+                            try {
+                                onRevertToSeries()
+                            } finally {
+                                isReverting = false
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (isReverting) "Reverting..." else "Revert to Series")
                 }
             } else {
                 Spacer(modifier = Modifier.width(1.dp))
@@ -307,13 +324,13 @@ fun ScheduleOverrideFormSlideOver(
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Button(
-                    enabled = !isSaving,
+                    enabled = !isBusy,
                     onClick = {
-                        if (isSaving) return@Button
+                        if (isBusy) return@Button
                         attemptedSubmit = true
-                        val targetDate = parsedDate ?: return@Button
+                        val targetDate = parsedDate
                         val draft = ScheduleOverrideDraft(
-                            overrideDate = targetDate,
+                            overrideDate = targetDate ?: instance.effectiveDate,
                             title = title,
                             location = location,
                             startMinute = startMinute,
@@ -321,7 +338,7 @@ fun ScheduleOverrideFormSlideOver(
                         )
                         val validation = ScheduleValidator.validateOverride(draft)
                         errors = validation
-                        if (validation.isValid) {
+                        if (targetDate != null && validation.isValid) {
                             isSaving = true
                             coroutineScope.launch {
                                 try {

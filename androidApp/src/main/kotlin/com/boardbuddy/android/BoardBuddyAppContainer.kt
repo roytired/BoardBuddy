@@ -18,6 +18,7 @@ import com.boardbuddy.db.BoardBuddyDatabase
 import com.boardbuddy.model.AppSettings
 import com.boardbuddy.model.BackupExportResult
 import com.boardbuddy.model.BackupRestoreResult
+import com.boardbuddy.model.WhiteboardState
 import com.boardbuddy.platform.AppPaths
 import com.boardbuddy.platform.DatabaseDriverFactory
 import com.boardbuddy.platform.PlatformUtil
@@ -70,6 +71,13 @@ class BoardBuddyAppContainer(
 
     private val _pendingDeepLink = MutableStateFlow<BoardBuddyDeepLink?>(null)
     val pendingDeepLink: StateFlow<BoardBuddyDeepLink?> = _pendingDeepLink.asStateFlow()
+
+    private val _whiteboardState = MutableStateFlow(WhiteboardState())
+    val whiteboardState: StateFlow<WhiteboardState> = _whiteboardState.asStateFlow()
+
+    fun updateWhiteboardState(state: WhiteboardState) {
+        _whiteboardState.value = state
+    }
 
     @Volatile
     var lastKnownSettings: AppSettings = AppSettings()
@@ -162,6 +170,14 @@ class BoardBuddyAppContainer(
         },
         reopenDriver = {
             val newSession = createSession(nextGeneration++)
+            try {
+                // AndroidSqliteDriver opens SQLite lazily; force open + schema migration now so any
+                // failure triggers BackupArchiveHelper rollback before publishing the new session.
+                newSession.database.boardBuddyQueries.selectAllSettings().executeAsList()
+            } catch (t: Throwable) {
+                runCatching { newSession.driver.close() }
+                throw t
+            }
             withContext(NonCancellable + Dispatchers.Main.immediate) {
                 _session.value = newSession
             }

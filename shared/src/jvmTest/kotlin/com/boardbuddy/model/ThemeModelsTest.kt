@@ -1,6 +1,7 @@
 package com.boardbuddy.model
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import com.boardbuddy.ui.theme.boardBuddyTypography
 import com.boardbuddy.ui.theme.resolveBoardBuddyPalette
 import com.boardbuddy.ui.theme.toMaterialColorScheme
@@ -115,6 +116,13 @@ class ThemeModelsTest {
                     Color.Unspecified,
                     boardBuddyTypography(p).bodyLarge.color,
                     "$label bodyLarge must not hardcode color (preserves OutlinedTextField placeholder contrast)"
+                )
+                val headlineSmall = boardBuddyTypography(p).headlineSmall
+                assertEquals(FontWeight.Bold, headlineSmall.fontWeight, "$label headlineSmall must be bold")
+                assertEquals(p.textPrimary, headlineSmall.color, "$label headlineSmall must use textPrimary")
+                assertTrue(
+                    SubjectColorPalette.contrastRatio(p.railTextPrimary, p.railActive) >= 7.0,
+                    "$label tooltip railTextPrimary on railActive"
                 )
             }
         }

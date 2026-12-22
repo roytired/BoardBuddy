@@ -73,7 +73,7 @@ fun ThemeModeToggleButton(
                 containerColor = BoardBuddyColors.RailActive,
                 contentColor = BoardBuddyColors.RailTextPrimary
             ) {
-                Text(text = tooltipText, fontSize = 12.sp)
+                Text(text = tooltipText, fontSize = 12.sp, color = BoardBuddyColors.RailTextPrimary)
             }
         },
         state = rememberTooltipState(),

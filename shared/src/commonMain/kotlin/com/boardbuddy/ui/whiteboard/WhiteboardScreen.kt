@@ -321,7 +321,10 @@ fun WhiteboardScreen(
                         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
                         tooltip = {
                             PlainTooltip {
-                                Text(if (capabilities.supportsKeyboardShortcuts) "Undo (Ctrl+Z)" else "Undo")
+                                Text(
+                                    text = if (capabilities.supportsKeyboardShortcuts) "Undo (Ctrl+Z)" else "Undo",
+                                    color = MaterialTheme.colorScheme.inverseOnSurface
+                                )
                             }
                         },
                         state = rememberTooltipState()
@@ -347,7 +350,10 @@ fun WhiteboardScreen(
                         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
                         tooltip = {
                             PlainTooltip {
-                                Text(if (capabilities.supportsKeyboardShortcuts) "Redo (Ctrl+Y)" else "Redo")
+                                Text(
+                                    text = if (capabilities.supportsKeyboardShortcuts) "Redo (Ctrl+Y)" else "Redo",
+                                    color = MaterialTheme.colorScheme.inverseOnSurface
+                                )
                             }
                         },
                         state = rememberTooltipState()
@@ -519,7 +525,11 @@ private fun InkSwatchButton(
 
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-        tooltip = { PlainTooltip { Text(label) } },
+        tooltip = {
+            PlainTooltip {
+                Text(label, color = MaterialTheme.colorScheme.inverseOnSurface)
+            }
+        },
         state = rememberTooltipState()
     ) {
         Box(

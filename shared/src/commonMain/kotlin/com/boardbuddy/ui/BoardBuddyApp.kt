@@ -145,6 +145,9 @@ fun BoardBuddyApp(
     onConsumeInitialBannerMessage: () -> Unit = {},
     pendingDeepLink: BoardBuddyDeepLink? = null,
     onConsumeDeepLink: () -> Unit = {},
+    clockRefreshTrigger: Int = 0,
+    externalWhiteboardState: WhiteboardState? = null,
+    onExternalWhiteboardStateChange: ((WhiteboardState) -> Unit)? = null,
     onReminderDataChanged: () -> Unit = {},
     onRegisterShortcuts: (
         toggleQuickSearch: () -> Unit,
@@ -183,7 +186,12 @@ fun BoardBuddyApp(
     var today by remember { mutableStateOf(initialNow.first) }
     var currentMinute by remember { mutableStateOf(initialNow.second) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(clockRefreshTrigger) {
+        if (clockRefreshTrigger > 0) {
+            val (nowDate, nowMinute) = PlatformUtil.currentDateAndMinute()
+            today = nowDate
+            currentMinute = nowMinute
+        }
         while (isActive) {
             delay(30_000L)
             val (nowDate, nowMinute) = PlatformUtil.currentDateAndMinute()
@@ -213,7 +221,15 @@ fun BoardBuddyApp(
     var slideOverStack by remember { mutableStateOf(SlideOverStack<BoardBuddySlideOver>()) }
     var showQuickSearch by remember { mutableStateOf(false) }
     var lightboxAttachment by remember { mutableStateOf<Attachment?>(null) }
-    var whiteboardState by remember { mutableStateOf(WhiteboardState()) }
+    var localWhiteboardState by remember { mutableStateOf(WhiteboardState()) }
+    val whiteboardState = externalWhiteboardState ?: localWhiteboardState
+    val updateWhiteboardState: (WhiteboardState) -> Unit = { next ->
+        if (onExternalWhiteboardStateChange != null) {
+            onExternalWhiteboardStateChange(next)
+        } else {
+            localWhiteboardState = next
+        }
+    }
 
     LaunchedEffect(pendingDeepLink) {
         val link = pendingDeepLink ?: return@LaunchedEffect
@@ -254,12 +270,12 @@ fun BoardBuddyApp(
         if (!isWhiteboardFocused) return false
         return if (isRedo) {
             if (whiteboardState.canRedo) {
-                whiteboardState = WhiteboardReducer.redo(whiteboardState)
+                updateWhiteboardState(WhiteboardReducer.redo(whiteboardState))
                 true
             } else false
         } else {
             if (whiteboardState.canUndo) {
-                whiteboardState = WhiteboardReducer.undo(whiteboardState)
+                updateWhiteboardState(WhiteboardReducer.undo(whiteboardState))
                 true
             } else false
         }
@@ -435,7 +451,7 @@ fun BoardBuddyApp(
                         onSelectDestination = { selectedDestination = it },
                         onSetSlideOverStack = { slideOverStack = it },
                         onToggleAssignmentDone = ::toggleAssignmentDone,
-                        onUpdateWhiteboardState = { whiteboardState = it },
+                        onUpdateWhiteboardState = updateWhiteboardState,
                         onReminderDataChanged = onReminderDataChanged,
                         onToggleWindowsStartup = onToggleWindowsStartup,
                         onSendTestNotification = onSendTestNotification,

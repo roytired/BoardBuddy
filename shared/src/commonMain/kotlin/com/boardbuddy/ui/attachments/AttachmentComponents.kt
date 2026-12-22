@@ -60,6 +60,7 @@ import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalPlatformCapabilities
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,9 +86,9 @@ fun AttachmentSection(
     var isPickingFiles by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<Pair<Boolean, String>?>(null) } // isError to message
 
-    fun handleIncomingPaths(paths: List<String>) {
+    suspend fun handleIncomingPaths(paths: List<String>) {
         if (paths.isEmpty()) return
-        coroutineScope.launch {
+        try {
             val outcomes = onImportPaths(paths)
             val errors = outcomes.mapNotNull { outcome ->
                 when (outcome) {
@@ -104,6 +105,10 @@ fun AttachmentSection(
                 successCount > 0 -> false to "Safely copied $successCount file(s) into local BoardBuddy storage."
                 else -> null
             }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            statusMessage = true to "Import failed: ${t.message ?: "Unexpected error"}"
         }
     }
 
@@ -141,6 +146,10 @@ fun AttachmentSection(
                         try {
                             val picked = PlatformFiles.pickFilesForImport()
                             handleIncomingPaths(picked)
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (t: Throwable) {
+                            statusMessage = true to "Could not open file picker: ${t.message ?: "Unexpected error"}"
                         } finally {
                             isPickingFiles = false
                         }
@@ -166,7 +175,18 @@ fun AttachmentSection(
                     if (capabilities.supportsFileDragAndDrop) {
                         Modifier.fileDropTarget(
                             onDraggingChange = { isDragging = it },
-                            onFilesDropped = { handleIncomingPaths(it) }
+                            onFilesDropped = { droppedPaths ->
+                                if (!isPickingFiles && droppedPaths.isNotEmpty()) {
+                                    isPickingFiles = true
+                                    coroutineScope.launch {
+                                        try {
+                                            handleIncomingPaths(droppedPaths)
+                                        } finally {
+                                            isPickingFiles = false
+                                        }
+                                    }
+                                }
+                            }
                         )
                     } else {
                         Modifier
@@ -179,6 +199,10 @@ fun AttachmentSection(
                         try {
                             val picked = PlatformFiles.pickFilesForImport()
                             handleIncomingPaths(picked)
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (t: Throwable) {
+                            statusMessage = true to "Could not open file picker: ${t.message ?: "Unexpected error"}"
                         } finally {
                             isPickingFiles = false
                         }
