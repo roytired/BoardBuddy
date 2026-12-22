@@ -1,5 +1,7 @@
 package com.boardbuddy.model
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -161,5 +163,33 @@ class WhiteboardReducerTest {
             state = WhiteboardReducer.appendPoint(state, StrokePoint(i * 5f, 0f))
         }
         assertEquals(WhiteboardReducer.MAX_POINTS_PER_STROKE, state.activeStroke?.points?.size)
+    }
+
+    @Test
+    fun functionalUpdatesOverMutableStateFlowPreserveRapidTapAndDragSequence() {
+        val flow = MutableStateFlow(WhiteboardState())
+        val dispatch: ((WhiteboardState) -> WhiteboardState) -> Unit = { transform ->
+            flow.update(transform)
+        }
+
+        // Rapid tap dot followed immediately by a drag stroke without intermediate reads
+        dispatch { WhiteboardReducer.beginStroke(it, StrokePoint(10f, 10f)) }
+        dispatch { WhiteboardReducer.commitStroke(it) }
+        dispatch { WhiteboardReducer.beginStroke(it, StrokePoint(20f, 20f)) }
+        dispatch { WhiteboardReducer.appendPoint(it, StrokePoint(40f, 50f)) }
+        dispatch { WhiteboardReducer.appendPoint(it, StrokePoint(70f, 90f)) }
+        dispatch { WhiteboardReducer.commitStroke(it) }
+
+        assertEquals(2, flow.value.strokes.size)
+        assertNull(flow.value.activeStroke)
+        assertEquals(1, flow.value.strokes[0].points.size)
+        assertEquals(3, flow.value.strokes[1].points.size)
+
+        dispatch { WhiteboardReducer.undo(it) }
+        assertEquals(1, flow.value.strokes.size)
+        assertTrue(flow.value.canRedo)
+
+        dispatch { WhiteboardReducer.redo(it) }
+        assertEquals(2, flow.value.strokes.size)
     }
 }

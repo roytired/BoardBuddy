@@ -358,6 +358,64 @@ class BackupArchiveHelperTest {
         }
     }
 
+    @Test
+    fun extractAndValidateArchiveEnforcesEntryCountAndSizeCaps() {
+        val tempRoot = createTempDirectory("boardbuddy-zip-caps-test").toFile()
+        try {
+            val manifestBytes =
+                """{"formatVersion":1,"schemaVersion":2,"createdAtEpochMillis":1,"attachmentCount":1}"""
+                    .toByteArray()
+            val payload = ByteArray(1024) { 7 }
+
+            val tooManyEntriesZip = buildZipBytes(
+                "manifest.json" to manifestBytes,
+                "boardbuddy.db" to BackupArchiveHelper.sqliteHeaderBytes,
+                "attachments/a.bin" to byteArrayOf(1),
+                "attachments/b.bin" to byteArrayOf(2)
+            )
+            val entryCapRes = BackupArchiveHelper.extractAndValidateArchive(
+                zipInput = ByteArrayInputStream(tooManyEntriesZip),
+                stagingDir = File(tempRoot, "cap-entries"),
+                currentSchemaVersion = 2L,
+                maxEntries = 3
+            )
+            assertTrue(entryCapRes is BackupArchiveHelper.ExtractionResult.Failure)
+            assertTrue(entryCapRes.reason.contains("entry count", ignoreCase = true))
+
+            val oversizedEntryZip = buildZipBytes(
+                "manifest.json" to manifestBytes,
+                "boardbuddy.db" to BackupArchiveHelper.sqliteHeaderBytes,
+                "attachments/big.bin" to payload
+            )
+            val singleCapRes = BackupArchiveHelper.extractAndValidateArchive(
+                zipInput = ByteArrayInputStream(oversizedEntryZip),
+                stagingDir = File(tempRoot, "cap-entry-bytes"),
+                currentSchemaVersion = 2L,
+                maxEntryBytes = 512L
+            )
+            assertTrue(singleCapRes is BackupArchiveHelper.ExtractionResult.Failure)
+            assertTrue(singleCapRes.reason.contains("maximum allowed size", ignoreCase = true))
+
+            val oversizedTotalZip = buildZipBytes(
+                "manifest.json" to manifestBytes,
+                "boardbuddy.db" to BackupArchiveHelper.sqliteHeaderBytes,
+                "attachments/p1.bin" to ByteArray(400) { 1 },
+                "attachments/p2.bin" to ByteArray(400) { 2 }
+            )
+            val totalCapRes = BackupArchiveHelper.extractAndValidateArchive(
+                zipInput = ByteArrayInputStream(oversizedTotalZip),
+                stagingDir = File(tempRoot, "cap-total-bytes"),
+                currentSchemaVersion = 2L,
+                maxEntryBytes = 512L,
+                maxTotalBytes = 700L
+            )
+            assertTrue(totalCapRes is BackupArchiveHelper.ExtractionResult.Failure)
+            assertTrue(totalCapRes.reason.contains("extracted size", ignoreCase = true))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
     private fun buildZipBytes(vararg entries: Pair<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zos ->

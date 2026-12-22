@@ -6,7 +6,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -15,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -45,6 +45,7 @@ import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.BoardBuddyApp
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyTheme
+import com.boardbuddy.ui.theme.resolveBoardBuddyPalette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,7 +62,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.awt.Dimension
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
 import java.nio.file.Files
+import javax.swing.SwingUtilities
 
 fun main(args: Array<String>) = application {
     val isSmokeTest = args.contains("--smoke-test")
@@ -112,7 +118,7 @@ fun main(args: Array<String>) = application {
     val traySupported = remember { !isSmokeTest && isTraySupported }
     val trayState = rememberTrayState()
     var isWindowVisible by remember { mutableStateOf(!startMinimized || !traySupported) }
-    var awtWindowRef by remember { mutableStateOf<java.awt.Window?>(null) }
+    var focusRequestToken by remember { mutableStateOf(0) }
     var pendingPostRestoreMessage by remember { mutableStateOf<String?>(null) }
     var toggleQuickSearchAction by remember { mutableStateOf<() -> Unit>({}) }
     var handleEscapeAction by remember { mutableStateOf<() -> Boolean>({ false }) }
@@ -121,11 +127,7 @@ fun main(args: Array<String>) = application {
     fun showAndFocusWindow() {
         isWindowVisible = true
         windowState.isMinimized = false
-        (awtWindowRef as? java.awt.Frame)?.let { frame ->
-            frame.extendedState = frame.extendedState and java.awt.Frame.ICONIFIED.inv()
-        }
-        awtWindowRef?.toFront()
-        awtWindowRef?.requestFocus()
+        focusRequestToken++
     }
 
     val platformCapabilities = remember(traySupported) {
@@ -216,19 +218,24 @@ fun main(args: Array<String>) = application {
 
                         if (due.isNotEmpty()) {
                             val keys = mutableSetOf<String>()
-                            for (reminder in due) {
-                                trayState.sendNotification(
-                                    Notification(
-                                        title = reminder.title,
-                                        message = reminder.message,
-                                        type = Notification.Type.Info
+                            try {
+                                for (reminder in due) {
+                                    trayState.sendNotification(
+                                        Notification(
+                                            title = reminder.title,
+                                            message = reminder.message,
+                                            type = Notification.Type.Info
+                                        )
                                     )
-                                )
-                                keys += reminder.dedupKey
-                                delay(250L)
-                            }
-                            if (keys.isNotEmpty()) {
-                                repos.settings.recordFiredReminderKeys(keys)
+                                    keys += reminder.dedupKey
+                                    delay(250L)
+                                }
+                            } finally {
+                                if (keys.isNotEmpty()) {
+                                    withContext(NonCancellable) {
+                                        runCatching { repos.settings.recordFiredReminderKeys(keys) }
+                                    }
+                                }
                             }
                         }
                     }
@@ -281,10 +288,62 @@ fun main(args: Array<String>) = application {
             }
         }
     ) {
-        SideEffect {
-            awtWindowRef = window
+        LaunchedEffect(window, focusRequestToken, isWindowVisible) {
+            if (focusRequestToken == 0 || !isWindowVisible) return@LaunchedEffect
+            SwingUtilities.invokeLater {
+                window.extendedState = window.extendedState and java.awt.Frame.ICONIFIED.inv()
+                window.toFront()
+                window.requestFocus()
+            }
         }
         window.minimumSize = Dimension(960, 640)
+
+        val activePalette = remember(settings.themePreset, settings.themeMode) {
+            resolveBoardBuddyPalette(settings.themePreset, settings.themeMode)
+        }
+        val workspaceArgb = activePalette.workspaceBg.toArgb()
+        val captionArgb = activePalette.railBg.toArgb()
+
+        LaunchedEffect(window, isWindowVisible, activePalette.isDark, captionArgb, workspaceArgb) {
+            runCatching {
+                window.background = java.awt.Color(
+                    (workspaceArgb ushr 16) and 0xFF,
+                    (workspaceArgb ushr 8) and 0xFF,
+                    workspaceArgb and 0xFF
+                )
+            }
+            if (!isWindowVisible || !WindowsTitleBarStyler.isSupported()) return@LaunchedEffect
+            for (attempt in 0 until 15) {
+                if (WindowsTitleBarStyler.apply(window, activePalette.isDark, captionArgb)) {
+                    break
+                }
+                delay(20L)
+            }
+        }
+
+        DisposableEffect(window, activePalette.isDark, captionArgb) {
+            val reapply: () -> Unit = {
+                SwingUtilities.invokeLater {
+                    WindowsTitleBarStyler.apply(window, activePalette.isDark, captionArgb)
+                }
+            }
+            val componentListener = object : ComponentAdapter() {
+                override fun componentShown(e: ComponentEvent?) {
+                    reapply()
+                }
+            }
+            val windowListener = object : WindowAdapter() {
+                override fun windowOpened(e: WindowEvent?) {
+                    reapply()
+                }
+            }
+            window.addComponentListener(componentListener)
+            window.addWindowListener(windowListener)
+            onDispose {
+                window.removeComponentListener(componentListener)
+                window.removeWindowListener(windowListener)
+            }
+        }
 
         if (repositories != null) {
             key(databaseGeneration) {

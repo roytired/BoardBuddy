@@ -23,23 +23,33 @@ kotlin {
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutines.swing)
         }
+        jvmTest.dependencies {
+            implementation(kotlin("test"))
+        }
     }
+}
+
+tasks.withType<Test>().configureEach {
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
 
 compose.desktop {
     application {
         mainClass = "com.boardbuddy.desktop.MainKt"
+        jvmArgs("--enable-native-access=ALL-UNNAMED")
 
         val currentJavaHome = File(System.getProperty("java.home"))
         val hasJpackage = File(currentJavaHome, "bin/jpackage.exe").exists() ||
             File(currentJavaHome, "bin/jpackage").exists()
         if (!hasJpackage) {
             project.extensions.findByType(JavaToolchainService::class.java)?.let { toolchains ->
-                runCatching {
-                    toolchains.launcherFor {
-                        languageVersion.set(JavaLanguageVersion.of(17))
-                    }.get().metadata.installationPath.asFile.absolutePath
-                }.getOrNull()?.let { resolvedJavaHome ->
+                listOf(25, 22, 17).firstNotNullOfOrNull { version ->
+                    runCatching {
+                        toolchains.launcherFor {
+                            languageVersion.set(JavaLanguageVersion.of(version))
+                        }.get().metadata.installationPath.asFile.absolutePath
+                    }.getOrNull()
+                }?.let { resolvedJavaHome ->
                     javaHome = resolvedJavaHome
                 }
             }

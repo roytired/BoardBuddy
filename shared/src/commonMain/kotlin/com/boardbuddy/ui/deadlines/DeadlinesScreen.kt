@@ -33,6 +33,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +51,7 @@ import com.boardbuddy.model.AssignmentStatus
 import com.boardbuddy.model.DeadlineBucket
 import com.boardbuddy.model.DeadlineTimeFilter
 import com.boardbuddy.model.Subject
+import com.boardbuddy.model.resolveValidSubjectFilter
 import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.components.EmptyWorkspaceCard
 import com.boardbuddy.ui.components.SubjectChipSelector
@@ -72,6 +74,7 @@ fun DeadlinesScreen(
     onOpenAssignment: (String) -> Unit,
     onCreateAssignment: (preselectedSubjectId: String?) -> Unit,
     onToggleDone: (Assignment) -> Unit,
+    subjectsLoaded: Boolean = true,
     today: LocalDate = PlatformUtil.todayLocalDate(),
     currentMinute: Int = PlatformUtil.currentMinuteOfDay(),
     modifier: Modifier = Modifier
@@ -90,6 +93,22 @@ fun DeadlinesScreen(
         mutableStateOf<AssignmentPriority?>(null)
     }
     var subjectFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val effectiveSubjectFilter = remember(subjectFilter, subjects, subjectsLoaded) {
+        if (subjectsLoaded) {
+            resolveValidSubjectFilter(
+                selectedSubjectId = subjectFilter,
+                subjects = subjects,
+                preserveValue = AssignmentEngine.STANDALONE_FILTER_KEY
+            )
+        } else {
+            subjectFilter
+        }
+    }
+    LaunchedEffect(subjectsLoaded, subjectFilter, effectiveSubjectFilter) {
+        if (subjectsLoaded && subjectFilter != effectiveSubjectFilter) {
+            subjectFilter = effectiveSubjectFilter
+        }
+    }
 
     val openCount = remember(assignments) {
         assignments.count { it.status != AssignmentStatus.DONE }
@@ -105,7 +124,7 @@ fun DeadlinesScreen(
         subjectsById,
         today,
         currentMinute,
-        subjectFilter,
+        effectiveSubjectFilter,
         statusFilter,
         priorityFilter,
         timeFilter,
@@ -116,7 +135,7 @@ fun DeadlinesScreen(
             subjectsById = subjectsById,
             today = today,
             currentMinute = currentMinute,
-            subjectFilter = subjectFilter,
+            subjectFilter = effectiveSubjectFilter,
             statusFilter = statusFilter,
             priorityFilter = priorityFilter,
             timeFilter = timeFilter,
@@ -202,7 +221,7 @@ fun DeadlinesScreen(
         val primaryAction: @Composable () -> Unit = {
             Button(
                 onClick = {
-                    val preselect = subjectFilter?.takeIf { it.isNotEmpty() }
+                    val preselect = effectiveSubjectFilter?.takeIf { it.isNotEmpty() }
                     onCreateAssignment(preselect)
                 },
                 shape = RoundedCornerShape(8.dp),
@@ -337,7 +356,7 @@ fun DeadlinesScreen(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             FilterChip(
-                                selected = subjectFilter == null,
+                                selected = effectiveSubjectFilter == null,
                                 onClick = { subjectFilter = null },
                                 label = { Text("All Subjects", fontSize = 12.sp) },
                                 colors = FilterChipDefaults.filterChipColors(
@@ -346,9 +365,9 @@ fun DeadlinesScreen(
                                 )
                             )
                             FilterChip(
-                                selected = subjectFilter == AssignmentEngine.STANDALONE_FILTER_KEY,
+                                selected = effectiveSubjectFilter == AssignmentEngine.STANDALONE_FILTER_KEY,
                                 onClick = {
-                                    subjectFilter = if (subjectFilter == AssignmentEngine.STANDALONE_FILTER_KEY) {
+                                    subjectFilter = if (effectiveSubjectFilter == AssignmentEngine.STANDALONE_FILTER_KEY) {
                                         null
                                     } else {
                                         AssignmentEngine.STANDALONE_FILTER_KEY
@@ -362,9 +381,9 @@ fun DeadlinesScreen(
                             )
                             SubjectChipSelector(
                                 subjects = subjects,
-                                selectedSubjectId = subjectFilter,
+                                selectedSubjectId = effectiveSubjectFilter,
                                 onSelectSubject = { subj ->
-                                    subjectFilter = if (subjectFilter == subj.id) null else subj.id
+                                    subjectFilter = if (effectiveSubjectFilter == subj.id) null else subj.id
                                 },
                                 labelFontSize = 12.sp
                             )

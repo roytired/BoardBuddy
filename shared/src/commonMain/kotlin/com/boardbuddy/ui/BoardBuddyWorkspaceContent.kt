@@ -42,14 +42,16 @@ internal fun BoardBuddyWorkspaceContent(
     onSelectDestination: (NavDestination) -> Unit,
     onSetSlideOverStack: (SlideOverStack<BoardBuddySlideOver>) -> Unit,
     onToggleAssignmentDone: (Assignment) -> Unit,
-    onUpdateWhiteboardState: (WhiteboardState) -> Unit,
+    onUpdateWhiteboardState: ((WhiteboardState) -> WhiteboardState) -> Unit,
     onReminderDataChanged: () -> Unit,
     onToggleWindowsStartup: suspend (Boolean) -> Result<Unit>,
     onSendTestNotification: () -> String?,
     onRequestNotificationPermission: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onExportBackup: suspend (String) -> BackupExportResult,
-    onRestoreBackup: suspend (String) -> BackupRestoreResult
+    onRestoreBackup: suspend (String) -> BackupRestoreResult,
+    externalPendingRestoreTarget: Pair<String, String>? = null,
+    onConsumeExternalPendingRestoreTarget: () -> Unit = {}
 ) {
     when (selectedDestination) {
         NavDestination.TODAY -> TodayScreen(
@@ -127,6 +129,7 @@ internal fun BoardBuddyWorkspaceContent(
             blocks = workspace.scheduleBlocks,
             overrides = workspace.scheduleOverrides,
             subjects = workspace.subjects,
+            subjectsLoaded = workspace.subjectsLoaded,
             today = today,
             currentMinute = currentMinute,
             onOpenInstance = { instance ->
@@ -166,6 +169,7 @@ internal fun BoardBuddyWorkspaceContent(
         NavDestination.DEADLINES -> DeadlinesScreen(
             assignments = workspace.assignments,
             subjects = workspace.subjects,
+            subjectsLoaded = workspace.subjectsLoaded,
             today = today,
             currentMinute = currentMinute,
             onOpenAssignment = { assignmentId ->
@@ -186,6 +190,7 @@ internal fun BoardBuddyWorkspaceContent(
         NavDestination.NOTES -> NotesScreen(
             notes = workspace.notes,
             subjects = workspace.subjects,
+            subjectsLoaded = workspace.subjectsLoaded,
             assignments = workspace.assignments,
             scheduleBlocks = workspace.scheduleBlocks,
             noteAttachmentCountById = workspace.noteAttachmentCountById,
@@ -207,31 +212,31 @@ internal fun BoardBuddyWorkspaceContent(
             state = whiteboardState,
             isOverlayOpen = isOverlayOpen,
             onSelectTool = { tool ->
-                onUpdateWhiteboardState(WhiteboardReducer.selectTool(whiteboardState, tool))
+                onUpdateWhiteboardState { WhiteboardReducer.selectTool(it, tool) }
             },
             onSelectInk = { ink ->
-                onUpdateWhiteboardState(WhiteboardReducer.selectInk(whiteboardState, ink))
+                onUpdateWhiteboardState { WhiteboardReducer.selectInk(it, ink) }
             },
             onSelectBrushSize = { size ->
-                onUpdateWhiteboardState(WhiteboardReducer.selectBrushSize(whiteboardState, size))
+                onUpdateWhiteboardState { WhiteboardReducer.selectBrushSize(it, size) }
             },
             onBeginStroke = { point ->
-                onUpdateWhiteboardState(WhiteboardReducer.beginStroke(whiteboardState, point))
+                onUpdateWhiteboardState { WhiteboardReducer.beginStroke(it, point) }
             },
             onAppendPoint = { point ->
-                onUpdateWhiteboardState(WhiteboardReducer.appendPoint(whiteboardState, point))
+                onUpdateWhiteboardState { WhiteboardReducer.appendPoint(it, point) }
             },
             onCommitStroke = {
-                onUpdateWhiteboardState(WhiteboardReducer.commitStroke(whiteboardState))
+                onUpdateWhiteboardState { WhiteboardReducer.commitStroke(it) }
             },
             onUndo = {
-                onUpdateWhiteboardState(WhiteboardReducer.undo(whiteboardState))
+                onUpdateWhiteboardState { WhiteboardReducer.undo(it) }
             },
             onRedo = {
-                onUpdateWhiteboardState(WhiteboardReducer.redo(whiteboardState))
+                onUpdateWhiteboardState { WhiteboardReducer.redo(it) }
             },
             onClear = {
-                onUpdateWhiteboardState(WhiteboardReducer.clear(whiteboardState))
+                onUpdateWhiteboardState { WhiteboardReducer.clear(it) }
             }
         )
 
@@ -256,7 +261,9 @@ internal fun BoardBuddyWorkspaceContent(
             onRequestNotificationPermission = onRequestNotificationPermission,
             onOpenNotificationSettings = onOpenNotificationSettings,
             onExportBackup = onExportBackup,
-            onRestoreBackup = onRestoreBackup
+            onRestoreBackup = onRestoreBackup,
+            externalPendingRestoreTarget = externalPendingRestoreTarget,
+            onConsumeExternalPendingRestoreTarget = onConsumeExternalPendingRestoreTarget
         )
     }
 }
@@ -287,6 +294,18 @@ internal fun handleQuickSearchResult(
         }
         SearchResultKind.ATTACHMENT -> {
             val att = workspace.attachmentsById[result.id]
+            fun openAttachmentDirectly() {
+                if (att != null) {
+                    val opened = PlatformFiles.openInDefaultApp(resolveAttachmentPath(att))
+                    if (!opened) {
+                        coroutineScope.launchSafely {
+                            snackbarHostState.showSnackbar(
+                                "Could not open ${att.originalName}. The file may have been moved or deleted."
+                            )
+                        }
+                    }
+                }
+            }
             if (att != null && att.isImage) {
                 onOpenLightbox(att)
             } else {
@@ -303,36 +322,33 @@ internal fun handleQuickSearchResult(
                         onSelectDestination(NavDestination.NOTES)
                         onSetSlideOverStack(SlideOverStack.single(BoardBuddySlideOver.NoteEditor(noteId = result.linkedTargetId)))
                     }
-                    AttachmentTargetType.SCHEDULE_BLOCK -> if (result.linkedTargetId != null) {
-                        onSelectDestination(NavDestination.SCHEDULE)
-                        val blk = workspace.scheduleBlocks.firstOrNull { it.id == result.linkedTargetId }
-                        val occDate = if (blk != null && !blk.isRecurring && blk.specificDate != null) {
-                            blk.specificDate
-                        } else if (blk != null && blk.dayOfWeek != null) {
-                            val weekDates = ScheduleEngine.weekDates(ScheduleEngine.weekStartMonday(today))
-                            weekDates.firstOrNull { ScheduleEngine.isoDayOfWeek(it) == blk.dayOfWeek } ?: today
-                        } else {
-                            today
+                    AttachmentTargetType.SCHEDULE_BLOCK -> {
+                        val blk = result.linkedTargetId?.let { targetId ->
+                            workspace.scheduleBlocks.firstOrNull { it.id == targetId }
                         }
-                        onSetSlideOverStack(
-                            SlideOverStack.single(
-                                BoardBuddySlideOver.ScheduleDetail(
-                                    blockId = result.linkedTargetId,
-                                    originalOccurrenceDate = occDate
+                        val occDate = blk?.let {
+                            ScheduleEngine.findActiveOccurrenceDateForBlock(
+                                block = it,
+                                overrides = workspace.scheduleOverrides,
+                                today = today,
+                                maxWeeks = 52
+                            )
+                        }
+                        if (blk != null && occDate != null) {
+                            onSelectDestination(NavDestination.SCHEDULE)
+                            onSetSlideOverStack(
+                                SlideOverStack.single(
+                                    BoardBuddySlideOver.ScheduleDetail(
+                                        blockId = blk.id,
+                                        originalOccurrenceDate = occDate
+                                    )
                                 )
                             )
-                        )
-                    }
-                    null -> if (att != null) {
-                        val opened = PlatformFiles.openInDefaultApp(resolveAttachmentPath(att))
-                        if (!opened) {
-                            coroutineScope.launchSafely {
-                                snackbarHostState.showSnackbar(
-                                    "Could not open ${att.originalName}. The file may have been moved or deleted."
-                                )
-                            }
+                        } else {
+                            openAttachmentDirectly()
                         }
                     }
+                    null -> openAttachmentDirectly()
                 }
             }
         }

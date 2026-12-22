@@ -16,67 +16,53 @@ import kotlinx.coroutines.withContext
  * suspendable picker operations to [com.boardbuddy.platform.PlatformFiles].
  */
 class SafFilePickerBridge(
-    activity: ComponentActivity
+    activity: ComponentActivity,
+    private val container: BoardBuddyAppContainer
 ) : AndroidFilePickerBridge {
 
     private val pickerMutex = Mutex()
-
-    @Volatile
-    private var pendingImportFiles: CompletableDeferred<List<String>>? = null
-
-    @Volatile
-    private var pendingBackupExport: CompletableDeferred<String?>? = null
-
-    @Volatile
-    private var pendingBackupImport: CompletableDeferred<String?>? = null
+    private val coordinator = container.safPickerCoordinator
 
     private val openMultipleDocumentsLauncher: ActivityResultLauncher<Array<String>> =
         activity.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-            val deferred = pendingImportFiles
-            pendingImportFiles = null
-            deferred?.complete(uris.map { it.toString() })
+            container.handleSafImportFilesResult(uris.map { it.toString() })
         }
 
     private val createBackupDocumentLauncher: ActivityResultLauncher<String> =
         activity.registerForActivityResult(
             ActivityResultContracts.CreateDocument("application/octet-stream")
         ) { uri ->
-            val deferred = pendingBackupExport
-            pendingBackupExport = null
-            deferred?.complete(uri?.toString())
+            container.handleSafBackupExportResult(uri?.toString())
         }
 
     private val openBackupDocumentLauncher: ActivityResultLauncher<Array<String>> =
         activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            val deferred = pendingBackupImport
-            pendingBackupImport = null
-            deferred?.complete(uri?.toString())
+            container.handleSafBackupImportResult(uri?.toString())
         }
 
     private suspend fun <T> runPicker(
+        kind: SafPickerKind,
         fallback: T,
-        setPending: (CompletableDeferred<T>?) -> Unit,
-        getPending: () -> CompletableDeferred<T>?,
+        begin: () -> CompletableDeferred<T>,
         launch: () -> Unit
     ): T = pickerMutex.withLock {
-        val deferred = CompletableDeferred<T>()
-        setPending(deferred)
+        val deferred = begin()
         try {
             withContext(Dispatchers.Main.immediate) { launch() }
             deferred.await()
-        } catch (t: Throwable) {
-            if (getPending() === deferred) {
-                setPending(null)
-            }
-            if (t is CancellationException) throw t
+        } catch (ce: CancellationException) {
+            coordinator.clearPendingDeferredOnly(kind, deferred)
+            throw ce
+        } catch (_: Throwable) {
+            coordinator.onLaunchFailed(kind, deferred)
             fallback
         }
     }
 
     override suspend fun pickFilesForImport(): List<String> = runPicker(
+        kind = SafPickerKind.IMPORT_FILES,
         fallback = emptyList(),
-        setPending = { pendingImportFiles = it },
-        getPending = { pendingImportFiles },
+        begin = coordinator::beginImportFiles,
         launch = { openMultipleDocumentsLauncher.launch(arrayOf("*/*")) }
     )
 
@@ -87,17 +73,17 @@ class SafFilePickerBridge(
             "$suggestedFileName.boardbuddy"
         }
         return runPicker(
+            kind = SafPickerKind.BACKUP_EXPORT,
             fallback = null,
-            setPending = { pendingBackupExport = it },
-            getPending = { pendingBackupExport },
+            begin = coordinator::beginBackupExport,
             launch = { createBackupDocumentLauncher.launch(normalizedName) }
         )
     }
 
     override suspend fun pickBackupImportPath(): String? = runPicker(
+        kind = SafPickerKind.BACKUP_IMPORT,
         fallback = null,
-        setPending = { pendingBackupImport = it },
-        getPending = { pendingBackupImport },
+        begin = coordinator::beginBackupImport,
         launch = {
             openBackupDocumentLauncher.launch(
                 arrayOf("application/octet-stream", "application/zip", "*/*")
@@ -105,12 +91,7 @@ class SafFilePickerBridge(
         }
     )
 
-    fun cancelPending() {
-        pendingImportFiles?.complete(emptyList())
-        pendingImportFiles = null
-        pendingBackupExport?.complete(null)
-        pendingBackupExport = null
-        pendingBackupImport?.complete(null)
-        pendingBackupImport = null
+    fun onDestroy(isChangingConfigurations: Boolean) {
+        coordinator.onActivityDestroyed(isChangingConfigurations)
     }
 }

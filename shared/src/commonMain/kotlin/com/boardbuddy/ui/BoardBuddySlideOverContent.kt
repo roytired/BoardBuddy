@@ -9,6 +9,7 @@ import com.boardbuddy.model.Attachment
 import com.boardbuddy.model.AttachmentImportOutcome
 import com.boardbuddy.model.AttachmentTargetType
 import com.boardbuddy.model.ScheduleEngine
+import com.boardbuddy.ui.components.SlideOverNotFoundState
 import com.boardbuddy.ui.deadlines.AssignmentDetailSlideOver
 import com.boardbuddy.ui.deadlines.AssignmentFormSlideOver
 import com.boardbuddy.ui.navigation.SlideOverStack
@@ -24,6 +25,20 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 
+internal suspend fun executeFormSaveSafely(
+    errorPrefix: String,
+    onError: (String) -> Unit,
+    block: suspend () -> Unit
+) {
+    try {
+        block()
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        onError("$errorPrefix: ${t.message ?: "Unexpected error"}")
+    }
+}
+
 @Composable
 internal fun BoardBuddySlideOverContent(
     layer: BoardBuddySlideOver,
@@ -33,6 +48,7 @@ internal fun BoardBuddySlideOverContent(
     currentMinute: Int,
     repositories: BoardBuddyRepositories,
     coroutineScope: CoroutineScope,
+    actionQueue: SequentialActionQueue,
     snackbarHostState: SnackbarHostState,
     importPathsForTarget: suspend (AttachmentTargetType, String, List<String>) -> List<AttachmentImportOutcome>,
     removeAttachmentFromTarget: (AttachmentTargetType, String, Attachment) -> Unit,
@@ -51,6 +67,18 @@ internal fun BoardBuddySlideOverContent(
         onUpdateSlideOverStack { current ->
             if (current.top == layer) current.clear() else current
         }
+    }
+
+    suspend fun runFormSave(errorPrefix: String, block: suspend () -> Unit) {
+        executeFormSaveSafely(
+            errorPrefix = errorPrefix,
+            onError = { message ->
+                coroutineScope.launchSafely {
+                    snackbarHostState.showSnackbar(message)
+                }
+            },
+            block = block
+        )
     }
 
     fun deleteEntityAndCleanup(
@@ -101,7 +129,7 @@ internal fun BoardBuddySlideOverContent(
                 today = today,
                 currentMinute = currentMinute,
                 resolveAttachmentPath = repositories.attachments::resolveAttachmentPath,
-                onClose = { onUpdateSlideOverStack { it.pop() } },
+                onClose = ::popIfTopMatches,
                 onEdit = { subjectId ->
                     onUpdateSlideOverStack { current ->
                         current.push(
@@ -177,34 +205,49 @@ internal fun BoardBuddySlideOverContent(
             val editingSubject = layer.editingSubjectId?.let { id ->
                 workspace.subjectsById[id]
             }
-            SubjectFormSlideOver(
-                existingSubject = editingSubject,
-                isStackedLayer = depthIndex > 0,
-                onCancel = { onUpdateSlideOverStack { it.pop() } },
-                onSave = { draft ->
-                    if (layer.editingSubjectId == null) {
-                        val created = repositories.subjects.createSubject(draft)
-                        onUpdateSlideOverStack {
-                            SlideOverStack.single(BoardBuddySlideOver.SubjectDetail(created.id))
-                        }
-                        coroutineScope.launchSafely {
-                            snackbarHostState.showSnackbar("Created ${created.code}")
-                        }
-                    } else {
-                        val updated = repositories.subjects.updateSubject(
-                            id = layer.editingSubjectId,
-                            draft = draft
-                        )
-                        popIfTopMatches()
-                        if (updated != null) {
-                            onReminderDataChanged()
-                            coroutineScope.launchSafely {
-                                snackbarHostState.showSnackbar("Updated ${updated.code}")
+            if (layer.editingSubjectId != null && editingSubject == null) {
+                SlideOverNotFoundState(
+                    message = "Subject not found.",
+                    onClose = ::popIfTopMatches
+                )
+            } else {
+                SubjectFormSlideOver(
+                    existingSubject = editingSubject,
+                    isStackedLayer = depthIndex > 0,
+                    onCancel = ::popIfTopMatches,
+                    onSave = { draft ->
+                        runFormSave("Failed to save subject") {
+                            if (layer.editingSubjectId == null) {
+                                val created = repositories.subjects.createSubject(draft)
+                                onUpdateSlideOverStack {
+                                    SlideOverStack.single(BoardBuddySlideOver.SubjectDetail(created.id))
+                                }
+                                coroutineScope.launchSafely {
+                                    snackbarHostState.showSnackbar("Created ${created.code}")
+                                }
+                            } else {
+                                val updated = repositories.subjects.updateSubject(
+                                    id = layer.editingSubjectId,
+                                    draft = draft
+                                )
+                                popIfTopMatches()
+                                if (updated != null) {
+                                    onReminderDataChanged()
+                                    coroutineScope.launchSafely {
+                                        snackbarHostState.showSnackbar("Updated ${updated.code}")
+                                    }
+                                } else {
+                                    coroutineScope.launchSafely {
+                                        snackbarHostState.showSnackbar(
+                                            "Could not save changes because this item no longer exists."
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                }
-            )
+                )
+            }
         }
 
         is BoardBuddySlideOver.ScheduleDetail -> {
@@ -271,7 +314,7 @@ internal fun BoardBuddySlideOverContent(
                 noteAttachmentCountById = workspace.noteAttachmentCountById,
                 defaultClassReminderMinutes = workspace.appSettings.defaultClassReminderMinutes,
                 resolveAttachmentPath = repositories.attachments::resolveAttachmentPath,
-                onClose = { onUpdateSlideOverStack { it.pop() } },
+                onClose = ::popIfTopMatches,
                 onEditOccurrence = { inst ->
                     onUpdateSlideOverStack { current ->
                         current.push(
@@ -345,70 +388,83 @@ internal fun BoardBuddySlideOverContent(
             val editingBlock = layer.editingBlockId?.let { id ->
                 workspace.scheduleBlocks.firstOrNull { it.id == id }
             }
-            ScheduleBlockFormSlideOver(
-                existingBlock = editingBlock,
-                subjects = workspace.subjects,
-                allBlocks = workspace.scheduleBlocks,
-                allOverrides = workspace.scheduleOverrides,
-                initialSubjectId = layer.initialSubjectId,
-                initialDayOfWeek = layer.initialDayOfWeek,
-                initialDate = layer.initialDate,
-                initialStartMinute = layer.initialStartMinute,
-                initialEndMinute = layer.initialEndMinute,
-                defaultClassReminderMinutes = workspace.appSettings.defaultClassReminderMinutes,
-                isStackedLayer = depthIndex > 0,
-                today = today,
-                onCancel = { onUpdateSlideOverStack { it.pop() } },
-                onSave = { draft ->
-                    if (layer.editingBlockId == null) {
-                        val created = repositories.schedule.createBlock(draft)
-                        onReminderDataChanged()
-                        popIfTopMatches()
-                        coroutineScope.launchSafely {
-                            snackbarHostState.showSnackbar("Added ${created.title}")
-                        }
-                    } else {
-                        val updated = repositories.schedule.updateBlock(
-                            id = layer.editingBlockId,
-                            draft = draft
-                        )
-                        if (updated != null) {
-                            onReminderDataChanged()
-                        }
-                        onUpdateSlideOverStack { current ->
-                            if (current.top != layer) return@onUpdateSlideOverStack current
-                            var nextStack = current.pop()
-                            if (updated != null) {
-                                val topDetail = nextStack.layers.lastOrNull() as? BoardBuddySlideOver.ScheduleDetail
-                                if (topDetail != null && topDetail.blockId == updated.id) {
-                                    val newOccurrenceDate = when {
-                                        !updated.isRecurring && updated.specificDate != null ->
-                                            updated.specificDate
-                                        updated.isRecurring && updated.dayOfWeek != null -> {
-                                            val weekDates = ScheduleEngine.weekDates(
-                                                ScheduleEngine.weekStartMonday(topDetail.originalOccurrenceDate)
+            if (layer.editingBlockId != null && editingBlock == null) {
+                SlideOverNotFoundState(
+                    message = "Schedule block not found.",
+                    onClose = ::popIfTopMatches
+                )
+            } else {
+                ScheduleBlockFormSlideOver(
+                    existingBlock = editingBlock,
+                    subjects = workspace.subjects,
+                    allBlocks = workspace.scheduleBlocks,
+                    allOverrides = workspace.scheduleOverrides,
+                    initialSubjectId = layer.initialSubjectId,
+                    initialDayOfWeek = layer.initialDayOfWeek,
+                    initialDate = layer.initialDate,
+                    initialStartMinute = layer.initialStartMinute,
+                    initialEndMinute = layer.initialEndMinute,
+                    defaultClassReminderMinutes = workspace.appSettings.defaultClassReminderMinutes,
+                    isStackedLayer = depthIndex > 0,
+                    today = today,
+                    onCancel = ::popIfTopMatches,
+                    onSave = { draft ->
+                        runFormSave("Failed to save schedule block") {
+                            if (layer.editingBlockId == null) {
+                                val created = repositories.schedule.createBlock(draft)
+                                onReminderDataChanged()
+                                popIfTopMatches()
+                                coroutineScope.launchSafely {
+                                    snackbarHostState.showSnackbar("Added ${created.title}")
+                                }
+                            } else {
+                                val updated = repositories.schedule.updateBlock(
+                                    id = layer.editingBlockId,
+                                    draft = draft
+                                )
+                                if (updated != null) {
+                                    onReminderDataChanged()
+                                }
+                                onUpdateSlideOverStack { current ->
+                                    if (current.top != layer) return@onUpdateSlideOverStack current
+                                    var nextStack = current.pop()
+                                    if (updated != null) {
+                                        val topDetail = nextStack.layers.lastOrNull() as? BoardBuddySlideOver.ScheduleDetail
+                                        if (topDetail != null && topDetail.blockId == updated.id) {
+                                            val newOccurrenceDate = when {
+                                                !updated.isRecurring && updated.specificDate != null ->
+                                                    updated.specificDate
+                                                updated.isRecurring && updated.dayOfWeek != null -> {
+                                                    val weekDates = ScheduleEngine.weekDates(
+                                                        ScheduleEngine.weekStartMonday(topDetail.originalOccurrenceDate)
+                                                    )
+                                                    weekDates.firstOrNull {
+                                                        ScheduleEngine.isoDayOfWeek(it) == updated.dayOfWeek
+                                                    } ?: topDetail.originalOccurrenceDate
+                                                }
+                                                else -> topDetail.originalOccurrenceDate
+                                            }
+                                            nextStack = nextStack.replaceTop(
+                                                topDetail.copy(originalOccurrenceDate = newOccurrenceDate)
                                             )
-                                            weekDates.firstOrNull {
-                                                ScheduleEngine.isoDayOfWeek(it) == updated.dayOfWeek
-                                            } ?: topDetail.originalOccurrenceDate
                                         }
-                                        else -> topDetail.originalOccurrenceDate
                                     }
-                                    nextStack = nextStack.replaceTop(
-                                        topDetail.copy(originalOccurrenceDate = newOccurrenceDate)
+                                    nextStack
+                                }
+                                coroutineScope.launchSafely {
+                                    snackbarHostState.showSnackbar(
+                                        if (updated != null) {
+                                            "Updated ${updated.title}"
+                                        } else {
+                                            "Could not save changes because this item no longer exists."
+                                        }
                                     )
                                 }
                             }
-                            nextStack
-                        }
-                        if (updated != null) {
-                            coroutineScope.launchSafely {
-                                snackbarHostState.showSnackbar("Updated ${updated.title}")
-                            }
                         }
                     }
-                }
-            )
+                )
+            }
         }
 
         is BoardBuddySlideOver.ScheduleOverrideForm -> {
@@ -418,9 +474,9 @@ internal fun BoardBuddySlideOverContent(
                 allOverrides = workspace.scheduleOverrides,
                 subjects = workspace.subjects,
                 today = today,
-                onCancel = { onUpdateSlideOverStack { it.pop() } },
+                onCancel = ::popIfTopMatches,
                 onRevertToSeries = {
-                    try {
+                    runFormSave("Failed to revert session") {
                         repositories.schedule.restoreOccurrence(
                             blockId = layer.instance.blockId,
                             occurrenceDate = layer.instance.originalOccurrenceDate
@@ -430,28 +486,22 @@ internal fun BoardBuddySlideOverContent(
                         coroutineScope.launchSafely {
                             snackbarHostState.showSnackbar("Reverted session to weekly series")
                         }
-                    } catch (ce: CancellationException) {
-                        throw ce
-                    } catch (t: Throwable) {
-                        coroutineScope.launchSafely {
-                            snackbarHostState.showSnackbar(
-                                "Failed to revert session: ${t.message ?: "Unexpected error"}"
-                            )
-                        }
                     }
                 },
                 onSave = { draft ->
-                    repositories.schedule.saveOccurrenceOverride(
-                        blockId = layer.instance.blockId,
-                        occurrenceDate = layer.instance.originalOccurrenceDate,
-                        draft = draft
-                    )
-                    onReminderDataChanged()
-                    popIfTopMatches()
-                    coroutineScope.launchSafely {
-                        snackbarHostState.showSnackbar(
-                            "Updated ${ScheduleEngine.formatShortDate(layer.instance.originalOccurrenceDate)} session"
+                    runFormSave("Failed to update session") {
+                        repositories.schedule.saveOccurrenceOverride(
+                            blockId = layer.instance.blockId,
+                            occurrenceDate = layer.instance.originalOccurrenceDate,
+                            draft = draft
                         )
+                        onReminderDataChanged()
+                        popIfTopMatches()
+                        coroutineScope.launchSafely {
+                            snackbarHostState.showSnackbar(
+                                "Updated ${ScheduleEngine.formatShortDate(layer.instance.originalOccurrenceDate)} session"
+                            )
+                        }
                     }
                 }
             )
@@ -475,7 +525,7 @@ internal fun BoardBuddySlideOverContent(
                 defaultAssignmentReminderOffsets = workspace.appSettings.defaultAssignmentReminderOffsets,
                 resolveAttachmentPath = repositories.attachments::resolveAttachmentPath,
                 isStackedLayer = depthIndex > 0,
-                onClose = { onUpdateSlideOverStack { it.pop() } },
+                onClose = ::popIfTopMatches,
                 onEdit = { id ->
                     onUpdateSlideOverStack { current ->
                         current.push(
@@ -484,7 +534,7 @@ internal fun BoardBuddySlideOverContent(
                     }
                 },
                 onChangeStatus = { id, newStatus ->
-                    coroutineScope.launchSafely(snackbarHostState, "Failed to update assignment") {
+                    actionQueue.enqueue("Failed to update assignment") {
                         repositories.assignments.updateAssignmentStatus(id, newStatus)
                         onReminderDataChanged()
                         snackbarHostState.showSnackbar("Marked ${newStatus.label}")
@@ -532,121 +582,153 @@ internal fun BoardBuddySlideOverContent(
             val editingAssignment = layer.editingAssignmentId?.let { id ->
                 workspace.assignments.firstOrNull { it.id == id }
             }
-            AssignmentFormSlideOver(
-                existingAssignment = editingAssignment,
-                subjects = workspace.subjects,
-                initialSubjectId = layer.initialSubjectId,
-                initialDueDate = layer.initialDueDate,
-                defaultAssignmentReminderOffsets = workspace.appSettings.defaultAssignmentReminderOffsets,
-                isStackedLayer = depthIndex > 0,
-                today = today,
-                onCancel = { onUpdateSlideOverStack { it.pop() } },
-                onSave = { draft ->
-                    if (layer.editingAssignmentId == null) {
-                        val created = repositories.assignments.createAssignment(draft)
-                        onReminderDataChanged()
-                        popIfTopMatches()
-                        coroutineScope.launchSafely {
-                            snackbarHostState.showSnackbar("Created ${created.title}")
-                        }
-                    } else {
-                        val updated = repositories.assignments.updateAssignment(
-                            id = layer.editingAssignmentId,
-                            draft = draft
-                        )
-                        popIfTopMatches()
-                        if (updated != null) {
-                            onReminderDataChanged()
-                            coroutineScope.launchSafely {
-                                snackbarHostState.showSnackbar("Updated ${updated.title}")
+            if (layer.editingAssignmentId != null && editingAssignment == null) {
+                SlideOverNotFoundState(
+                    message = "Assignment not found.",
+                    onClose = ::popIfTopMatches
+                )
+            } else {
+                AssignmentFormSlideOver(
+                    existingAssignment = editingAssignment,
+                    subjects = workspace.subjects,
+                    initialSubjectId = layer.initialSubjectId,
+                    initialDueDate = layer.initialDueDate,
+                    defaultAssignmentReminderOffsets = workspace.appSettings.defaultAssignmentReminderOffsets,
+                    isStackedLayer = depthIndex > 0,
+                    today = today,
+                    onCancel = ::popIfTopMatches,
+                    onSave = { draft ->
+                        runFormSave("Failed to save assignment") {
+                            if (layer.editingAssignmentId == null) {
+                                val created = repositories.assignments.createAssignment(draft)
+                                onReminderDataChanged()
+                                popIfTopMatches()
+                                coroutineScope.launchSafely {
+                                    snackbarHostState.showSnackbar("Created ${created.title}")
+                                }
+                            } else {
+                                val updated = repositories.assignments.updateAssignment(
+                                    id = layer.editingAssignmentId,
+                                    draft = draft
+                                )
+                                popIfTopMatches()
+                                if (updated != null) {
+                                    onReminderDataChanged()
+                                    coroutineScope.launchSafely {
+                                        snackbarHostState.showSnackbar("Updated ${updated.title}")
+                                    }
+                                } else {
+                                    coroutineScope.launchSafely {
+                                        snackbarHostState.showSnackbar(
+                                            "Could not save changes because this item no longer exists."
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                }
-            )
+                )
+            }
         }
 
         is BoardBuddySlideOver.NoteEditor -> {
             val existingNote = layer.noteId?.let { id ->
                 workspace.notes.firstOrNull { it.id == id }
+                    ?: layer.fallbackNote?.takeIf { it.id == id }
             }
-            val linkedBlockId = existingNote?.scheduleBlockId ?: layer.initialScheduleBlockId
-            val linkedAssignmentId = existingNote?.assignmentId ?: layer.initialAssignmentId
-            val noteAttachments = layer.noteId?.let { id ->
-                workspace.attachmentsForTarget(AttachmentTargetType.NOTE, id)
-            }.orEmpty()
+            if (layer.noteId != null && existingNote == null) {
+                SlideOverNotFoundState(
+                    message = "Note not found.",
+                    onClose = ::popIfTopMatches
+                )
+            } else {
+                val linkedBlockId = existingNote?.scheduleBlockId ?: layer.initialScheduleBlockId
+                val linkedAssignmentId = existingNote?.assignmentId ?: layer.initialAssignmentId
+                val noteAttachments = layer.noteId?.let { id ->
+                    workspace.attachmentsForTarget(AttachmentTargetType.NOTE, id)
+                }.orEmpty()
 
-            NoteEditorSlideOver(
-                existingNote = existingNote,
-                subjects = workspace.subjects,
-                linkedScheduleBlock = linkedBlockId?.let { id ->
-                    workspace.scheduleBlocks.firstOrNull { it.id == id }
-                },
-                linkedAssignment = linkedAssignmentId?.let { id ->
-                    workspace.assignments.firstOrNull { it.id == id }
-                },
-                attachmentsForNote = noteAttachments,
-                resolveAttachmentPath = repositories.attachments::resolveAttachmentPath,
-                initialSubjectId = layer.initialSubjectId,
-                initialScheduleBlockId = layer.initialScheduleBlockId,
-                initialAssignmentId = layer.initialAssignmentId,
-                isStackedLayer = depthIndex > 0,
-                onClose = { onUpdateSlideOverStack { it.pop() } },
-                onSave = { draft, closeAfterSave ->
-                    if (layer.noteId == null) {
-                        val created = repositories.notes.createNote(draft)
-                        if (closeAfterSave) {
-                            popIfTopMatches()
-                        } else {
-                            onUpdateSlideOverStack { current ->
-                                if (current.top == layer) {
-                                    current.replaceTop(
-                                        BoardBuddySlideOver.NoteEditor(noteId = created.id)
-                                    )
+                NoteEditorSlideOver(
+                    existingNote = existingNote,
+                    subjects = workspace.subjects,
+                    linkedScheduleBlock = linkedBlockId?.let { id ->
+                        workspace.scheduleBlocks.firstOrNull { it.id == id }
+                    },
+                    linkedAssignment = linkedAssignmentId?.let { id ->
+                        workspace.assignments.firstOrNull { it.id == id }
+                    },
+                    attachmentsForNote = noteAttachments,
+                    resolveAttachmentPath = repositories.attachments::resolveAttachmentPath,
+                    initialSubjectId = layer.initialSubjectId,
+                    initialScheduleBlockId = layer.initialScheduleBlockId,
+                    initialAssignmentId = layer.initialAssignmentId,
+                    isStackedLayer = depthIndex > 0,
+                    onClose = ::popIfTopMatches,
+                    onSave = { draft, closeAfterSave ->
+                        runFormSave("Failed to save note") {
+                            if (layer.noteId == null) {
+                                val created = repositories.notes.createNote(draft)
+                                if (closeAfterSave) {
+                                    popIfTopMatches()
                                 } else {
-                                    current
+                                    onUpdateSlideOverStack { current ->
+                                        if (current.top == layer) {
+                                            current.replaceTop(
+                                                BoardBuddySlideOver.NoteEditor(
+                                                    noteId = created.id,
+                                                    fallbackNote = created
+                                                )
+                                            )
+                                        } else {
+                                            current
+                                        }
+                                    }
+                                }
+                                coroutineScope.launchSafely {
+                                    snackbarHostState.showSnackbar("Saved ${created.title}")
+                                }
+                            } else {
+                                val updated = repositories.notes.updateNote(layer.noteId, draft)
+                                if (closeAfterSave) {
+                                    popIfTopMatches()
+                                }
+                                coroutineScope.launchSafely {
+                                    snackbarHostState.showSnackbar(
+                                        if (updated != null) {
+                                            "Updated ${updated.title}"
+                                        } else {
+                                            "Could not save changes because this note no longer exists."
+                                        }
+                                    )
                                 }
                             }
                         }
-                        coroutineScope.launchSafely {
-                            snackbarHostState.showSnackbar("Saved ${created.title}")
+                    },
+                    onTogglePreviewCheckboxPersist = { noteId, draft ->
+                        actionQueue.enqueue("Failed to update note") {
+                            repositories.notes.updateNote(noteId, draft)
                         }
-                    } else {
-                        val updated = repositories.notes.updateNote(layer.noteId, draft)
-                        if (closeAfterSave) {
-                            popIfTopMatches()
-                        }
-                        if (updated != null) {
-                            coroutineScope.launchSafely {
-                                snackbarHostState.showSnackbar("Updated ${updated.title}")
-                            }
-                        }
+                    },
+                    onDeleteConfirmed = { noteId ->
+                        deleteEntityAndCleanup(
+                            errorPrefix = "Failed to delete note",
+                            targetType = AttachmentTargetType.NOTE,
+                            targetId = noteId,
+                            clearStack = false,
+                            notifyReminders = false,
+                            deletedMessage = "Note deleted",
+                            deleteAction = { repositories.notes.deleteNote(noteId) }
+                        )
+                    },
+                    onImportFilesForNote = { noteId, paths ->
+                        importPathsForTarget(AttachmentTargetType.NOTE, noteId, paths)
+                    },
+                    onOpenLightbox = onOpenLightbox,
+                    onRemoveAttachment = { noteId, att ->
+                        removeAttachmentFromTarget(AttachmentTargetType.NOTE, noteId, att)
                     }
-                },
-                onTogglePreviewCheckboxPersist = { noteId, draft ->
-                    coroutineScope.launchSafely(snackbarHostState, "Failed to update note") {
-                        repositories.notes.updateNote(noteId, draft)
-                    }
-                },
-                onDeleteConfirmed = { noteId ->
-                    deleteEntityAndCleanup(
-                        errorPrefix = "Failed to delete note",
-                        targetType = AttachmentTargetType.NOTE,
-                        targetId = noteId,
-                        clearStack = false,
-                        notifyReminders = false,
-                        deletedMessage = "Note deleted",
-                        deleteAction = { repositories.notes.deleteNote(noteId) }
-                    )
-                },
-                onImportFilesForNote = { noteId, paths ->
-                    importPathsForTarget(AttachmentTargetType.NOTE, noteId, paths)
-                },
-                onOpenLightbox = onOpenLightbox,
-                onRemoveAttachment = { noteId, att ->
-                    removeAttachmentFromTarget(AttachmentTargetType.NOTE, noteId, att)
-                }
-            )
+                )
+            }
         }
     }
 }

@@ -49,7 +49,7 @@ class SqlDelightAssignmentRepository(
         return queries.selectAllAssignments()
             .asFlow()
             .mapToList(ioDispatcher)
-            .map { rows -> rows.map(::mapAssignment) }
+            .map { rows -> rows.mapNotNull(::mapAssignment) }
     }
 
     override suspend fun getAssignmentById(id: String): Assignment? = withContext(ioDispatcher) {
@@ -160,6 +160,8 @@ class SqlDelightAssignmentRepository(
                 database.transactionWithResult {
                     val existing = queries.selectAssignmentById(id).executeAsOneOrNull()
                         ?: return@transactionWithResult null
+                    val mappedExisting = mapAssignment(existing)
+                        ?: return@transactionWithResult null
                     val now = clockProvider()
                     val completedAt = when (status) {
                         AssignmentStatus.DONE -> existing.completed_at ?: now
@@ -171,7 +173,7 @@ class SqlDelightAssignmentRepository(
                         updated_at = now,
                         id = id
                     )
-                    mapAssignment(existing).copy(
+                    mappedExisting.copy(
                         status = status,
                         completedAt = completedAt,
                         updatedAt = now
@@ -192,19 +194,22 @@ class SqlDelightAssignmentRepository(
         }
     }
 
-    private fun mapAssignment(row: DbAssignment): Assignment = Assignment(
-        id = row.id,
-        subjectId = row.subject_id,
-        title = row.title,
-        description = row.description,
-        dueDate = LocalDate.parse(row.due_date),
-        dueMinute = row.due_minute.toInt(),
-        status = AssignmentStatus.fromDb(row.status),
-        priority = AssignmentPriority.fromDb(row.priority),
-        reminderOffsetsMinutes = AssignmentEngine.parseReminderOffsetsCsv(row.reminder_offsets_csv),
-        reminderMuted = row.reminder_muted != 0L,
-        completedAt = row.completed_at,
-        createdAt = row.created_at,
-        updatedAt = row.updated_at
-    )
+    private fun mapAssignment(row: DbAssignment): Assignment? {
+        val dueDate = runCatching { LocalDate.parse(row.due_date) }.getOrNull() ?: return null
+        return Assignment(
+            id = row.id,
+            subjectId = row.subject_id,
+            title = row.title,
+            description = row.description,
+            dueDate = dueDate,
+            dueMinute = row.due_minute.toInt(),
+            status = AssignmentStatus.fromDb(row.status),
+            priority = AssignmentPriority.fromDb(row.priority),
+            reminderOffsetsMinutes = AssignmentEngine.parseReminderOffsetsCsv(row.reminder_offsets_csv),
+            reminderMuted = row.reminder_muted != 0L,
+            completedAt = row.completed_at,
+            createdAt = row.created_at,
+            updatedAt = row.updated_at
+        )
+    }
 }

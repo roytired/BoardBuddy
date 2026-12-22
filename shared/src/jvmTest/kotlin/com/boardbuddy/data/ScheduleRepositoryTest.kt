@@ -353,4 +353,80 @@ class ScheduleRepositoryTest {
             driver.close()
         }
     }
+
+    @Test
+    fun malformedScheduleDatesAreHandledWithoutCrashing() = runTest {
+        val driver = DatabaseDriverFactory().createDriver(dbPath = null)
+        try {
+            val database = BoardBuddyDatabase(driver)
+            val scheduleRepo = SqlDelightScheduleRepository(database)
+
+            val validBlock = scheduleRepo.createBlock(
+                ScheduleBlockDraft(
+                    title = "Physics",
+                    isRecurring = true,
+                    dayOfWeek = 1,
+                    startMinute = 9 * 60,
+                    endMinute = 10 * 60,
+                    colorHex = "#1565C0"
+                )
+            )
+            driver.execute(
+                identifier = null,
+                sql = """
+                    INSERT INTO schedule_block (
+                        id, subject_id, title, location, day_of_week, specific_date,
+                        start_minute, end_minute, is_recurring, color_hex,
+                        reminder_minutes_before, reminder_muted, created_at, updated_at
+                    ) VALUES (
+                        'bad-specific-date', NULL, 'Bad One-Off', '', NULL, '2026-99-99',
+                        600, 660, 0, '#1565C0', NULL, 0, 1000, 1000
+                    );
+                """.trimIndent(),
+                parameters = 0
+            )
+            driver.execute(
+                identifier = null,
+                sql = """
+                    INSERT INTO schedule_override (
+                        id, block_id, occurrence_date, is_canceled, override_date,
+                        override_title, override_location, override_start_minute,
+                        override_end_minute, created_at, updated_at
+                    ) VALUES (
+                        'bad-occurrence', '${validBlock.id}', 'invalid-date', 0, NULL,
+                        NULL, NULL, NULL, NULL, 1000, 1000
+                    );
+                """.trimIndent(),
+                parameters = 0
+            )
+            driver.execute(
+                identifier = null,
+                sql = """
+                    INSERT INTO schedule_override (
+                        id, block_id, occurrence_date, is_canceled, override_date,
+                        override_title, override_location, override_start_minute,
+                        override_end_minute, created_at, updated_at
+                    ) VALUES (
+                        'bad-override-date', '${validBlock.id}', '2026-12-14', 0, 'bad-target',
+                        'Corrupt Move', NULL, NULL, NULL, 1000, 1000
+                    );
+                """.trimIndent(),
+                parameters = 0
+            )
+
+            val loadedBadBlock = scheduleRepo.getBlockById("bad-specific-date")
+            assertNotNull(loadedBadBlock)
+            assertNull(loadedBadBlock.specificDate)
+
+            val overrides = scheduleRepo.observeAllOverrides().first()
+            assertEquals(listOf("bad-override-date"), overrides.map { it.id })
+            assertNull(overrides.single().overrideDate)
+
+            val canceled = scheduleRepo.cancelOccurrence(validBlock.id, LocalDate(2026, 12, 14))
+            assertTrue(canceled.isCanceled)
+            assertNull(canceled.overrideDate)
+        } finally {
+            driver.close()
+        }
+    }
 }

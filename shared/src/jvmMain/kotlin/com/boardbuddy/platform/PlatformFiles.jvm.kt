@@ -15,6 +15,9 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.boardbuddy.model.AttachmentConstants
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.jetbrains.skia.Image
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.SamplingMode
+import org.jetbrains.skia.Surface
 import java.awt.Desktop
 import java.awt.EventQueue
 import java.awt.FileDialog
@@ -25,6 +28,23 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
+
+internal const val MAX_DECODED_IMAGE_DIMENSION_PX = 2048
+
+internal fun computeDesktopDownscaledDimensions(
+    width: Int,
+    height: Int,
+    maxDimensionPx: Int = MAX_DECODED_IMAGE_DIMENSION_PX
+): Pair<Int, Int>? {
+    if (width <= 0 || height <= 0 || maxDimensionPx <= 0) return null
+    val largest = maxOf(width, height)
+    if (largest <= maxDimensionPx) return null
+    val scale = maxDimensionPx.toDouble() / largest.toDouble()
+    val targetW = (width * scale).roundToInt().coerceAtLeast(1)
+    val targetH = (height * scale).roundToInt().coerceAtLeast(1)
+    return targetW to targetH
+}
 
 actual object PlatformFiles {
 
@@ -207,7 +227,27 @@ actual object PlatformFiles {
         if (!file.exists() || !file.isFile) return null
         if (file.length() <= 0L || file.length() > AttachmentConstants.MAX_FILE_SIZE_BYTES) return null
         val bytes = file.readBytes()
-        Image.makeFromEncoded(bytes).toComposeImageBitmap()
+        Image.makeFromEncoded(bytes).use { decoded ->
+            val targetSize = computeDesktopDownscaledDimensions(decoded.width, decoded.height)
+            if (targetSize == null) {
+                decoded.toComposeImageBitmap()
+            } else {
+                val (targetW, targetH) = targetSize
+                Surface.makeRasterN32Premul(targetW, targetH).use { surface ->
+                    surface.canvas.drawImageRect(
+                        image = decoded,
+                        src = Rect.makeXYWH(0f, 0f, decoded.width.toFloat(), decoded.height.toFloat()),
+                        dst = Rect.makeXYWH(0f, 0f, targetW.toFloat(), targetH.toFloat()),
+                        samplingMode = SamplingMode.MITCHELL,
+                        paint = null,
+                        strict = true
+                    )
+                    surface.makeImageSnapshot().use { resized ->
+                        resized.toComposeImageBitmap()
+                    }
+                }
+            }
+        }
     }.getOrNull()
 
     actual fun openInDefaultApp(path: String): Boolean = runCatching {

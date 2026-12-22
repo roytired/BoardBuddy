@@ -238,8 +238,7 @@ internal fun TimeRangeNudgeEditor(
                     FilterChip(
                         selected = active,
                         onClick = {
-                            val newEnd = (startMinute + mins).coerceAtMost(1440)
-                            val newStart = if (newEnd - startMinute < 15) (newEnd - mins).coerceAtLeast(0) else startMinute
+                            val (newStart, newEnd) = ScheduleEngine.applyDurationPreset(startMinute, mins)
                             onRangeChange(newStart, newEnd)
                         },
                         label = { Text(label) },

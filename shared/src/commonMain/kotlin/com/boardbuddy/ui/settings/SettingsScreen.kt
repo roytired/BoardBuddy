@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +77,8 @@ fun SettingsScreen(
     onRestoreBackup: suspend (String) -> BackupRestoreResult,
     onRequestNotificationPermission: () -> Unit = {},
     onOpenNotificationSettings: () -> Unit = {},
+    externalPendingRestoreTarget: Pair<String, String>? = null,
+    onConsumeExternalPendingRestoreTarget: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val windowSize = LocalBoardBuddyWindowSize.current
@@ -86,6 +89,13 @@ fun SettingsScreen(
     var pendingRestoreTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var isBackupBusy by remember { mutableStateOf(false) }
     var isStartupBusy by remember { mutableStateOf(false) }
+
+    LaunchedEffect(externalPendingRestoreTarget) {
+        if (externalPendingRestoreTarget != null) {
+            pendingRestoreTarget = externalPendingRestoreTarget
+            onConsumeExternalPendingRestoreTarget()
+        }
+    }
 
     Column(
         modifier = modifier
