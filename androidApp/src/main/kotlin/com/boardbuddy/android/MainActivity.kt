@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -112,8 +113,12 @@ class MainActivity : ComponentActivity() {
                         Manifest.permission.POST_NOTIFICATIONS
                     ) == PackageManager.PERMISSION_GRANTED
                     if (!alreadyPrompted && !granted) {
-                        requestNotificationPermissionLauncher?.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        prefs.edit { putBoolean("notif_permission_prompted", true) }
+                        val launched = runCatching {
+                            requestNotificationPermissionLauncher?.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }.isSuccess
+                        if (launched) {
+                            prefs.edit { putBoolean("notif_permission_prompted", true) }
+                        }
                     }
                 }
             }
@@ -282,7 +287,14 @@ class MainActivity : ComponentActivity() {
             ) == PackageManager.PERMISSION_GRANTED
             if (!granted) {
                 pendingUserPermissionRequestAtMs = SystemClock.elapsedRealtime()
-                requestNotificationPermissionLauncher?.launch(Manifest.permission.POST_NOTIFICATIONS)
+                val launcher = requestNotificationPermissionLauncher
+                val launched = launcher != null && runCatching {
+                    launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }.isSuccess
+                if (!launched) {
+                    pendingUserPermissionRequestAtMs = null
+                    openAppNotificationSettings()
+                }
                 return
             }
         }
@@ -293,6 +305,13 @@ class MainActivity : ComponentActivity() {
         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
         }
-        runCatching { startActivity(intent) }
+        val opened = runCatching { startActivity(intent) }.isSuccess
+        if (!opened) {
+            val fallbackIntent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null)
+            )
+            runCatching { startActivity(fallbackIntent) }
+        }
     }
 }

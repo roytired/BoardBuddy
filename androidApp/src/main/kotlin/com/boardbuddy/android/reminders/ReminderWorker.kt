@@ -5,9 +5,9 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.boardbuddy.android.BoardBuddyApplication
 import com.boardbuddy.model.ReminderEngine
-import com.boardbuddy.platform.PlatformUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.datetime.LocalDate
 import java.time.ZonedDateTime
 
 class ReminderWorker(
@@ -20,7 +20,7 @@ class ReminderWorker(
         val session = app.container.session.value
             ?: return if (runAttemptCount < 3) Result.retry() else Result.failure()
 
-        return try {
+        val nextDelay: Long? = try {
             val currentSettings = session.settingsRepository.getSettings()
             if (currentSettings.remindersMuted) {
                 return Result.success()
@@ -33,7 +33,9 @@ class ReminderWorker(
             val overrides = session.scheduleRepository.observeAllOverrides().first()
             val assignments = session.assignmentRepository.observeAllAssignments().first()
             val firedKeys = session.settingsRepository.getFiredReminderKeys()
-            val (nowDate, nowMinute) = PlatformUtil.currentDateAndMinute()
+            val nowZoned = ZonedDateTime.now()
+            val nowDate = LocalDate(nowZoned.year, nowZoned.monthValue, nowZoned.dayOfMonth)
+            val nowMinute = nowZoned.hour * 60 + nowZoned.minute
 
             val due = ReminderEngine.evaluateDueReminders(
                 blocks = blocks,
@@ -76,20 +78,27 @@ class ReminderWorker(
                 currentMinute = nowMinute,
                 firedKeys = keysExcludedFromNextSchedule
             )
-            val nextDelay = ReminderScheduleMath.computeNextWorkDelayMillis(
+            ReminderScheduleMath.computeNextWorkDelayMillis(
                 trigger = nextTrigger,
                 remindersMuted = currentSettings.remindersMuted,
-                nowZoned = ZonedDateTime.now(),
+                nowZoned = nowZoned,
                 minimumDelayMillis = ReminderScheduleMath.MIN_CHAINED_WORKER_DELAY_MILLIS
             )
-
-            // Final non-retrying step: chain next run cleanly with APPEND_OR_REPLACE.
-            ReminderScheduler.scheduleNextFromRunningWorker(applicationContext, nextDelay)
-            Result.success()
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Throwable) {
-            if (runAttemptCount < 3) Result.retry() else Result.failure()
+            return if (runAttemptCount < 3) Result.retry() else Result.failure()
         }
+
+        // Final non-retrying step: chain next run cleanly with APPEND_OR_REPLACE so a failure
+        // after enqueue can never return Result.retry() and chain duplicate BLOCKED nodes.
+        try {
+            ReminderScheduler.scheduleNextFromRunningWorker(applicationContext, nextDelay)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            // Swallow so WorkManager does not retry after scheduling/pruning.
+        }
+        return Result.success()
     }
 }

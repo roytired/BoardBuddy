@@ -55,13 +55,30 @@ object ReminderDeepLinkIntent {
      */
     fun parseAndConsumeDeepLink(intent: Intent?): BoardBuddyDeepLink? {
         if (intent == null) return null
-        val kindRaw = intent.getStringExtra(EXTRA_REMINDER_KIND) ?: return null
+        val launchedFromHistory = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        val kindRaw = intent.getStringExtra(EXTRA_REMINDER_KIND)
         val targetId = intent.getStringExtra(EXTRA_TARGET_ID)
         val occurrenceDateRaw = intent.getStringExtra(EXTRA_OCCURRENCE_DATE)
 
         intent.removeExtra(EXTRA_REMINDER_KIND)
         intent.removeExtra(EXTRA_TARGET_ID)
         intent.removeExtra(EXTRA_OCCURRENCE_DATE)
+
+        return parseDeepLinkPayload(
+            kindRaw = kindRaw,
+            targetId = targetId,
+            occurrenceDateRaw = occurrenceDateRaw,
+            launchedFromHistory = launchedFromHistory
+        )
+    }
+
+    internal fun parseDeepLinkPayload(
+        kindRaw: String?,
+        targetId: String?,
+        occurrenceDateRaw: String?,
+        launchedFromHistory: Boolean
+    ): BoardBuddyDeepLink? {
+        if (launchedFromHistory || kindRaw == null) return null
 
         return when (kindRaw) {
             ReminderKind.CLASS_SESSION.name -> {

@@ -3,6 +3,7 @@ package com.boardbuddy.android.reminders
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.boardbuddy.android.BoardBuddyApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -19,7 +20,9 @@ class ReminderSystemReceiver : BroadcastReceiver() {
 
         val pendingResult = goAsync()
         val appContext = context.applicationContext
-        CoroutineScope(Dispatchers.IO).launch {
+        val scope = (appContext as? BoardBuddyApplication)?.container?.reminderScope
+            ?: CoroutineScope(Dispatchers.IO)
+        scope.launch {
             try {
                 runCatching {
                     ReminderChannels.ensureChannels(appContext)

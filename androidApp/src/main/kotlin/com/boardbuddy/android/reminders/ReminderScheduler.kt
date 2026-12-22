@@ -4,11 +4,12 @@ import android.content.Context
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.await
 import com.boardbuddy.android.BoardBuddyApplication
 import com.boardbuddy.model.ReminderEngine
-import com.boardbuddy.platform.PlatformUtil
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
@@ -33,7 +34,7 @@ object ReminderScheduler {
 
         val settings = session.settingsRepository.getSettings()
         if (settings.remindersMuted) {
-            WorkManager.getInstance(app).cancelUniqueWork(UNIQUE_REMINDER_WORK)
+            WorkManager.getInstance(app).cancelUniqueWork(UNIQUE_REMINDER_WORK).await()
             return
         }
 
@@ -44,7 +45,9 @@ object ReminderScheduler {
         val overrides = session.scheduleRepository.observeAllOverrides().first()
         val assignments = session.assignmentRepository.observeAllAssignments().first()
         val firedKeys = session.settingsRepository.getFiredReminderKeys()
-        val (nowDate, nowMinute) = PlatformUtil.currentDateAndMinute()
+        val nowZoned = ZonedDateTime.now()
+        val nowDate = LocalDate(nowZoned.year, nowZoned.monthValue, nowZoned.dayOfMonth)
+        val nowMinute = nowZoned.hour * 60 + nowZoned.minute
 
         val nextTrigger = ReminderEngine.findNextReminderTrigger(
             blocks = blocks,
@@ -59,12 +62,12 @@ object ReminderScheduler {
         val delayMillis = ReminderScheduleMath.computeNextWorkDelayMillis(
             trigger = nextTrigger,
             remindersMuted = settings.remindersMuted,
-            nowZoned = ZonedDateTime.now()
+            nowZoned = nowZoned
         )
 
         val workManager = WorkManager.getInstance(app)
         if (delayMillis == null) {
-            workManager.cancelUniqueWork(UNIQUE_REMINDER_WORK)
+            workManager.cancelUniqueWork(UNIQUE_REMINDER_WORK).await()
         } else {
             val request = OneTimeWorkRequestBuilder<ReminderWorker>()
                 .setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
@@ -73,7 +76,7 @@ object ReminderScheduler {
                 UNIQUE_REMINDER_WORK,
                 ExistingWorkPolicy.REPLACE,
                 request
-            )
+            ).await()
         }
     }
 
@@ -82,9 +85,9 @@ object ReminderScheduler {
      * Uses [ExistingWorkPolicy.APPEND_OR_REPLACE] after [WorkManager.pruneWork] so the running
      * worker never cancels itself mid-coroutine.
      */
-    fun scheduleNextFromRunningWorker(context: Context, delayMillis: Long?) {
+    suspend fun scheduleNextFromRunningWorker(context: Context, delayMillis: Long?) {
         val workManager = WorkManager.getInstance(context.applicationContext)
-        workManager.pruneWork()
+        workManager.pruneWork().await()
         if (delayMillis == null) return
 
         val clampedDelay = delayMillis.coerceAtLeast(ReminderScheduleMath.MIN_CHAINED_WORKER_DELAY_MILLIS)
@@ -95,6 +98,6 @@ object ReminderScheduler {
             UNIQUE_REMINDER_WORK,
             ExistingWorkPolicy.APPEND_OR_REPLACE,
             request
-        )
+        ).await()
     }
 }
