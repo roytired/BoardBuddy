@@ -33,7 +33,6 @@ import com.boardbuddy.ui.subjects.SubjectsScreen
 import com.boardbuddy.ui.today.TodayScreen
 import com.boardbuddy.ui.whiteboard.WhiteboardScreen
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
 @Composable
@@ -188,7 +187,7 @@ internal fun BoardBuddyWorkspaceContent(
                 )
             },
             onRestoreOccurrence = { blockId, occurrenceDate ->
-                coroutineScope.launch {
+                coroutineScope.launchSafely(snackbarHostState, "Failed to restore session") {
                     val restored = scheduleRepository.restoreOccurrence(blockId, occurrenceDate)
                     if (restored) {
                         onReminderDataChanged()
@@ -282,7 +281,7 @@ internal fun BoardBuddyWorkspaceContent(
             settings = appSettings,
             platformCapabilities = platformCapabilities,
             onUpdateSettings = { transform ->
-                coroutineScope.launch {
+                coroutineScope.launchSafely(snackbarHostState, "Failed to update settings") {
                     settingsRepository.updateSettings(transform)
                     onReminderDataChanged()
                 }
@@ -291,7 +290,7 @@ internal fun BoardBuddyWorkspaceContent(
             onSendTestNotification = {
                 val feedback = onSendTestNotification()
                 if (feedback != null) {
-                    coroutineScope.launch {
+                    coroutineScope.launchSafely {
                         snackbarHostState.showSnackbar(feedback)
                     }
                 }
@@ -396,7 +395,7 @@ internal fun handleQuickSearchResult(
                     null -> if (att != null) {
                         val opened = PlatformFiles.openInDefaultApp(resolveAttachmentPath(att))
                         if (!opened) {
-                            coroutineScope.launch {
+                            coroutineScope.launchSafely {
                                 snackbarHostState.showSnackbar(
                                     "Could not open ${att.originalName}. The file may have been moved or deleted."
                                 )

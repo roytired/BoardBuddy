@@ -78,6 +78,8 @@ import com.boardbuddy.ui.theme.BoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalPlatformCapabilities
 import com.boardbuddy.ui.theme.resolveWindowSize
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -177,8 +179,9 @@ fun BoardBuddyApp(
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var today by remember { mutableStateOf(PlatformUtil.currentDateAndMinute().first) }
-    var currentMinute by remember { mutableStateOf(PlatformUtil.currentDateAndMinute().second) }
+    val initialNow = remember { PlatformUtil.currentDateAndMinute() }
+    var today by remember { mutableStateOf(initialNow.first) }
+    var currentMinute by remember { mutableStateOf(initialNow.second) }
 
     LaunchedEffect(Unit) {
         while (isActive) {
@@ -193,7 +196,7 @@ fun BoardBuddyApp(
         val msg = initialBannerMessage
         if (msg != null) {
             onConsumeInitialBannerMessage()
-            coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+            coroutineScope.launchSafely { snackbarHostState.showSnackbar(msg) }
         }
     }
 
@@ -278,7 +281,7 @@ fun BoardBuddyApp(
     }
 
     fun toggleAssignmentDone(assignment: Assignment) {
-        coroutineScope.launch {
+        coroutineScope.launchSafely(snackbarHostState, "Failed to update assignment") {
             val nextStatus = AssignmentEngine.toggleDoneStatus(assignment.status)
             assignmentRepository.updateAssignmentStatus(assignment.id, nextStatus)
             onReminderDataChanged()
@@ -310,7 +313,7 @@ fun BoardBuddyApp(
         targetId: String,
         attachment: Attachment
     ) {
-        coroutineScope.launch {
+        coroutineScope.launchSafely(snackbarHostState, "Failed to remove attachment") {
             attachmentRepository.unlinkAttachment(attachment.id, targetType, targetId)
             snackbarHostState.showSnackbar("Removed ${attachment.originalName}")
         }
@@ -351,6 +354,16 @@ fun BoardBuddyApp(
             ) {
                 val shortcutModifier = Modifier
                     .onPreviewKeyEvent { keyEvent ->
+                        if (keyEvent.type == KeyEventType.KeyDown &&
+                            keyEvent.isCtrlPressed &&
+                            !keyEvent.isAltPressed &&
+                            keyEvent.key == Key.K
+                        ) {
+                            showQuickSearch = !showQuickSearch
+                            true
+                        } else false
+                    }
+                    .onKeyEvent { keyEvent ->
                         if (keyEvent.type == KeyEventType.KeyDown) {
                             when {
                                 keyEvent.key == Key.Escape && lightboxAttachment != null -> {
@@ -362,21 +375,10 @@ fun BoardBuddyApp(
                                 keyEvent.key == Key.Escape && !slideOverStack.isEmpty -> {
                                     slideOverStack = slideOverStack.pop(); true
                                 }
-                                keyEvent.isCtrlPressed && keyEvent.key == Key.K -> {
-                                    showQuickSearch = !showQuickSearch; true
-                                }
-                                else -> false
-                            }
-                        } else false
-                    }
-                    .onKeyEvent { keyEvent ->
-                        if (keyEvent.type == KeyEventType.KeyDown &&
-                            keyEvent.isCtrlPressed &&
-                            !keyEvent.isAltPressed
-                        ) {
-                            when {
-                                keyEvent.key == Key.Z -> handleWhiteboardUndoRedo(keyEvent.isShiftPressed)
-                                keyEvent.key == Key.Y && !keyEvent.isShiftPressed -> handleWhiteboardUndoRedo(true)
+                                keyEvent.isCtrlPressed && !keyEvent.isAltPressed && keyEvent.key == Key.Z ->
+                                    handleWhiteboardUndoRedo(keyEvent.isShiftPressed)
+                                keyEvent.isCtrlPressed && !keyEvent.isAltPressed && !keyEvent.isShiftPressed && keyEvent.key == Key.Y ->
+                                    handleWhiteboardUndoRedo(true)
                                 else -> false
                             }
                         } else false
@@ -405,7 +407,7 @@ fun BoardBuddyApp(
                 }
 
                 val toggleThemeMode: () -> Unit = {
-                    coroutineScope.launch {
+                    coroutineScope.launchSafely(snackbarHostState, "Failed to update theme") {
                         settingsRepository.updateSettings { it.copy(themeMode = it.themeMode.toggled()) }
                     }
                 }
@@ -448,7 +450,6 @@ fun BoardBuddyApp(
                     BoardBuddySlideOverContent(
                         layer = layer,
                         depthIndex = depthIndex,
-                        slideOverStack = slideOverStack,
                         subjectsWithStats = subjectsWithStats,
                         subjects = subjects,
                         subjectsById = subjectsById,
@@ -471,7 +472,7 @@ fun BoardBuddyApp(
                         importPathsForTarget = ::importPathsForTarget,
                         removeAttachmentFromTarget = ::removeAttachmentFromTarget,
                         onToggleAssignmentDone = ::toggleAssignmentDone,
-                        onSetSlideOverStack = { slideOverStack = it },
+                        onUpdateSlideOverStack = { transform -> slideOverStack = transform(slideOverStack) },
                         onOpenLightbox = { lightboxAttachment = it },
                         onReminderDataChanged = onReminderDataChanged
                     )
@@ -604,6 +605,24 @@ fun BoardBuddyApp(
                         onDismiss = { lightboxAttachment = null }
                     )
                 }
+            }
+        }
+    }
+}
+
+internal fun CoroutineScope.launchSafely(
+    snackbarHostState: SnackbarHostState? = null,
+    errorPrefix: String? = null,
+    block: suspend CoroutineScope.() -> Unit
+) = launch {
+    try {
+        block()
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        if (snackbarHostState != null && errorPrefix != null) {
+            runCatching {
+                snackbarHostState.showSnackbar("$errorPrefix: ${t.message ?: "Unexpected error"}")
             }
         }
     }

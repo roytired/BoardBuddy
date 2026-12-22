@@ -284,6 +284,7 @@ fun main(args: Array<String>) = application {
         onPreviewKeyEvent = { keyEvent ->
             if (keyEvent.type == KeyEventType.KeyDown &&
                 keyEvent.isCtrlPressed &&
+                !keyEvent.isAltPressed &&
                 keyEvent.key == Key.K
             ) {
                 toggleQuickSearchAction()

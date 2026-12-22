@@ -54,6 +54,7 @@ import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -340,6 +341,10 @@ fun SettingsScreen(
                                 }.onFailure { err ->
                                     startupError = err.message ?: "Failed to update Windows startup preference."
                                 }
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (t: Throwable) {
+                                startupError = t.message ?: "Failed to update Windows startup preference."
                             } finally {
                                 isStartupBusy = false
                             }
@@ -465,7 +470,7 @@ fun SettingsScreen(
                                     val res = onExportBackup(targetPath)
                                     backupBanner = when (res) {
                                         is BackupExportResult.Success -> {
-                                            val displayTarget = if (res.outputPath.startsWith("content://")) {
+                                            val displayTarget = if (res.outputPath.startsWith("content://", ignoreCase = true)) {
                                                 PlatformFiles.displayNameForPath(res.outputPath)
                                             } else {
                                                 res.outputPath
@@ -474,6 +479,10 @@ fun SettingsScreen(
                                         }
                                         is BackupExportResult.Failure -> true to "Export failed: ${res.reason}"
                                     }
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (t: Throwable) {
+                                    backupBanner = true to "Export failed: ${t.message ?: "Unexpected error"}"
                                 } finally {
                                     isBackupBusy = false
                                 }
@@ -497,6 +506,10 @@ fun SettingsScreen(
                                 try {
                                     val selected = PlatformFiles.pickBackupImportPath() ?: return@launch
                                     pendingRestorePath = selected
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (t: Throwable) {
+                                    backupBanner = true to "Could not open backup picker: ${t.message ?: "Unexpected error"}"
                                 } finally {
                                     isBackupBusy = false
                                 }
@@ -555,7 +568,7 @@ fun SettingsScreen(
     }
 
     pendingRestorePath?.let { zipPath ->
-        val displayZipName = if (zipPath.startsWith("content://")) {
+        val displayZipName = if (zipPath.startsWith("content://", ignoreCase = true)) {
             PlatformFiles.displayNameForPath(zipPath)
         } else {
             zipPath
@@ -586,6 +599,10 @@ fun SettingsScreen(
                                     }
                                     is BackupRestoreResult.Failure -> true to "Restore failed: ${res.reason}"
                                 }
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (t: Throwable) {
+                                backupBanner = true to "Restore failed: ${t.message ?: "Unexpected error"}"
                             } finally {
                                 isBackupBusy = false
                             }
