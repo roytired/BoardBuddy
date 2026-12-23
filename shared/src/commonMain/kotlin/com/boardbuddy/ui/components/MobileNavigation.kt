@@ -1,8 +1,11 @@
 package com.boardbuddy.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,11 +27,16 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +48,8 @@ import com.boardbuddy.model.NavDestination
 import com.boardbuddy.model.ThemeMode
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyMotion
+import com.boardbuddy.ui.theme.animatePressScaleAsState
 
 private val mobilePrimaryTabs by lazy {
     listOf(
@@ -127,21 +137,57 @@ private fun TopBarActionButton(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val scale by animatePressScaleAsState(
+        interactionSource = interactionSource,
+        pressedScale = BoardBuddyMotion.ICON_PRESSED_SCALE
+    )
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            selected -> BoardBuddyColors.RailActive
+            isHovered -> BoardBuddyColors.RailHover
+            else -> Color.Transparent
+        },
+        animationSpec = BoardBuddyMotion.fastColorSpec(),
+        label = "topBarActionBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) BoardBuddyColors.RailAccent else Color.Transparent,
+        animationSpec = BoardBuddyMotion.fastColorSpec(),
+        label = "topBarActionBorder"
+    )
+    val iconColor by animateColorAsState(
+        targetValue = if (selected || isHovered) BoardBuddyColors.RailTextPrimary else BoardBuddyColors.RailTextMuted,
+        animationSpec = BoardBuddyMotion.fastColorSpec(),
+        label = "topBarActionIcon"
+    )
+
     Surface(
         modifier = Modifier
             .size(38.dp)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(8.dp))
             .semantics { this.contentDescription = contentDescription }
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = BoardBuddyMotion.railTintOnlyIndication(),
+                role = Role.Button,
+                onClick = onClick
+            ),
         shape = RoundedCornerShape(8.dp),
-        color = if (selected) BoardBuddyColors.RailActive else Color.Transparent,
-        border = if (selected) BorderStroke(1.2.dp, BoardBuddyColors.RailAccent) else null
+        color = bgColor,
+        border = if (selected) BorderStroke(1.2.dp, borderColor) else null
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) BoardBuddyColors.RailTextPrimary else BoardBuddyColors.RailTextMuted,
+                tint = iconColor,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -168,14 +214,25 @@ fun MobileBottomNavBar(
         ) {
             mobilePrimaryTabs.forEach { (destination, icon) ->
                 val isSelected = selectedDestination == destination
+                val tabInteraction = remember { MutableInteractionSource() }
+                val iconScale by animatePressScaleAsState(
+                    interactionSource = tabInteraction,
+                    pressedScale = 0.93f
+                )
                 NavigationBarItem(
                     selected = isSelected,
                     onClick = { onSelectDestination(destination) },
+                    interactionSource = tabInteraction,
                     icon = {
                         Icon(
                             imageVector = icon,
                             contentDescription = destination.label,
-                            modifier = Modifier.size(21.dp)
+                            modifier = Modifier
+                                .size(21.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
                         )
                     },
                     label = {

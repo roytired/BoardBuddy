@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.boardbuddy.ui.components.BoardBuddyOutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -230,7 +230,7 @@ fun AssignmentFormSlideOver(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    OutlinedButton(
+                    BoardBuddyOutlinedButton(
                         onClick = {
                             dueMinute = (dueMinute - 15).coerceIn(0, 1439)
                             revalidateIfNeeded()
@@ -238,7 +238,7 @@ fun AssignmentFormSlideOver(
                         shape = RoundedCornerShape(8.dp)
                     ) { Text("-15m", fontSize = 12.sp) }
 
-                    OutlinedButton(
+                    BoardBuddyOutlinedButton(
                         onClick = {
                             dueMinute = (dueMinute + 15).coerceIn(0, 1439)
                             revalidateIfNeeded()

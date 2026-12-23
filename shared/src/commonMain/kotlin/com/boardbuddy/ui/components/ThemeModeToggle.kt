@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,6 +22,7 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +33,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.boardbuddy.model.ThemeMode
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyMotion
+import com.boardbuddy.ui.theme.animatePressScaleAsState
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -79,15 +86,40 @@ fun ThemeModeToggleButton(
         state = rememberTooltipState(),
         modifier = modifier
     ) {
+        val interactionSource = remember { MutableInteractionSource() }
+        val isHovered by interactionSource.collectIsHoveredAsState()
+        val pressScale by animatePressScaleAsState(
+            interactionSource = interactionSource,
+            pressedScale = BoardBuddyMotion.ICON_PRESSED_SCALE
+        )
+        val borderColor by animateColorAsState(
+            targetValue = if (isHovered) {
+                BoardBuddyColors.RailAccent.copy(alpha = 0.6f)
+            } else {
+                BoardBuddyColors.RailDivider
+            },
+            animationSpec = BoardBuddyMotion.fastColorSpec(),
+            label = "themeModeBorder"
+        )
         Surface(
             modifier = Modifier
                 .size(38.dp)
+                .pointerHoverIcon(PointerIcon.Hand)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
                 .clip(RoundedCornerShape(8.dp))
                 .semantics { contentDescription = tooltipText }
-                .clickable(role = Role.Button, onClick = onToggle),
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = BoardBuddyMotion.railTintOnlyIndication(),
+                    role = Role.Button,
+                    onClick = onToggle
+                ),
             color = BoardBuddyColors.RailHover,
             shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, BoardBuddyColors.RailDivider)
+            border = BorderStroke(1.dp, borderColor)
         ) {
             Box(
                 contentAlignment = Alignment.Center,

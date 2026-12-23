@@ -1,6 +1,9 @@
 package com.boardbuddy.ui.theme
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -608,6 +611,7 @@ internal fun boardBuddyTypography(palette: BoardBuddyPalette): Typography = Typo
     )
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BoardBuddyTheme(
     themeMode: ThemeMode = ThemeMode.LIGHT,
@@ -617,11 +621,19 @@ fun BoardBuddyTheme(
     val palette = remember(themePreset, themeMode) { resolveBoardBuddyPalette(themePreset, themeMode) }
     val colorScheme = remember(palette) { toMaterialColorScheme(palette) }
     val typography = remember(palette) { boardBuddyTypography(palette) }
+    val tactileIndication = remember(palette.isDark) {
+        BoardBuddyMotion.tactileIndication(isDark = palette.isDark)
+    }
     CompositionLocalProvider(LocalBoardBuddyColors provides palette) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = typography,
-            content = content
-        )
+            typography = typography
+        ) {
+            CompositionLocalProvider(
+                LocalIndication provides tactileIndication,
+                LocalRippleConfiguration provides null,
+                content = content
+            )
+        }
     }
 }

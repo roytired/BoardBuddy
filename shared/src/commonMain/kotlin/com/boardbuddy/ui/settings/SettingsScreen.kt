@@ -19,15 +19,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.boardbuddy.ui.components.BoardBuddyButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.boardbuddy.ui.components.BoardBuddyOutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.boardbuddy.ui.components.BoardBuddyTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -173,7 +173,7 @@ fun SettingsScreen(
                     }
                 }
                 val testNotificationButton: @Composable () -> Unit = {
-                    OutlinedButton(
+                    BoardBuddyOutlinedButton(
                         onClick = onSendTestNotification,
                         shape = RoundedCornerShape(8.dp)
                     ) {
@@ -369,7 +369,7 @@ fun SettingsScreen(
                     }
                     if (platformCapabilities.supportsOpenFolder) {
                         Spacer(modifier = Modifier.width(12.dp))
-                        OutlinedButton(
+                        BoardBuddyOutlinedButton(
                             onClick = {
                                 if (!PlatformFiles.openDirectoryInExplorer(AppPaths.rootDir)) {
                                     backupBanner = true to "Could not open ${AppPaths.rootDir} in Explorer."
@@ -421,10 +421,10 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
+                    BoardBuddyButton(
                         enabled = !isBackupBusy,
                         onClick = {
-                            if (isBackupBusy) return@Button
+                            if (isBackupBusy) return@BoardBuddyButton
                             isBackupBusy = true
                             coroutineScope.launch {
                                 try {
@@ -463,10 +463,10 @@ fun SettingsScreen(
                         Text("Export .boardbuddy Backup", fontWeight = FontWeight.SemiBold)
                     }
 
-                    OutlinedButton(
+                    BoardBuddyOutlinedButton(
                         enabled = !isBackupBusy,
                         onClick = {
-                            if (isBackupBusy) return@OutlinedButton
+                            if (isBackupBusy) return@BoardBuddyOutlinedButton
                             isBackupBusy = true
                             coroutineScope.launch {
                                 try {
@@ -530,9 +530,9 @@ fun SettingsScreen(
                 )
             },
             confirmButton = {
-                Button(
+                BoardBuddyButton(
                     onClick = {
-                        if (isBackupBusy) return@Button
+                        if (isBackupBusy) return@BoardBuddyButton
                         pendingRestoreTarget = null
                         isBackupBusy = true
                         coroutineScope.launch {
@@ -564,7 +564,7 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingRestoreTarget = null }) {
+                BoardBuddyTextButton(onClick = { pendingRestoreTarget = null }) {
                     Text("Cancel")
                 }
             }

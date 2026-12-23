@@ -26,10 +26,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.boardbuddy.ui.components.BoardBuddyIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.boardbuddy.ui.components.BoardBuddyOutlinedButton
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -324,7 +324,7 @@ fun WhiteboardScreen(
                         onClick = onRedo
                     )
 
-                    OutlinedButton(
+                    BoardBuddyOutlinedButton(
                         onClick = onClear,
                         enabled = state.canClear,
                         shape = RoundedCornerShape(8.dp),
@@ -465,7 +465,7 @@ private fun WhiteboardHistoryButton(
         },
         state = rememberTooltipState()
     ) {
-        IconButton(
+        BoardBuddyIconButton(
             onClick = onClick,
             enabled = enabled,
             modifier = Modifier.sizeIn(minWidth = 40.dp, minHeight = 40.dp),

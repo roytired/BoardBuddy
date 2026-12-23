@@ -1,9 +1,11 @@
 package com.boardbuddy.ui.schedule
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,11 +27,15 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -42,6 +48,9 @@ import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.ui.components.SubjectChipSelector
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyMotion
+import com.boardbuddy.ui.theme.animatePressScaleAsState
+import com.boardbuddy.ui.theme.boardBuddyCardPressScale
 import kotlinx.datetime.LocalDate
 
 internal val SCHEDULE_HOUR_HEIGHT = 64.dp
@@ -84,27 +93,66 @@ internal fun CompactWeekDayStrip(
             val isToday = date == today
             val hasBlocks = !instancesByDate[date].isNullOrEmpty()
             val dayLabel = ScheduleEngine.dayOfWeekShortLabel(ScheduleEngine.isoDayOfWeek(date))
+            val interactionSource = remember { MutableInteractionSource() }
+            val scale by animatePressScaleAsState(
+                interactionSource = interactionSource,
+                pressedScale = 0.96f
+            )
+            val bgColor by animateColorAsState(
+                targetValue = when {
+                    isSelected -> BoardBuddyColors.BrandPrimary
+                    isToday -> BoardBuddyColors.BrandPrimarySoft
+                    else -> BoardBuddyColors.SurfaceCard
+                },
+                animationSpec = BoardBuddyMotion.fastColorSpec(),
+                label = "dayStripBg"
+            )
+            val borderColor by animateColorAsState(
+                targetValue = when {
+                    isSelected -> BoardBuddyColors.BrandPrimary
+                    isToday -> BoardBuddyColors.BrandPrimary.copy(alpha = 0.4f)
+                    else -> BoardBuddyColors.BorderSubtle
+                },
+                animationSpec = BoardBuddyMotion.fastColorSpec(),
+                label = "dayStripBorder"
+            )
+            val labelColor by animateColorAsState(
+                targetValue = when {
+                    isSelected -> BoardBuddyColors.OnBrandPrimary
+                    isToday -> BoardBuddyColors.BrandPrimary
+                    else -> BoardBuddyColors.TextSecondary
+                },
+                animationSpec = BoardBuddyMotion.fastColorSpec(),
+                label = "dayStripLabel"
+            )
+            val numberColor by animateColorAsState(
+                targetValue = when {
+                    isSelected -> BoardBuddyColors.OnBrandPrimary
+                    isToday -> BoardBuddyColors.BrandPrimary
+                    else -> BoardBuddyColors.TextPrimary
+                },
+                animationSpec = BoardBuddyMotion.fastColorSpec(),
+                label = "dayStripNumber"
+            )
 
             Surface(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onSelectDate(date) },
-                shape = RoundedCornerShape(8.dp),
-                color = when {
-                    isSelected -> BoardBuddyColors.BrandPrimary
-                    isToday -> BoardBuddyColors.BrandPrimarySoft
-                    else -> BoardBuddyColors.SurfaceCard
-                },
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = when {
-                        isSelected -> BoardBuddyColors.BrandPrimary
-                        isToday -> BoardBuddyColors.BrandPrimary.copy(alpha = 0.4f)
-                        else -> BoardBuddyColors.BorderSubtle
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
                     }
-                )
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = BoardBuddyMotion.tintOnlyIndication(BoardBuddyColors.IsDark),
+                        onClick = { onSelectDate(date) }
+                    ),
+                shape = RoundedCornerShape(8.dp),
+                color = bgColor,
+                border = BorderStroke(width = 1.dp, color = borderColor)
             ) {
                 Column(
                     modifier = Modifier.padding(vertical = 5.dp, horizontal = 2.dp),
@@ -116,22 +164,14 @@ internal fun CompactWeekDayStrip(
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
-                        color = when {
-                            isSelected -> BoardBuddyColors.OnBrandPrimary
-                            isToday -> BoardBuddyColors.BrandPrimary
-                            else -> BoardBuddyColors.TextSecondary
-                        }
+                        color = labelColor
                     )
                     Text(
                         text = date.day.toString(),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        color = when {
-                            isSelected -> BoardBuddyColors.OnBrandPrimary
-                            isToday -> BoardBuddyColors.BrandPrimary
-                            else -> BoardBuddyColors.TextPrimary
-                        }
+                        color = numberColor
                     )
                     Box(
                         modifier = Modifier
@@ -221,7 +261,12 @@ internal fun ScheduleDayColumn(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(SCHEDULE_HOUR_HEIGHT)
-                        .clickable { onCreateSlot(hour) }
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = BoardBuddyMotion.tintOnlyIndication(BoardBuddyColors.IsDark),
+                            onClick = { onCreateSlot(hour) }
+                        )
                 ) {
                     HorizontalDivider(
                         color = BoardBuddyColors.BorderSubtle.copy(alpha = 0.7f),
@@ -294,11 +339,17 @@ private fun ScheduleGridCard(
         SubjectColorPalette.readableOnSurface(accent, isDark)
     }
     val durationMinutes = inst.endMinute - inst.startMinute
+    val interactionSource = remember { MutableInteractionSource() }
 
     Surface(
         modifier = modifier
+            .boardBuddyCardPressScale(interactionSource)
             .clip(RoundedCornerShape(6.dp))
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = BoardBuddyMotion.tintOnlyIndication(isDark),
+                onClick = onClick
+            ),
         shape = RoundedCornerShape(6.dp),
         color = BoardBuddyColors.SurfaceCard,
         border = BorderStroke(
