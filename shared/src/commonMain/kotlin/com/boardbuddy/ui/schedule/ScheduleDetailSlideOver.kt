@@ -18,16 +18,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import com.boardbuddy.ui.components.BoardBuddyButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.boardbuddy.ui.components.BoardBuddyIconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.boardbuddy.ui.components.BoardBuddyOutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.boardbuddy.ui.components.BoardBuddyTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -166,14 +166,14 @@ fun ScheduleDetailSlideOver(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { showDeleteDialog = true }) {
+                BoardBuddyIconButton(onClick = { showDeleteDialog = true }) {
                     Icon(
                         imageVector = BoardBuddyIcons.Delete,
                         contentDescription = "Delete block",
                         tint = BoardBuddyColors.Danger
                     )
                 }
-                IconButton(onClick = onClose) {
+                BoardBuddyIconButton(onClick = onClose) {
                     Icon(
                         imageVector = BoardBuddyIcons.Close,
                         contentDescription = "Close panel",
@@ -220,7 +220,7 @@ fun ScheduleDetailSlideOver(
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(
+                        BoardBuddyTextButton(
                             onClick = {
                                 onRestoreOccurrence(instance.blockId, instance.originalOccurrenceDate)
                             }
@@ -283,7 +283,7 @@ fun ScheduleDetailSlideOver(
                 Text("Adjust Schedule", style = MaterialTheme.typography.titleMedium)
 
                 if (instance.isRecurring) {
-                    Button(
+                    BoardBuddyButton(
                         onClick = { onEditOccurrence(instance) },
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -301,7 +301,7 @@ fun ScheduleDetailSlideOver(
                         Text("Edit This Occurrence Only", fontWeight = FontWeight.SemiBold)
                     }
 
-                    OutlinedButton(
+                    BoardBuddyOutlinedButton(
                         onClick = { onEditSeries(instance.blockId) },
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -315,7 +315,7 @@ fun ScheduleDetailSlideOver(
                         Text("Edit Whole Weekly Series", fontWeight = FontWeight.SemiBold)
                     }
 
-                    OutlinedButton(
+                    BoardBuddyOutlinedButton(
                         onClick = {
                             onCancelOccurrence(instance.blockId, instance.originalOccurrenceDate)
                         },
@@ -331,7 +331,7 @@ fun ScheduleDetailSlideOver(
                         )
                     }
                 } else {
-                    Button(
+                    BoardBuddyButton(
                         onClick = { onEditSeries(instance.blockId) },
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -361,7 +361,7 @@ fun ScheduleDetailSlideOver(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Class Notes (${attachedNotes.size})", style = MaterialTheme.typography.titleMedium)
-                    OutlinedButton(
+                    BoardBuddyOutlinedButton(
                         onClick = { onAddNote(instance.blockId, instance.subjectId) },
                         shape = RoundedCornerShape(8.dp)
                     ) {

@@ -1,5 +1,12 @@
 package com.boardbuddy.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import com.boardbuddy.data.BoardBuddyRepositories
@@ -22,6 +29,7 @@ import com.boardbuddy.ui.notes.NotesScreen
 import com.boardbuddy.ui.schedule.ScheduleScreen
 import com.boardbuddy.ui.settings.SettingsScreen
 import com.boardbuddy.ui.subjects.SubjectsScreen
+import com.boardbuddy.ui.theme.BoardBuddyMotion
 import com.boardbuddy.ui.today.TodayScreen
 import com.boardbuddy.ui.whiteboard.WhiteboardScreen
 import kotlinx.coroutines.CoroutineScope
@@ -53,7 +61,33 @@ internal fun BoardBuddyWorkspaceContent(
     externalPendingRestoreTarget: Pair<String, String>? = null,
     onConsumeExternalPendingRestoreTarget: () -> Unit = {}
 ) {
-    when (selectedDestination) {
+    AnimatedContent(
+        targetState = selectedDestination,
+        transitionSpec = {
+            (fadeIn(
+                tween(
+                    durationMillis = BoardBuddyMotion.DURATION_SCREEN,
+                    easing = BoardBuddyMotion.EmphasizedDecelerate
+                )
+            ) + slideInVertically(
+                tween(
+                    durationMillis = BoardBuddyMotion.DURATION_SCREEN,
+                    easing = BoardBuddyMotion.EmphasizedDecelerate
+                )
+            ) { (it * 0.012f).toInt().coerceIn(4, 10) })
+                .togetherWith(
+                    fadeOut(
+                        tween(
+                            durationMillis = 110,
+                            easing = BoardBuddyMotion.StandardEasing
+                        )
+                    )
+                )
+                .using(SizeTransform(clip = false))
+        },
+        label = "workspaceDestinationTransition"
+    ) { destination ->
+        when (destination) {
         NavDestination.TODAY -> TodayScreen(
             blocks = workspace.scheduleBlocks,
             overrides = workspace.scheduleOverrides,
@@ -265,6 +299,7 @@ internal fun BoardBuddyWorkspaceContent(
             externalPendingRestoreTarget = externalPendingRestoreTarget,
             onConsumeExternalPendingRestoreTarget = onConsumeExternalPendingRestoreTarget
         )
+        }
     }
 }
 

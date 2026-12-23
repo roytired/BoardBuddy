@@ -1,7 +1,11 @@
 package com.boardbuddy.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +26,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,7 +43,9 @@ import com.boardbuddy.model.NavDestination
 import com.boardbuddy.model.ThemeMode
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyMotion
 import com.boardbuddy.ui.theme.LocalPlatformCapabilities
+import com.boardbuddy.ui.theme.animatePressScaleAsState
 
 private val railPrimaryDestinations by lazy {
     listOf(
@@ -107,11 +118,25 @@ fun BlackboardNavigationRail(
         Spacer(modifier = Modifier.height(16.dp))
 
         // Quick Search Hint Pill
+        val searchInteraction = remember { MutableInteractionSource() }
+        val searchScale by animatePressScaleAsState(
+            interactionSource = searchInteraction,
+            pressedScale = BoardBuddyMotion.BUTTON_PRESSED_SCALE
+        )
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
+                .pointerHoverIcon(PointerIcon.Hand)
+                .graphicsLayer {
+                    scaleX = searchScale
+                    scaleY = searchScale
+                }
                 .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onQuickSearchClick),
+                .clickable(
+                    interactionSource = searchInteraction,
+                    indication = BoardBuddyMotion.railTintOnlyIndication(),
+                    onClick = onQuickSearchClick
+                ),
             color = BoardBuddyColors.RailHover,
             shape = RoundedCornerShape(8.dp)
         ) {
@@ -203,24 +228,61 @@ private fun RailNavItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bgColor = if (selected) BoardBuddyColors.RailActive else Color.Transparent
-    val contentColor = if (selected) BoardBuddyColors.RailTextPrimary else BoardBuddyColors.RailTextMuted
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val scale by animatePressScaleAsState(
+        interactionSource = interactionSource,
+        pressedScale = BoardBuddyMotion.BUTTON_PRESSED_SCALE
+    )
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            selected -> BoardBuddyColors.RailActive
+            isHovered -> BoardBuddyColors.RailHover
+            else -> Color.Transparent
+        },
+        animationSpec = BoardBuddyMotion.fastColorSpec(),
+        label = "railNavBg"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected || isHovered) BoardBuddyColors.RailTextPrimary else BoardBuddyColors.RailTextMuted,
+        animationSpec = BoardBuddyMotion.fastColorSpec(),
+        label = "railNavContent"
+    )
+    val indicatorHeight by animateDpAsState(
+        targetValue = if (selected) 18.dp else 0.dp,
+        animationSpec = BoardBuddyMotion.panelSlideEnterSpec(),
+        label = "railNavIndicatorHeight"
+    )
+    val indicatorColor by animateColorAsState(
+        targetValue = if (selected) BoardBuddyColors.RailAccent else Color.Transparent,
+        animationSpec = BoardBuddyMotion.fastColorSpec(),
+        label = "railNavIndicatorColor"
+    )
 
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .pointerHoverIcon(PointerIcon.Hand)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(8.dp))
             .background(bgColor)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = BoardBuddyMotion.railTintOnlyIndication(),
+                onClick = onClick
+            )
             .padding(vertical = 10.dp, horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
                 .width(3.dp)
-                .height(18.dp)
+                .height(indicatorHeight)
                 .clip(RoundedCornerShape(2.dp))
-                .background(if (selected) BoardBuddyColors.RailAccent else Color.Transparent)
+                .background(indicatorColor)
         )
         Spacer(modifier = Modifier.width(10.dp))
         Icon(

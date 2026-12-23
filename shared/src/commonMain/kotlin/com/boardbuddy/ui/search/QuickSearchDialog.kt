@@ -1,5 +1,7 @@
 package com.boardbuddy.ui.search
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,7 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.boardbuddy.ui.components.BoardBuddyIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -32,12 +34,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -45,6 +49,8 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,7 +68,10 @@ import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyMotion
 import com.boardbuddy.ui.theme.LocalPlatformCapabilities
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Global `Ctrl+K` quick search modal searching across Subjects, Deadlines, Notes, and saved Attachments.
@@ -80,6 +89,36 @@ fun QuickSearchDialog(
     var query by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
     val capabilities = LocalPlatformCapabilities.current
+    val scope = rememberCoroutineScope()
+    var isVisible by remember { mutableStateOf(false) }
+    var isDismissing by remember { mutableStateOf(false) }
+
+    val dialogAlpha by animateFloatAsState(
+        targetValue = if (isVisible) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (isVisible) BoardBuddyMotion.DURATION_DIALOG_ENTER else BoardBuddyMotion.DURATION_DIALOG_EXIT,
+            easing = if (isVisible) BoardBuddyMotion.EmphasizedDecelerate else BoardBuddyMotion.EmphasizedAccelerate
+        ),
+        label = "quickSearchAlpha"
+    )
+    val dialogScale by animateFloatAsState(
+        targetValue = if (isVisible) 1f else 0.96f,
+        animationSpec = tween(
+            durationMillis = if (isVisible) BoardBuddyMotion.DURATION_DIALOG_ENTER else BoardBuddyMotion.DURATION_DIALOG_EXIT,
+            easing = if (isVisible) BoardBuddyMotion.EmphasizedDecelerate else BoardBuddyMotion.EmphasizedAccelerate
+        ),
+        label = "quickSearchScale"
+    )
+
+    fun requestDismiss() {
+        if (isDismissing) return
+        isDismissing = true
+        isVisible = false
+        scope.launch {
+            delay(BoardBuddyMotion.DURATION_DIALOG_EXIT.toLong())
+            onDismiss()
+        }
+    }
 
     val results = remember(query, subjects, assignments, notes, attachments, attachmentLinks) {
         QuickSearchEngine.search(
@@ -93,11 +132,12 @@ fun QuickSearchDialog(
     }
 
     LaunchedEffect(Unit) {
+        isVisible = true
         focusRequester.requestFocus()
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = ::requestDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
@@ -106,11 +146,16 @@ fun QuickSearchDialog(
                 .padding(horizontal = 16.dp, vertical = 24.dp)
                 .widthIn(max = 580.dp)
                 .imePadding()
+                .graphicsLayer {
+                    alpha = dialogAlpha
+                    scaleX = dialogScale
+                    scaleY = dialogScale
+                }
                 .onPreviewKeyEvent { keyEvent ->
                     if (keyEvent.type == KeyEventType.KeyDown &&
                         (keyEvent.key == Key.Escape || (keyEvent.isCtrlPressed && !keyEvent.isAltPressed && keyEvent.key == Key.K))
                     ) {
-                        onDismiss()
+                        requestDismiss()
                         true
                     } else {
                         false
@@ -152,7 +197,7 @@ fun QuickSearchDialog(
                         )
                     )
 
-                    IconButton(onClick = onDismiss) {
+                    BoardBuddyIconButton(onClick = ::requestDismiss) {
                         Icon(
                             imageVector = BoardBuddyIcons.Close,
                             contentDescription = "Close search",
@@ -239,6 +284,7 @@ private fun QuickSearchResultRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .pointerHoverIcon(PointerIcon.Hand)
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -19,7 +19,7 @@ import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.boardbuddy.ui.components.BoardBuddyTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -510,7 +510,7 @@ fun BoardBuddyApp(
                         actionContentColor = MaterialTheme.colorScheme.inversePrimary,
                         action = data.visuals.actionLabel?.let { actionLabel ->
                             {
-                                TextButton(onClick = { data.performAction() }) {
+                                BoardBuddyTextButton(onClick = { data.performAction() }) {
                                     Text(text = actionLabel, color = MaterialTheme.colorScheme.inversePrimary)
                                 }
                             }

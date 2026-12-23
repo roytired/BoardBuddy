@@ -1,5 +1,7 @@
 package com.boardbuddy.ui.attachments
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,16 +24,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import com.boardbuddy.ui.components.BoardBuddyButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.boardbuddy.ui.components.BoardBuddyIconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.boardbuddy.ui.components.BoardBuddyOutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.boardbuddy.ui.components.BoardBuddyTextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -43,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,11 +62,13 @@ import com.boardbuddy.platform.fileDropTarget
 import com.boardbuddy.ui.components.DismissibleStatusBanner
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyMotion
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalPlatformCapabilities
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -155,7 +161,7 @@ fun AttachmentSection(
                 Text("$title (${attachments.size})", style = MaterialTheme.typography.titleMedium)
             }
 
-            OutlinedButton(
+            BoardBuddyOutlinedButton(
                 enabled = !isPickingFiles,
                 onClick = ::launchFilePicker,
                 shape = RoundedCornerShape(8.dp)
@@ -356,7 +362,7 @@ private fun ImageThumbnailCard(
                     )
                 }
 
-                IconButton(
+                BoardBuddyIconButton(
                     onClick = onRemove,
                     modifier = Modifier.size(24.dp)
                 ) {
@@ -425,7 +431,7 @@ private fun DocumentAttachmentRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                TextButton(onClick = onOpen) {
+                BoardBuddyTextButton(onClick = onOpen) {
                     Icon(
                         imageVector = BoardBuddyIcons.OpenExternal,
                         contentDescription = null,
@@ -435,7 +441,7 @@ private fun DocumentAttachmentRow(
                     Text("Open", fontSize = 12.sp)
                 }
                 if (showReveal) {
-                    TextButton(onClick = onReveal) {
+                    BoardBuddyTextButton(onClick = onReveal) {
                         Icon(
                             imageVector = BoardBuddyIcons.FolderOpen,
                             contentDescription = null,
@@ -445,7 +451,7 @@ private fun DocumentAttachmentRow(
                         Text("Reveal", fontSize = 12.sp)
                     }
                 }
-                IconButton(onClick = onRemove) {
+                BoardBuddyIconButton(onClick = onRemove) {
                     Icon(
                         imageVector = BoardBuddyIcons.Delete,
                         contentDescription = "Remove file",
@@ -478,6 +484,41 @@ fun ImageLightboxDialog(
     val isCompact = LocalBoardBuddyWindowSize.current == BoardBuddyWindowSize.COMPACT
     var zoom by remember(attachment.id) { mutableStateOf(1f) }
     var actionError by remember(attachment.id) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    var isVisible by remember { mutableStateOf(false) }
+    var isDismissing by remember { mutableStateOf(false) }
+
+    val dialogAlpha by animateFloatAsState(
+        targetValue = if (isVisible) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (isVisible) BoardBuddyMotion.DURATION_DIALOG_ENTER else BoardBuddyMotion.DURATION_DIALOG_EXIT,
+            easing = if (isVisible) BoardBuddyMotion.EmphasizedDecelerate else BoardBuddyMotion.EmphasizedAccelerate
+        ),
+        label = "lightboxAlpha"
+    )
+    val dialogScale by animateFloatAsState(
+        targetValue = if (isVisible) 1f else 0.96f,
+        animationSpec = tween(
+            durationMillis = if (isVisible) BoardBuddyMotion.DURATION_DIALOG_ENTER else BoardBuddyMotion.DURATION_DIALOG_EXIT,
+            easing = if (isVisible) BoardBuddyMotion.EmphasizedDecelerate else BoardBuddyMotion.EmphasizedAccelerate
+        ),
+        label = "lightboxScale"
+    )
+
+    LaunchedEffect(Unit) {
+        isVisible = true
+    }
+
+    fun requestDismiss() {
+        if (isDismissing) return
+        isDismissing = true
+        isVisible = false
+        scope.launch {
+            delay(BoardBuddyMotion.DURATION_DIALOG_EXIT.toLong())
+            onDismiss()
+        }
+    }
+
     val imageState by produceState<LightboxImageState>(initialValue = LightboxImageState.Loading, path) {
         val loaded = withContext(Dispatchers.IO) {
             PlatformFiles.loadImageBitmapSafely(path)
@@ -486,13 +527,18 @@ fun ImageLightboxDialog(
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = ::requestDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(if (isCompact) 8.dp else 28.dp),
+                .padding(if (isCompact) 8.dp else 28.dp)
+                .graphicsLayer {
+                    alpha = dialogAlpha
+                    scaleX = dialogScale
+                    scaleY = dialogScale
+                },
             shape = RoundedCornerShape(14.dp),
             color = Color(0xFF141619)
         ) {
@@ -516,17 +562,17 @@ fun ImageLightboxDialog(
                     }
                 }
                 val zoomControls: @Composable () -> Unit = {
-                    IconButton(onClick = { zoom = (zoom - 0.25f).coerceAtLeast(0.5f) }) {
+                    BoardBuddyIconButton(onClick = { zoom = (zoom - 0.25f).coerceAtLeast(0.5f) }) {
                         Icon(
                             imageVector = BoardBuddyIcons.ZoomOut,
                             contentDescription = "Zoom out",
                             tint = Color.White
                         )
                     }
-                    TextButton(onClick = { zoom = 1f }) {
+                    BoardBuddyTextButton(onClick = { zoom = 1f }) {
                         Text("100%", color = Color.White)
                     }
-                    IconButton(onClick = { zoom = (zoom + 0.25f).coerceAtMost(3.0f) }) {
+                    BoardBuddyIconButton(onClick = { zoom = (zoom + 0.25f).coerceAtMost(3.0f) }) {
                         Icon(
                             imageVector = BoardBuddyIcons.ZoomIn,
                             contentDescription = "Zoom in",
@@ -535,7 +581,7 @@ fun ImageLightboxDialog(
                     }
                 }
                 val openButton: @Composable (String) -> Unit = { label ->
-                    OutlinedButton(
+                    BoardBuddyOutlinedButton(
                         onClick = {
                             actionError = if (PlatformFiles.openInDefaultApp(path)) null
                             else "Could not open ${attachment.originalName} in your default app. The file may be missing."
@@ -546,7 +592,7 @@ fun ImageLightboxDialog(
                     }
                 }
                 val closeButton: @Composable () -> Unit = {
-                    IconButton(onClick = onDismiss) {
+                    BoardBuddyIconButton(onClick = ::requestDismiss) {
                         Icon(
                             imageVector = BoardBuddyIcons.Close,
                             contentDescription = "Close lightbox",
@@ -599,7 +645,7 @@ fun ImageLightboxDialog(
                             zoomControls()
                             openButton("Open in Default App")
                             if (capabilities.supportsRevealInFileManager) {
-                                OutlinedButton(
+                                BoardBuddyOutlinedButton(
                                     onClick = {
                                         actionError = if (PlatformFiles.revealInExplorer(path)) null
                                         else "Could not reveal ${attachment.originalName} in Explorer. The file may be missing."
@@ -624,7 +670,7 @@ fun ImageLightboxDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(text = msg, color = BoardBuddyColors.OnDanger, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { actionError = null }) {
+                        BoardBuddyTextButton(onClick = { actionError = null }) {
                             Text("Dismiss", color = BoardBuddyColors.OnDanger, fontSize = 12.sp)
                         }
                     }
@@ -683,7 +729,7 @@ fun ImageLightboxDialog(
                                     color = Color.White,
                                     fontSize = 15.sp
                                 )
-                                Button(
+                                BoardBuddyButton(
                                     onClick = {
                                         actionError = if (PlatformFiles.openInDefaultApp(path)) null
                                         else "Could not open ${attachment.originalName} in your default app. The file may be missing."

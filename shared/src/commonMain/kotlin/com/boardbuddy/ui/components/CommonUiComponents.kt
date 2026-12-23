@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,18 +30,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -49,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -63,8 +62,10 @@ import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyMotion
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
+import com.boardbuddy.ui.theme.animatePressScaleAsState
 import kotlinx.datetime.LocalDate
 
 @Composable
@@ -109,7 +110,7 @@ internal fun EmptyWorkspaceCard(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(text = description, style = MaterialTheme.typography.bodyMedium)
                 Spacer(modifier = Modifier.height(20.dp))
-                Button(
+                BoardBuddyButton(
                     onClick = onAction,
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -138,7 +139,7 @@ internal fun SlideOverNotFoundState(
     Box(
         modifier = Modifier.fillMaxSize().padding(24.dp)
     ) {
-        IconButton(
+        BoardBuddyIconButton(
             onClick = onClose,
             modifier = Modifier.align(Alignment.TopEnd)
         ) {
@@ -154,7 +155,7 @@ internal fun SlideOverNotFoundState(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(message, style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(onClick = onClose, shape = RoundedCornerShape(8.dp)) {
+            BoardBuddyOutlinedButton(onClick = onClose, shape = RoundedCornerShape(8.dp)) {
                 Text("Close")
             }
         }
@@ -197,7 +198,7 @@ internal fun ConfirmDeleteDialog(
             )
         },
         confirmButton = {
-            Button(
+            BoardBuddyButton(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = BoardBuddyColors.Danger,
@@ -208,7 +209,7 @@ internal fun ConfirmDeleteDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            BoardBuddyTextButton(onClick = onDismiss) {
                 Text("Cancel")
             }
         }
@@ -244,7 +245,7 @@ internal fun DismissibleStatusBanner(
                 fontSize = fontSize,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = onDismiss) {
+            BoardBuddyTextButton(onClick = onDismiss) {
                 Text("Dismiss", fontSize = dismissFontSize)
             }
         }
@@ -313,14 +314,34 @@ internal fun BoardBuddyFilterChip(
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val isHighlighted = isHovered || isFocused
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isHighlighted = isHovered || isFocused || isPressed
     val isDark = BoardBuddyColors.IsDark
-    val animSpec = tween<Color>(durationMillis = 120)
+    val animSpec = BoardBuddyMotion.fastColorSpec<Color>()
+    val scale by animatePressScaleAsState(
+        interactionSource = interactionSource,
+        pressedScale = BoardBuddyMotion.BUTTON_PRESSED_SCALE
+    )
 
     val unselectedContainerColor by animateColorAsState(
-        targetValue = if (isHighlighted) BoardBuddyColors.SurfaceCard else Color.Transparent,
+        targetValue = when {
+            isPressed -> BoardBuddyColors.BorderSubtle.copy(alpha = if (isDark) 0.35f else 0.45f)
+                .compositeOver(BoardBuddyColors.SurfaceCard)
+            isHighlighted -> BoardBuddyColors.SurfaceCard
+            else -> Color.Transparent
+        },
         animationSpec = animSpec,
         label = "chipContainerColor"
+    )
+    val animatedSelectedContainerColor by animateColorAsState(
+        targetValue = if (isPressed) {
+            (if (isDark) Color.White else Color.Black).copy(alpha = if (isDark) 0.08f else 0.06f)
+                .compositeOver(selectedContainerColor)
+        } else {
+            selectedContainerColor
+        },
+        animationSpec = animSpec,
+        label = "chipSelectedContainerColor"
     )
     val unselectedLabelColor by animateColorAsState(
         targetValue = if (isHighlighted) BoardBuddyColors.TextPrimary else BoardBuddyColors.TextSecondary,
@@ -350,14 +371,19 @@ internal fun BoardBuddyFilterChip(
         selected = selected,
         onClick = onClick,
         label = label,
-        modifier = modifier.pointerHoverIcon(PointerIcon.Hand),
+        modifier = modifier
+            .pointerHoverIcon(PointerIcon.Hand)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
         leadingIcon = leadingIcon,
         interactionSource = interactionSource,
         colors = FilterChipDefaults.filterChipColors(
             containerColor = unselectedContainerColor,
             labelColor = unselectedLabelColor,
             iconColor = unselectedLabelColor,
-            selectedContainerColor = selectedContainerColor,
+            selectedContainerColor = animatedSelectedContainerColor,
             selectedLabelColor = selectedLabelColor,
             selectedLeadingIconColor = selectedLeadingIconColor
         ),
@@ -492,7 +518,7 @@ internal fun SlideOverFormScaffold(
                 modifier = Modifier.weight(1f)
             ) {
                 if (showBackButton) {
-                    IconButton(onClick = onClose) {
+                    BoardBuddyIconButton(onClick = onClose) {
                         Icon(
                             imageVector = BoardBuddyIcons.ArrowBack,
                             contentDescription = backContentDescription
@@ -515,7 +541,7 @@ internal fun SlideOverFormScaffold(
                 }
             }
 
-            IconButton(onClick = onClose) {
+            BoardBuddyIconButton(onClick = onClose) {
                 Icon(
                     imageVector = BoardBuddyIcons.Close,
                     contentDescription = closeContentDescription
@@ -538,11 +564,11 @@ internal fun SlideOverFormScaffold(
         HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
 
         val actionButtons: @Composable () -> Unit = {
-            TextButton(onClick = onClose) {
+            BoardBuddyTextButton(onClick = onClose) {
                 Text("Cancel")
             }
             Spacer(modifier = Modifier.width(10.dp))
-            Button(
+            BoardBuddyButton(
                 enabled = saveEnabled,
                 onClick = onSave,
                 shape = RoundedCornerShape(8.dp),

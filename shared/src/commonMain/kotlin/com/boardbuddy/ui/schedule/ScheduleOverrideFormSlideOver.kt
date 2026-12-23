@@ -8,7 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.boardbuddy.ui.components.BoardBuddyTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -138,10 +138,10 @@ fun ScheduleOverrideFormSlideOver(
         saveEnabled = !isBusy,
         footerLeadingContent = if (instance.isOverridden) {
             {
-                TextButton(
+                BoardBuddyTextButton(
                     enabled = !isBusy,
                     onClick = {
-                        if (isBusy) return@TextButton
+                        if (isBusy) return@BoardBuddyTextButton
                         isReverting = true
                         coroutineScope.launch {
                             try {

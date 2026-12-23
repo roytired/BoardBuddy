@@ -1,8 +1,12 @@
 package com.boardbuddy.ui.notes
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,12 +29,12 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import com.boardbuddy.ui.components.BoardBuddyButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.boardbuddy.ui.components.BoardBuddyOutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -63,8 +67,10 @@ import com.boardbuddy.ui.components.SubjectChipSelector
 import com.boardbuddy.ui.components.enumOrdinalSaver
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyMotion
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
+import com.boardbuddy.ui.theme.boardBuddyCardPressScale
 
 private enum class NoteScopeFilter(val label: String) {
     ALL("All Notes"),
@@ -193,7 +199,7 @@ fun NotesScreen(
             )
         }
         val primaryAction: @Composable () -> Unit = {
-            Button(
+            BoardBuddyButton(
                 onClick = { onCreateNote(effectiveSubjectId) },
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -314,7 +320,7 @@ fun NotesScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("No matching notes", style = MaterialTheme.typography.titleMedium)
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
+                        BoardBuddyOutlinedButton(
                             onClick = {
                                 searchQuery = ""
                                 scopeFilter = NoteScopeFilter.ALL
@@ -349,7 +355,12 @@ fun NotesScreen(
                             subject = subject,
                             contextLabel = contextBadge,
                             attachmentCount = noteAttachmentCountById[note.id] ?: 0,
-                            onClick = { onOpenNote(note.id) }
+                            onClick = { onOpenNote(note.id) },
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = BoardBuddyMotion.itemFadeInSpec(),
+                                placementSpec = BoardBuddyMotion.itemPlacementSpec(),
+                                fadeOutSpec = BoardBuddyMotion.itemFadeOutSpec()
+                            )
                         )
                     }
                 }
@@ -378,15 +389,32 @@ fun NoteSummaryCard(
     val (checked, total) = remember(note.contentMarkdown) {
         MarkdownEngine.checklistProgress(note.contentMarkdown)
     }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val borderColor by animateColorAsState(
+        targetValue = if (isHovered || isFocused) {
+            accent.copy(alpha = if (BoardBuddyColors.IsDark) 0.55f else 0.45f)
+        } else {
+            BoardBuddyColors.BorderSubtle
+        },
+        animationSpec = BoardBuddyMotion.fastColorSpec(),
+        label = "noteCardBorder"
+    )
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .boardBuddyCardPressScale(interactionSource)
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = BoardBuddyMotion.tintOnlyIndication(BoardBuddyColors.IsDark),
+                onClick = onClick
+            ),
         shape = RoundedCornerShape(10.dp),
         color = BoardBuddyColors.SurfaceCard,
-        border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle),
+        border = BorderStroke(1.dp, borderColor),
         shadowElevation = 1.dp
     ) {
         Row(

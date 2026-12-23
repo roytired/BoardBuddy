@@ -1,8 +1,12 @@
 package com.boardbuddy.ui.subjects
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,12 +29,12 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import com.boardbuddy.ui.components.BoardBuddyButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.boardbuddy.ui.components.BoardBuddyOutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -54,8 +58,10 @@ import com.boardbuddy.model.SubjectWithStats
 import com.boardbuddy.ui.components.EmptyWorkspaceCard
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyMotion
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
+import com.boardbuddy.ui.theme.boardBuddyCardPressScale
 
 /**
  * Blackboard Ultra-inspired Subjects workspace with course cards, live search filter,
@@ -145,7 +151,7 @@ fun SubjectsScreen(
             )
         }
         val primaryAction: @Composable () -> Unit = {
-            Button(
+            BoardBuddyButton(
                 onClick = onCreateSubject,
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -245,7 +251,12 @@ fun SubjectsScreen(
                     ) { item ->
                         SubjectCard(
                             item = item,
-                            onClick = { onOpenSubject(item.subject.id) }
+                            onClick = { onOpenSubject(item.subject.id) },
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = BoardBuddyMotion.itemFadeInSpec(),
+                                placementSpec = BoardBuddyMotion.itemPlacementSpec(),
+                                fadeOutSpec = BoardBuddyMotion.itemFadeOutSpec()
+                            )
                         )
                     }
                 }
@@ -257,19 +268,37 @@ fun SubjectsScreen(
 @Composable
 private fun SubjectCard(
     item: SubjectWithStats,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val subject = item.subject
     val accentColor = SubjectColorPalette.parseHexColor(subject.colorHex)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val borderColor by animateColorAsState(
+        targetValue = if (isHovered || isFocused) {
+            accentColor.copy(alpha = if (BoardBuddyColors.IsDark) 0.55f else 0.45f)
+        } else {
+            BoardBuddyColors.BorderSubtle
+        },
+        animationSpec = BoardBuddyMotion.fastColorSpec(),
+        label = "subjectCardBorder"
+    )
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .boardBuddyCardPressScale(interactionSource)
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = BoardBuddyMotion.tintOnlyIndication(BoardBuddyColors.IsDark),
+                onClick = onClick
+            ),
         shape = RoundedCornerShape(10.dp),
         color = BoardBuddyColors.SurfaceCard,
-        border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle),
+        border = BorderStroke(1.dp, borderColor),
         shadowElevation = 1.dp
     ) {
         Row(
@@ -411,7 +440,7 @@ private fun NoMatchingSubjectsState(
                 style = MaterialTheme.typography.titleMedium
             )
             Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(onClick = onClearFilter) {
+            BoardBuddyOutlinedButton(onClick = onClearFilter) {
                 Text("Clear Filter")
             }
         }

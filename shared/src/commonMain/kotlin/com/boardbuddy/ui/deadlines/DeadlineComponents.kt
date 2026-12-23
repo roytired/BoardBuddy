@@ -1,9 +1,13 @@
 package com.boardbuddy.ui.deadlines
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +27,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -42,12 +51,16 @@ import com.boardbuddy.model.Subject
 import com.boardbuddy.model.SubjectColorPalette
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyMotion
+import com.boardbuddy.ui.theme.animatePressScaleAsState
+import com.boardbuddy.ui.theme.boardBuddyCardPressScale
 import kotlinx.datetime.LocalDate
 
 @Composable
 internal fun BucketSectionHeader(
     bucket: DeadlineBucket,
-    count: Int
+    count: Int,
+    modifier: Modifier = Modifier
 ) {
     val accent = when (bucket) {
         DeadlineBucket.OVERDUE -> BoardBuddyColors.Danger
@@ -56,7 +69,7 @@ internal fun BucketSectionHeader(
         DeadlineBucket.COMPLETED -> BoardBuddyColors.Success
     }
     Row(
-        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+        modifier = modifier.padding(top = 4.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -92,21 +105,56 @@ fun AssignmentRowCard(
     val bucket = AssignmentEngine.classifyBucket(assignment, today, currentMinute)
     val accentColor = subject?.let { SubjectColorPalette.parseHexColor(it.colorHex) }
         ?: BoardBuddyColors.AttachmentTag
+    val cardInteraction = remember { MutableInteractionSource() }
+    val isCardHovered by cardInteraction.collectIsHoveredAsState()
+    val isCardFocused by cardInteraction.collectIsFocusedAsState()
+    val baseBorder = if (bucket == DeadlineBucket.OVERDUE) {
+        BoardBuddyColors.Danger.copy(alpha = 0.35f)
+    } else {
+        BoardBuddyColors.BorderSubtle
+    }
+    val hoverBorder = if (bucket == DeadlineBucket.OVERDUE) {
+        BoardBuddyColors.Danger.copy(alpha = 0.6f)
+    } else {
+        accentColor.copy(alpha = if (BoardBuddyColors.IsDark) 0.55f else 0.45f)
+    }
+    val cardBorderColor by animateColorAsState(
+        targetValue = if (isCardHovered || isCardFocused) hoverBorder else baseBorder,
+        animationSpec = BoardBuddyMotion.fastColorSpec(),
+        label = "assignmentCardBorder"
+    )
+
+    val checkboxInteraction = remember { MutableInteractionSource() }
+    val checkboxScale by animatePressScaleAsState(
+        interactionSource = checkboxInteraction,
+        pressedScale = 0.92f
+    )
+    val checkboxBg by animateColorAsState(
+        targetValue = if (isDone) BoardBuddyColors.Success else Color.Transparent,
+        animationSpec = BoardBuddyMotion.fastColorSpec(),
+        label = "assignmentCheckBg"
+    )
+    val checkboxBorder by animateColorAsState(
+        targetValue = if (isDone) BoardBuddyColors.Success else BoardBuddyColors.BorderStrong,
+        animationSpec = BoardBuddyMotion.fastColorSpec(),
+        label = "assignmentCheckBorder"
+    )
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .boardBuddyCardPressScale(cardInteraction)
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = cardInteraction,
+                indication = BoardBuddyMotion.tintOnlyIndication(BoardBuddyColors.IsDark),
+                onClick = onClick
+            ),
         shape = RoundedCornerShape(10.dp),
         color = BoardBuddyColors.SurfaceCard,
         border = BorderStroke(
             width = 1.dp,
-            color = if (bucket == DeadlineBucket.OVERDUE) {
-                BoardBuddyColors.Danger.copy(alpha = 0.35f)
-            } else {
-                BoardBuddyColors.BorderSubtle
-            }
+            color = cardBorderColor
         ),
         shadowElevation = 1.dp
     ) {
@@ -134,20 +182,28 @@ fun AssignmentRowCard(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .graphicsLayer {
+                            scaleX = checkboxScale
+                            scaleY = checkboxScale
+                        }
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable(role = Role.Checkbox, onClick = onToggleDone),
+                        .clickable(
+                            interactionSource = checkboxInteraction,
+                            indication = BoardBuddyMotion.tintOnlyIndication(BoardBuddyColors.IsDark),
+                            role = Role.Checkbox,
+                            onClick = onToggleDone
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
                         modifier = Modifier
                             .size(22.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(
-                                if (isDone) BoardBuddyColors.Success else Color.Transparent
-                            )
+                            .background(checkboxBg)
                             .border(
                                 width = 1.8.dp,
-                                color = if (isDone) BoardBuddyColors.Success else BoardBuddyColors.BorderStrong,
+                                color = checkboxBorder,
                                 shape = RoundedCornerShape(6.dp)
                             ),
                         contentAlignment = Alignment.Center

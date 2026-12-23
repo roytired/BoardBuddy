@@ -20,9 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.boardbuddy.ui.components.BoardBuddyIconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.boardbuddy.ui.components.BoardBuddyOutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -120,7 +120,7 @@ fun AssignmentDetailSlideOver(
                 modifier = Modifier.weight(1f)
             ) {
                 if (isStackedLayer) {
-                    IconButton(onClick = onClose) {
+                    BoardBuddyIconButton(onClick = onClose) {
                         Icon(
                             imageVector = BoardBuddyIcons.ArrowBack,
                             contentDescription = "Back"
@@ -162,7 +162,7 @@ fun AssignmentDetailSlideOver(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                OutlinedButton(
+                BoardBuddyOutlinedButton(
                     onClick = { onEdit(assignment.id) },
                     shape = RoundedCornerShape(8.dp)
                 ) {
@@ -177,7 +177,7 @@ fun AssignmentDetailSlideOver(
                     }
                 }
 
-                IconButton(onClick = { showDeleteDialog = true }) {
+                BoardBuddyIconButton(onClick = { showDeleteDialog = true }) {
                     Icon(
                         imageVector = BoardBuddyIcons.Delete,
                         contentDescription = "Delete assignment",
@@ -185,7 +185,7 @@ fun AssignmentDetailSlideOver(
                     )
                 }
 
-                IconButton(onClick = onClose) {
+                BoardBuddyIconButton(onClick = onClose) {
                     Icon(
                         imageVector = BoardBuddyIcons.Close,
                         contentDescription = "Close panel",
@@ -296,7 +296,7 @@ fun AssignmentDetailSlideOver(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Attached Notes (${attachedNotes.size})", style = MaterialTheme.typography.titleMedium)
-                    OutlinedButton(
+                    BoardBuddyOutlinedButton(
                         onClick = { onAddNote(assignment.id, assignment.subjectId) },
                         shape = RoundedCornerShape(8.dp)
                     ) {

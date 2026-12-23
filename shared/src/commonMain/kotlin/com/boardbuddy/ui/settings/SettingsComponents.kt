@@ -19,12 +19,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import com.boardbuddy.ui.components.BoardBuddyButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.boardbuddy.ui.components.BoardBuddyOutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -113,7 +113,7 @@ internal fun AndroidNotificationStatusRow(
 
     val actionButton: @Composable () -> Unit = {
         if (status == NotificationPermissionStatus.NEEDS_PERMISSION) {
-            Button(
+            BoardBuddyButton(
                 onClick = onRequestPermission,
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -124,7 +124,7 @@ internal fun AndroidNotificationStatusRow(
                 Text(buttonLabel)
             }
         } else {
-            OutlinedButton(
+            BoardBuddyOutlinedButton(
                 onClick = onOpenSettings,
                 shape = RoundedCornerShape(8.dp)
             ) {

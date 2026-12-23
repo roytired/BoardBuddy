@@ -1,6 +1,9 @@
 package com.boardbuddy.ui.navigation
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -24,13 +27,19 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyMotion
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
 import com.boardbuddy.ui.theme.resolveWindowSize
 
@@ -62,6 +71,7 @@ fun <T> SlideOverHost(
             workspaceWidth = workspaceWidth,
             scrimAlpha = 0.36f,
             allowScrimDismiss = layer1 == null,
+            isCoveredByUpperLayer = layer1 != null && windowSize != BoardBuddyWindowSize.COMPACT,
             maxWidthDp = 680.dp,
             mediumFraction = 0.88f,
             expandedFraction = 0.78f,
@@ -77,6 +87,7 @@ fun <T> SlideOverHost(
             workspaceWidth = workspaceWidth,
             scrimAlpha = 0.28f,
             allowScrimDismiss = true,
+            isCoveredByUpperLayer = false,
             maxWidthDp = 540.dp,
             mediumFraction = 0.82f,
             expandedFraction = 0.66f,
@@ -95,6 +106,7 @@ private fun <T> BoxScope.SlideOverLayer(
     workspaceWidth: Dp,
     scrimAlpha: Float,
     allowScrimDismiss: Boolean,
+    isCoveredByUpperLayer: Boolean,
     maxWidthDp: Dp,
     mediumFraction: Float,
     expandedFraction: Float,
@@ -102,10 +114,35 @@ private fun <T> BoxScope.SlideOverLayer(
     onDismissTop: () -> Unit,
     panelContent: @Composable (layer: T, depthIndex: Int) -> Unit
 ) {
+    var displayedLayer by remember { mutableStateOf(layer) }
+    if (layer != null) {
+        displayedLayer = layer
+    }
+
+    val visibleState = remember { MutableTransitionState(layer != null) }
+    visibleState.targetState = layer != null
+
+    LaunchedEffect(visibleState.isIdle, visibleState.currentState) {
+        if (visibleState.isIdle && !visibleState.currentState) {
+            displayedLayer = null
+        }
+    }
+
+    val depthScale by animateFloatAsState(
+        targetValue = if (isCoveredByUpperLayer) 0.985f else 1f,
+        animationSpec = BoardBuddyMotion.panelSlideEnterSpec(),
+        label = "slideOverDepthScale"
+    )
+    val depthShiftX by animateDpAsState(
+        targetValue = if (isCoveredByUpperLayer) (-14).dp else 0.dp,
+        animationSpec = BoardBuddyMotion.panelSlideEnterSpec(),
+        label = "slideOverDepthShift"
+    )
+
     AnimatedVisibility(
-        visible = layer != null,
-        enter = fadeIn(tween(180)),
-        exit = fadeOut(tween(160))
+        visibleState = visibleState,
+        enter = fadeIn(tween(220, easing = BoardBuddyMotion.EmphasizedDecelerate)),
+        exit = fadeOut(tween(180, easing = BoardBuddyMotion.EmphasizedAccelerate))
     ) {
         Box(
             modifier = Modifier
@@ -115,19 +152,21 @@ private fun <T> BoxScope.SlideOverLayer(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {
-                        if (allowScrimDismiss) onDismissTop()
+                        if (allowScrimDismiss && layer != null) onDismissTop()
                     }
                 )
         )
     }
 
     AnimatedVisibility(
-        visible = layer != null,
+        visibleState = visibleState,
         modifier = Modifier.align(Alignment.CenterEnd),
-        enter = slideInHorizontally(tween(220)) { it },
-        exit = slideOutHorizontally(tween(180)) { it }
+        enter = slideInHorizontally(BoardBuddyMotion.panelSlideEnterSpec()) { it } +
+            fadeIn(tween(140, easing = BoardBuddyMotion.EmphasizedDecelerate)),
+        exit = slideOutHorizontally(BoardBuddyMotion.panelSlideExitSpec()) { it } +
+            fadeOut(tween(140, easing = BoardBuddyMotion.EmphasizedAccelerate))
     ) {
-        if (layer != null) {
+        displayedLayer?.let { activeLayer ->
             val panelModifier = when (windowSize) {
                 BoardBuddyWindowSize.COMPACT -> Modifier.fillMaxSize()
                 BoardBuddyWindowSize.MEDIUM -> Modifier
@@ -144,7 +183,11 @@ private fun <T> BoxScope.SlideOverLayer(
             }
 
             Surface(
-                modifier = panelModifier,
+                modifier = panelModifier.graphicsLayer {
+                    scaleX = depthScale
+                    scaleY = depthScale
+                    translationX = depthShiftX.toPx()
+                },
                 shape = panelShape,
                 color = BoardBuddyColors.SurfaceCard,
                 shadowElevation = if (windowSize == BoardBuddyWindowSize.COMPACT) 0.dp else elevation
@@ -155,8 +198,8 @@ private fun <T> BoxScope.SlideOverLayer(
                         .windowInsetsPadding(WindowInsets.statusBars)
                         .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 ) {
-                    key(layer) {
-                        panelContent(layer, depthIndex)
+                    key(activeLayer) {
+                        panelContent(activeLayer, depthIndex)
                     }
                 }
             }

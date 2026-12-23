@@ -21,11 +21,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import com.boardbuddy.ui.components.BoardBuddyButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.boardbuddy.ui.components.BoardBuddyOutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -58,6 +58,7 @@ import com.boardbuddy.ui.components.enumOrdinalSaver
 import com.boardbuddy.ui.components.nullableEnumOrdinalSaver
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyMotion
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 import kotlinx.datetime.LocalDate
@@ -218,7 +219,7 @@ fun DeadlinesScreen(
             )
         }
         val primaryAction: @Composable () -> Unit = {
-            Button(
+            BoardBuddyButton(
                 onClick = {
                     val preselect = effectiveSubjectFilter?.takeIf { it.isNotEmpty() }
                     onCreateAssignment(preselect)
@@ -393,7 +394,7 @@ fun DeadlinesScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("No matching deadlines", style = MaterialTheme.typography.titleMedium)
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
+                        BoardBuddyOutlinedButton(
                             onClick = {
                                 searchQuery = ""
                                 timeFilter = DeadlineTimeFilter.ALL
@@ -425,7 +426,12 @@ fun DeadlinesScreen(
                             item(key = "header_${bucket.name}") {
                                 BucketSectionHeader(
                                     bucket = bucket,
-                                    count = bucketItems.size
+                                    count = bucketItems.size,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = BoardBuddyMotion.itemFadeInSpec(),
+                                        placementSpec = BoardBuddyMotion.itemPlacementSpec(),
+                                        fadeOutSpec = BoardBuddyMotion.itemFadeOutSpec()
+                                    )
                                 )
                             }
                             items(
@@ -439,11 +445,24 @@ fun DeadlinesScreen(
                                     today = today,
                                     currentMinute = currentMinute,
                                     onClick = { onOpenAssignment(assignment.id) },
-                                    onToggleDone = { onToggleDone(assignment) }
+                                    onToggleDone = { onToggleDone(assignment) },
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = BoardBuddyMotion.itemFadeInSpec(),
+                                        placementSpec = BoardBuddyMotion.itemPlacementSpec(),
+                                        fadeOutSpec = BoardBuddyMotion.itemFadeOutSpec()
+                                    )
                                 )
                             }
                             item(key = "spacer_${bucket.name}") {
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(
+                                    modifier = Modifier
+                                        .height(6.dp)
+                                        .animateItem(
+                                            fadeInSpec = BoardBuddyMotion.itemFadeInSpec(),
+                                            placementSpec = BoardBuddyMotion.itemPlacementSpec(),
+                                            fadeOutSpec = BoardBuddyMotion.itemFadeOutSpec()
+                                        )
+                                )
                             }
                         }
                     }

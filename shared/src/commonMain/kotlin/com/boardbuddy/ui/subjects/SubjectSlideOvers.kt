@@ -1,9 +1,19 @@
 package com.boardbuddy.ui.subjects
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,13 +29,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import com.boardbuddy.ui.components.BoardBuddyButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.boardbuddy.ui.components.BoardBuddyIconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.boardbuddy.ui.components.BoardBuddyOutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +47,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,8 +73,10 @@ import com.boardbuddy.ui.deadlines.AssignmentRowCard
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.notes.NoteSummaryCard
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyMotion
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
+import com.boardbuddy.ui.theme.animatePressScaleAsState
 import kotlinx.datetime.LocalDate
 
 private enum class SubjectDetailTab(val label: String) {
@@ -157,7 +172,7 @@ fun SubjectDetailSlideOver(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                OutlinedButton(
+                BoardBuddyOutlinedButton(
                     onClick = { onEdit(subject.id) },
                     shape = RoundedCornerShape(8.dp)
                 ) {
@@ -172,7 +187,7 @@ fun SubjectDetailSlideOver(
                     }
                 }
 
-                IconButton(onClick = { showDeleteDialog = true }) {
+                BoardBuddyIconButton(onClick = { showDeleteDialog = true }) {
                     Icon(
                         imageVector = BoardBuddyIcons.Delete,
                         contentDescription = "Delete subject",
@@ -180,7 +195,7 @@ fun SubjectDetailSlideOver(
                     )
                 }
 
-                IconButton(onClick = onClose) {
+                BoardBuddyIconButton(onClick = onClose) {
                     Icon(
                         imageVector = BoardBuddyIcons.Close,
                         contentDescription = "Close panel",
@@ -200,16 +215,40 @@ fun SubjectDetailSlideOver(
         ) {
             SubjectDetailTab.entries.forEach { tab ->
                 val isSelected = selectedTab == tab
+                val tabInteraction = remember { MutableInteractionSource() }
+                val tabScale by animatePressScaleAsState(
+                    interactionSource = tabInteraction,
+                    pressedScale = BoardBuddyMotion.BUTTON_PRESSED_SCALE
+                )
+                val tabBg by animateColorAsState(
+                    targetValue = if (isSelected) BoardBuddyColors.BrandPrimarySoft else Color.Transparent,
+                    animationSpec = BoardBuddyMotion.fastColorSpec(),
+                    label = "subjectTabBg"
+                )
+                val tabTextColor by animateColorAsState(
+                    targetValue = if (isSelected) BoardBuddyColors.BrandPrimary else BoardBuddyColors.TextSecondary,
+                    animationSpec = BoardBuddyMotion.fastColorSpec(),
+                    label = "subjectTabText"
+                )
                 Surface(
                     modifier = Modifier
                         .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
-                        .clickable { selectedTab = tab },
-                    color = if (isSelected) BoardBuddyColors.BrandPrimarySoft else Color.Transparent,
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .graphicsLayer {
+                            scaleX = tabScale
+                            scaleY = tabScale
+                        }
+                        .clickable(
+                            interactionSource = tabInteraction,
+                            indication = BoardBuddyMotion.tintOnlyIndication(BoardBuddyColors.IsDark),
+                            onClick = { selectedTab = tab }
+                        ),
+                    color = tabBg,
                     shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
                 ) {
                     Text(
                         text = tab.label,
-                        color = if (isSelected) BoardBuddyColors.BrandPrimary else BoardBuddyColors.TextSecondary,
+                        color = tabTextColor,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         fontSize = 13.sp,
                         maxLines = 1,
@@ -226,41 +265,62 @@ fun SubjectDetailSlideOver(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(hPad),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .padding(hPad)
         ) {
-            when (selectedTab) {
-                SubjectDetailTab.OVERVIEW -> SubjectOverviewTab(subjectWithStats, accentColor)
-                SubjectDetailTab.SCHEDULE -> SubjectScheduleTab(
-                    subjectCode = subject.code,
-                    blocks = blocksForSubject,
-                    onAddBlock = { onAddScheduleBlock(subject.id) },
-                    onEditBlock = onEditScheduleBlock
-                )
-                SubjectDetailTab.DEADLINES -> SubjectDeadlinesTab(
-                    subject = subject,
-                    assignments = assignmentsForSubject,
-                    today = today,
-                    currentMinute = currentMinute,
-                    onAddAssignment = { onAddAssignment(subject.id) },
-                    onOpenAssignment = onOpenAssignment,
-                    onToggleDone = onToggleAssignmentDone
-                )
-                SubjectDetailTab.NOTES -> SubjectNotesTab(
-                    subject = subject,
-                    notes = notesForSubject,
-                    noteAttachmentCountById = noteAttachmentCountById,
-                    onAddNote = { onAddNote(subject.id) },
-                    onOpenNote = onOpenNote
-                )
-                SubjectDetailTab.FILES -> SubjectFilesTab(
-                    subject = subject,
-                    attachments = attachmentsForSubject,
-                    resolveAttachmentPath = resolveAttachmentPath,
-                    onImportPaths = { paths -> onImportFilesForSubject(subject.id, paths) },
-                    onOpenLightbox = onOpenLightbox,
-                    onRemoveAttachment = { att -> onRemoveAttachmentFromSubject(subject.id, att) }
-                )
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    val direction = targetState.ordinal.compareTo(initialState.ordinal)
+                    val enterOffset = if (direction >= 0) 24 else -24
+                    val exitOffset = -enterOffset / 2
+                    (fadeIn(tween(150, easing = BoardBuddyMotion.EmphasizedDecelerate)) +
+                        slideInHorizontally(tween(150, easing = BoardBuddyMotion.EmphasizedDecelerate)) { enterOffset })
+                        .togetherWith(
+                            fadeOut(tween(100, easing = BoardBuddyMotion.StandardEasing)) +
+                                slideOutHorizontally(tween(100, easing = BoardBuddyMotion.StandardEasing)) { exitOffset }
+                        )
+                        .using(SizeTransform(clip = false))
+                },
+                label = "subjectDetailTabContent"
+            ) { tab ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    when (tab) {
+                        SubjectDetailTab.OVERVIEW -> SubjectOverviewTab(subjectWithStats, accentColor)
+                        SubjectDetailTab.SCHEDULE -> SubjectScheduleTab(
+                            subjectCode = subject.code,
+                            blocks = blocksForSubject,
+                            onAddBlock = { onAddScheduleBlock(subject.id) },
+                            onEditBlock = onEditScheduleBlock
+                        )
+                        SubjectDetailTab.DEADLINES -> SubjectDeadlinesTab(
+                            subject = subject,
+                            assignments = assignmentsForSubject,
+                            today = today,
+                            currentMinute = currentMinute,
+                            onAddAssignment = { onAddAssignment(subject.id) },
+                            onOpenAssignment = onOpenAssignment,
+                            onToggleDone = onToggleAssignmentDone
+                        )
+                        SubjectDetailTab.NOTES -> SubjectNotesTab(
+                            subject = subject,
+                            notes = notesForSubject,
+                            noteAttachmentCountById = noteAttachmentCountById,
+                            onAddNote = { onAddNote(subject.id) },
+                            onOpenNote = onOpenNote
+                        )
+                        SubjectDetailTab.FILES -> SubjectFilesTab(
+                            subject = subject,
+                            attachments = attachmentsForSubject,
+                            resolveAttachmentPath = resolveAttachmentPath,
+                            onImportPaths = { paths -> onImportFilesForSubject(subject.id, paths) },
+                            onOpenLightbox = onOpenLightbox,
+                            onRemoveAttachment = { att -> onRemoveAttachmentFromSubject(subject.id, att) }
+                        )
+                    }
+                }
             }
         }
     }
@@ -404,7 +464,7 @@ private fun SubjectTabHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium)
-        Button(
+        BoardBuddyButton(
             onClick = onAction,
             shape = RoundedCornerShape(8.dp),
             colors = ButtonDefaults.buttonColors(

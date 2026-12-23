@@ -1,5 +1,12 @@
 package com.boardbuddy.ui.notes
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -20,17 +27,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import com.boardbuddy.ui.components.BoardBuddyButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.boardbuddy.ui.components.BoardBuddyIconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.boardbuddy.ui.components.BoardBuddyOutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.boardbuddy.ui.components.BoardBuddyTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +70,7 @@ import com.boardbuddy.ui.components.ConfirmDeleteDialog
 import com.boardbuddy.ui.components.SubjectChipSelector
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyMotion
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
 import kotlinx.coroutines.launch
@@ -169,7 +177,7 @@ fun NoteEditorSlideOver(
                 modifier = titleModifier
             ) {
                 if (isStackedLayer) {
-                    IconButton(onClick = onClose) {
+                    BoardBuddyIconButton(onClick = onClose) {
                         Icon(
                             imageVector = BoardBuddyIcons.ArrowBack,
                             contentDescription = "Back"
@@ -226,7 +234,7 @@ fun NoteEditorSlideOver(
         }
         val headerEndActions: @Composable () -> Unit = {
             if (existingNote != null) {
-                IconButton(onClick = { showDeleteDialog = true }) {
+                BoardBuddyIconButton(onClick = { showDeleteDialog = true }) {
                     Icon(
                         imageVector = BoardBuddyIcons.Delete,
                         contentDescription = "Delete note",
@@ -235,7 +243,7 @@ fun NoteEditorSlideOver(
                 }
             }
 
-            IconButton(onClick = onClose) {
+            BoardBuddyIconButton(onClick = onClose) {
                 Icon(
                     imageVector = BoardBuddyIcons.Close,
                     contentDescription = "Close panel",
@@ -330,103 +338,119 @@ fun NoteEditorSlideOver(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            if (!isPreviewMode) {
-                // Lightweight Markdown Toolbar (Guardrail #2)
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = BoardBuddyColors.SurfaceMuted,
-                    border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    val toolbarButtons: @Composable () -> Unit = {
-                        MarkdownToolbarAction.entries.forEach { action ->
-                            OutlinedButton(
-                                onClick = {
-                                    val (updated, newCursor) = MarkdownEngine.insertSyntax(
-                                        text = contentField.text,
-                                        selectionStart = contentField.selection.start,
-                                        selectionEnd = contentField.selection.end,
-                                        action = action
-                                    )
-                                    contentField = TextFieldValue(
-                                        text = updated,
-                                        selection = TextRange(newCursor)
-                                    )
-                                    revalidateIfNeeded(currentDraft().copy(contentMarkdown = updated))
-                                },
-                                shape = RoundedCornerShape(6.dp),
-                                modifier = if (isCompact) Modifier.heightIn(min = 40.dp) else Modifier
-                            ) {
-                                Text(action.label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            AnimatedContent(
+                targetState = isPreviewMode,
+                transitionSpec = {
+                    (fadeIn(tween(160, easing = BoardBuddyMotion.EmphasizedDecelerate)) +
+                        slideInVertically(tween(160, easing = BoardBuddyMotion.EmphasizedDecelerate)) { 10 })
+                        .togetherWith(fadeOut(tween(100, easing = BoardBuddyMotion.StandardEasing)))
+                        .using(SizeTransform(clip = false))
+                },
+                label = "noteEditorModeTransition"
+            ) { preview ->
+                if (!preview) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        // Lightweight Markdown Toolbar (Guardrail #2)
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = BoardBuddyColors.SurfaceMuted,
+                            border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            val toolbarButtons: @Composable () -> Unit = {
+                                MarkdownToolbarAction.entries.forEach { action ->
+                                    BoardBuddyOutlinedButton(
+                                        onClick = {
+                                            val (updated, newCursor) = MarkdownEngine.insertSyntax(
+                                                text = contentField.text,
+                                                selectionStart = contentField.selection.start,
+                                                selectionEnd = contentField.selection.end,
+                                                action = action
+                                            )
+                                            contentField = TextFieldValue(
+                                                text = updated,
+                                                selection = TextRange(newCursor)
+                                            )
+                                            revalidateIfNeeded(currentDraft().copy(contentMarkdown = updated))
+                                        },
+                                        shape = RoundedCornerShape(6.dp),
+                                        modifier = if (isCompact) Modifier.heightIn(min = 40.dp) else Modifier
+                                    ) {
+                                        Text(action.label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                    }
+                                }
                             }
-                        }
-                    }
-                    if (isCompact) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            toolbarButtons()
-                        }
-                    } else {
-                        FlowRow(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            toolbarButtons()
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = contentField,
-                    onValueChange = {
-                        contentField = it
-                        revalidateIfNeeded(currentDraft().copy(contentMarkdown = it.text))
-                    },
-                    label = { Text("Markdown Content") },
-                    placeholder = {
-                        Text("# Lecture Notes\n- Key takeaway\n- [ ] Review Chapter 4")
-                    },
-                    minLines = if (isCompact) 6 else 9,
-                    maxLines = 18,
-                    isError = errors.contentError != null,
-                    supportingText = errors.contentError?.let { msg -> { Text(msg) } },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else {
-                // Preview Mode with Clickable Interactive Checkboxes
-                MarkdownPreviewCard(
-                    markdown = contentField.text,
-                    onToggleCheckbox = { lineIndex ->
-                        val updatedMarkdown = MarkdownEngine.toggleCheckboxAtLine(contentField.text, lineIndex)
-                        contentField = TextFieldValue(
-                            text = updatedMarkdown,
-                            selection = TextRange(updatedMarkdown.length)
-                        )
-                        val updatedDraft = currentDraft().copy(contentMarkdown = updatedMarkdown)
-                        val validation = validatePreviewCheckboxToggle(updatedDraft)
-                        if (existingNote != null) {
-                            if (validation.isValid) {
-                                errors = validation
-                                onTogglePreviewCheckboxPersist(
-                                    existingNote.id,
-                                    updatedDraft
-                                )
+                            if (isCompact) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    toolbarButtons()
+                                }
                             } else {
-                                attemptedSubmit = true
-                                errors = validation
+                                FlowRow(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    toolbarButtons()
+                                }
                             }
-                        } else {
-                            revalidateIfNeeded(updatedDraft)
                         }
+
+                        OutlinedTextField(
+                            value = contentField,
+                            onValueChange = {
+                                contentField = it
+                                revalidateIfNeeded(currentDraft().copy(contentMarkdown = it.text))
+                            },
+                            label = { Text("Markdown Content") },
+                            placeholder = {
+                                Text("# Lecture Notes\n- Key takeaway\n- [ ] Review Chapter 4")
+                            },
+                            minLines = if (isCompact) 6 else 9,
+                            maxLines = 18,
+                            isError = errors.contentError != null,
+                            supportingText = errors.contentError?.let { msg -> { Text(msg) } },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
-                )
+                } else {
+                    // Preview Mode with Clickable Interactive Checkboxes
+                    MarkdownPreviewCard(
+                        markdown = contentField.text,
+                        onToggleCheckbox = { lineIndex ->
+                            val updatedMarkdown = MarkdownEngine.toggleCheckboxAtLine(contentField.text, lineIndex)
+                            contentField = TextFieldValue(
+                                text = updatedMarkdown,
+                                selection = TextRange(updatedMarkdown.length)
+                            )
+                            val updatedDraft = currentDraft().copy(contentMarkdown = updatedMarkdown)
+                            val validation = validatePreviewCheckboxToggle(updatedDraft)
+                            if (existingNote != null) {
+                                if (validation.isValid) {
+                                    errors = validation
+                                    onTogglePreviewCheckboxPersist(
+                                        existingNote.id,
+                                        updatedDraft
+                                    )
+                                } else {
+                                    attemptedSubmit = true
+                                    errors = validation
+                                }
+                            } else {
+                                revalidateIfNeeded(updatedDraft)
+                            }
+                        }
+                    )
+                }
             }
 
             HorizontalDivider(color = BoardBuddyColors.BorderSubtle)
@@ -461,7 +485,7 @@ fun NoteEditorSlideOver(
                         }
                         if (title.trim().isNotEmpty()) {
                             Spacer(modifier = Modifier.width(12.dp))
-                            OutlinedButton(
+                            BoardBuddyOutlinedButton(
                                 enabled = !isSaving,
                                 onClick = { submitSave(closeAfterSave = false) },
                                 shape = RoundedCornerShape(8.dp)
@@ -483,11 +507,11 @@ fun NoteEditorSlideOver(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onClose) {
+            BoardBuddyTextButton(onClick = onClose) {
                 Text("Cancel")
             }
             Spacer(modifier = Modifier.width(10.dp))
-            Button(
+            BoardBuddyButton(
                 enabled = !isSaving,
                 onClick = { submitSave(closeAfterSave = true) },
                 shape = RoundedCornerShape(8.dp),

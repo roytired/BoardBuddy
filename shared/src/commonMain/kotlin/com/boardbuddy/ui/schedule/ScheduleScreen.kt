@@ -1,5 +1,14 @@
 package com.boardbuddy.ui.schedule
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,16 +32,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import com.boardbuddy.ui.components.BoardBuddyButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.boardbuddy.ui.components.BoardBuddyIconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.boardbuddy.ui.components.BoardBuddyOutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.boardbuddy.ui.components.BoardBuddyTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +68,7 @@ import com.boardbuddy.ui.components.enumOrdinalSaver
 import com.boardbuddy.ui.components.localDateSaver
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyMotion
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
@@ -255,7 +265,7 @@ fun ScheduleScreen(
                         }
 
                         if (canceledInstances.isNotEmpty()) {
-                            OutlinedButton(
+                            BoardBuddyOutlinedButton(
                                 onClick = { showCanceledPanel = !showCanceledPanel },
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.heightIn(min = 40.dp)
@@ -315,7 +325,7 @@ fun ScheduleScreen(
                         )
 
                         if (canceledInstances.isNotEmpty()) {
-                            OutlinedButton(
+                            BoardBuddyOutlinedButton(
                                 onClick = { showCanceledPanel = !showCanceledPanel },
                                 shape = RoundedCornerShape(8.dp)
                             ) {
@@ -364,45 +374,53 @@ fun ScheduleScreen(
                 }
             }
 
-            if (showCanceledPanel && canceledInstances.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = BoardBuddyColors.SurfaceCard,
-                    border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+            AnimatedVisibility(
+                visible = showCanceledPanel && canceledInstances.isNotEmpty(),
+                enter = expandVertically(tween(180, easing = BoardBuddyMotion.EmphasizedDecelerate)) +
+                    fadeIn(tween(160, easing = BoardBuddyMotion.EmphasizedDecelerate)),
+                exit = shrinkVertically(tween(140, easing = BoardBuddyMotion.EmphasizedAccelerate)) +
+                    fadeOut(tween(110, easing = BoardBuddyMotion.EmphasizedAccelerate))
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = BoardBuddyColors.SurfaceCard,
+                        border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "Canceled Sessions This Week",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                        canceledInstances.forEach { canceled ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "${canceled.title} • ${ScheduleEngine.formatShortDate(canceled.originalOccurrenceDate)} (${ScheduleEngine.formatTimeRange(canceled.startMinute, canceled.endMinute)})",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(
-                                    onClick = {
-                                        onRestoreOccurrence(canceled.blockId, canceled.originalOccurrenceDate)
-                                    }
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Canceled Sessions This Week",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            canceledInstances.forEach { canceled ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Icon(
-                                        imageVector = BoardBuddyIcons.Undo,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp)
+                                    Text(
+                                        text = "${canceled.title} • ${ScheduleEngine.formatShortDate(canceled.originalOccurrenceDate)} (${ScheduleEngine.formatTimeRange(canceled.startMinute, canceled.endMinute)})",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Restore")
+                                    BoardBuddyTextButton(
+                                        onClick = {
+                                            onRestoreOccurrence(canceled.blockId, canceled.originalOccurrenceDate)
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = BoardBuddyIcons.Undo,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Restore")
+                                    }
                                 }
                             }
                         }
@@ -432,15 +450,24 @@ fun ScheduleScreen(
                 val totalHours = maxHour - minHour
                 val gridHeight = SCHEDULE_HOUR_HEIGHT * totalHours
 
-                val isCompactWeekScroll = isCompactSchedule && compactMode == ScheduleCompactMode.WEEK
-                val visibleDates = when {
-                    isCompactSchedule && compactMode == ScheduleCompactMode.DAY -> listOf(activeSelectedDate)
-                    isCompactSchedule && compactMode == ScheduleCompactMode.THREE_DAY -> threeDayDates
-                    else -> weekDates
-                }
+                AnimatedContent(
+                    targetState = if (isCompactSchedule) compactMode else null,
+                    transitionSpec = {
+                        fadeIn(tween(160, easing = BoardBuddyMotion.EmphasizedDecelerate))
+                            .togetherWith(fadeOut(tween(100, easing = BoardBuddyMotion.StandardEasing)))
+                            .using(SizeTransform(clip = false))
+                    },
+                    label = "scheduleModeTransition"
+                ) { activeCompactMode ->
+                    val isCompactWeekScroll = activeCompactMode == ScheduleCompactMode.WEEK
+                    val visibleDates = when (activeCompactMode) {
+                        ScheduleCompactMode.DAY -> listOf(activeSelectedDate)
+                        ScheduleCompactMode.THREE_DAY -> threeDayDates
+                        ScheduleCompactMode.WEEK, null -> weekDates
+                    }
 
-                Column(modifier = Modifier.fillMaxSize()) {
-                    if (isCompactSchedule && compactMode == ScheduleCompactMode.DAY) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (activeCompactMode == ScheduleCompactMode.DAY) {
                         // Compact 7-day strip for single-day selection
                         CompactWeekDayStrip(
                             weekDates = weekDates,
@@ -574,6 +601,7 @@ fun ScheduleScreen(
                         }
                     }
                 }
+                }
             }
         }
     }
@@ -592,7 +620,7 @@ private fun WeekNavigationPager(
         border = BorderStroke(1.dp, BoardBuddyColors.BorderSubtle)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
+            BoardBuddyIconButton(
                 onClick = onPrevWeek,
                 modifier = if (isCompact) Modifier.size(40.dp) else Modifier
             ) {
@@ -602,13 +630,13 @@ private fun WeekNavigationPager(
                     tint = BoardBuddyColors.TextPrimary
                 )
             }
-            TextButton(
+            BoardBuddyTextButton(
                 onClick = onToday,
                 modifier = if (isCompact) Modifier.heightIn(min = 40.dp) else Modifier
             ) {
                 Text("Today", fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
-            IconButton(
+            BoardBuddyIconButton(
                 onClick = onNextWeek,
                 modifier = if (isCompact) Modifier.size(40.dp) else Modifier
             ) {
@@ -627,7 +655,7 @@ private fun NewBlockButton(
     isCompact: Boolean,
     onClick: () -> Unit
 ) {
-    Button(
+    BoardBuddyButton(
         onClick = onClick,
         shape = RoundedCornerShape(8.dp),
         colors = ButtonDefaults.buttonColors(

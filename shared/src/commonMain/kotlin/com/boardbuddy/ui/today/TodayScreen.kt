@@ -1,8 +1,12 @@
 package com.boardbuddy.ui.today
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,16 +28,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import com.boardbuddy.ui.components.BoardBuddyButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.boardbuddy.ui.components.BoardBuddyOutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.boardbuddy.ui.components.BoardBuddyTextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,8 +60,10 @@ import com.boardbuddy.platform.PlatformUtil
 import com.boardbuddy.ui.deadlines.AssignmentRowCard
 import com.boardbuddy.ui.icons.BoardBuddyIcons
 import com.boardbuddy.ui.theme.BoardBuddyColors
+import com.boardbuddy.ui.theme.BoardBuddyMotion
 import com.boardbuddy.ui.theme.BoardBuddyWindowSize
 import com.boardbuddy.ui.theme.LocalBoardBuddyWindowSize
+import com.boardbuddy.ui.theme.boardBuddyCardPressScale
 import kotlinx.datetime.LocalDate
 
 /**
@@ -115,7 +122,7 @@ fun TodayScreen(
                 horizontalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
+                BoardBuddyOutlinedButton(
                     onClick = onQuickAddSubject,
                     shape = RoundedCornerShape(8.dp),
                     modifier = if (isCompact) Modifier.heightIn(min = 44.dp) else Modifier
@@ -129,7 +136,7 @@ fun TodayScreen(
                     Text("Subject", maxLines = 1)
                 }
 
-                OutlinedButton(
+                BoardBuddyOutlinedButton(
                     onClick = { onQuickAddScheduleBlock(today) },
                     shape = RoundedCornerShape(8.dp),
                     modifier = if (isCompact) Modifier.heightIn(min = 44.dp) else Modifier
@@ -143,7 +150,7 @@ fun TodayScreen(
                     Text("Class / Block", maxLines = 1)
                 }
 
-                Button(
+                BoardBuddyButton(
                     onClick = { onQuickAddAssignment(today) },
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -372,7 +379,7 @@ private fun TodayScheduleSection(
                     )
                     Text("Today's Schedule", style = MaterialTheme.typography.titleMedium)
                 }
-                TextButton(onClick = onNavigateSchedule) {
+                BoardBuddyTextButton(onClick = onNavigateSchedule) {
                     Text("Full Week")
                 }
             }
@@ -396,7 +403,7 @@ private fun TodayScheduleSection(
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    OutlinedButton(onClick = onQuickAddBlock, shape = RoundedCornerShape(8.dp)) {
+                    BoardBuddyOutlinedButton(onClick = onQuickAddBlock, shape = RoundedCornerShape(8.dp)) {
                         Text("Add Today's Block")
                     }
                 }
@@ -429,16 +436,34 @@ private fun TodayClassCard(
     val readableAccent = remember(accent, isDark) {
         SubjectColorPalette.readableOnSurface(accent, isDark)
     }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val baseBorder = if (isHappeningNow) readableAccent else BoardBuddyColors.BorderSubtle
+    val borderColor by animateColorAsState(
+        targetValue = if (isHovered || isFocused) {
+            if (isHappeningNow) readableAccent else readableAccent.copy(alpha = if (isDark) 0.55f else 0.45f)
+        } else {
+            baseBorder
+        },
+        animationSpec = BoardBuddyMotion.fastColorSpec(),
+        label = "todayClassCardBorder"
+    )
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .boardBuddyCardPressScale(interactionSource)
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = BoardBuddyMotion.tintOnlyIndication(isDark),
+                onClick = onClick
+            ),
         shape = RoundedCornerShape(8.dp),
         color = if (isHappeningNow) accent.copy(alpha = 0.08f) else BoardBuddyColors.SurfaceMuted,
         border = BorderStroke(
             width = if (isHappeningNow) 1.5.dp else 1.dp,
-            color = if (isHappeningNow) readableAccent else BoardBuddyColors.BorderSubtle
+            color = borderColor
         )
     ) {
         Row(
@@ -548,7 +573,7 @@ private fun TodayDeadlinesSection(
                     )
                     Text("Assignments & Deadlines", style = MaterialTheme.typography.titleMedium)
                 }
-                TextButton(onClick = onNavigateDeadlines) {
+                BoardBuddyTextButton(onClick = onNavigateDeadlines) {
                     Text("View All")
                 }
             }
@@ -569,7 +594,7 @@ private fun TodayDeadlinesSection(
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    OutlinedButton(onClick = onQuickAddAssignment, shape = RoundedCornerShape(8.dp)) {
+                    BoardBuddyOutlinedButton(onClick = onQuickAddAssignment, shape = RoundedCornerShape(8.dp)) {
                         Text("Add Assignment")
                     }
                 }

@@ -14,11 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.boardbuddy.ui.components.BoardBuddyOutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.boardbuddy.ui.components.BoardBuddyTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +51,7 @@ internal fun DateStepperSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(
+            BoardBuddyOutlinedButton(
                 onClick = {
                     val base = parsedDate ?: today
                     onDateTextChange(base.minus(1, DateTimeUnit.DAY).toString())
@@ -71,7 +71,7 @@ internal fun DateStepperSection(
                 modifier = Modifier.weight(1f)
             )
 
-            OutlinedButton(
+            BoardBuddyOutlinedButton(
                 onClick = {
                     val base = parsedDate ?: today
                     onDateTextChange(base.plus(1, DateTimeUnit.DAY).toString())
@@ -85,7 +85,7 @@ internal fun DateStepperSection(
         if (quickPresets.size > 1) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 quickPresets.forEach { (presetLabel, presetDate) ->
-                    TextButton(onClick = { onDateTextChange(presetDate.toString()) }) {
+                    BoardBuddyTextButton(onClick = { onDateTextChange(presetDate.toString()) }) {
                         Text(presetLabel)
                     }
                 }
@@ -103,7 +103,7 @@ internal fun DateStepperSection(
                     modifier = Modifier.weight(1f)
                 )
                 quickPresets.firstOrNull()?.let { (presetLabel, presetDate) ->
-                    TextButton(onClick = { onDateTextChange(presetDate.toString()) }) {
+                    BoardBuddyTextButton(onClick = { onDateTextChange(presetDate.toString()) }) {
                         Text(presetLabel)
                     }
                 }
@@ -208,7 +208,7 @@ internal fun TimeRangeNudgeEditor(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                OutlinedButton(
+                BoardBuddyOutlinedButton(
                     onClick = {
                         val (s, e) = ScheduleEngine.shiftRange(startMinute, endMinute, -15)
                         onRangeChange(s, e)
@@ -217,7 +217,7 @@ internal fun TimeRangeNudgeEditor(
                 ) {
                     Text("Shift -15m", fontSize = 12.sp)
                 }
-                OutlinedButton(
+                BoardBuddyOutlinedButton(
                     onClick = {
                         val (s, e) = ScheduleEngine.shiftRange(startMinute, endMinute, 15)
                         onRangeChange(s, e)
@@ -277,7 +277,7 @@ private fun NudgeControlBox(
             Text(label, fontSize = 11.sp, color = BoardBuddyColors.TextMuted)
             Text(valueText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = BoardBuddyColors.TextPrimary)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(
+                BoardBuddyOutlinedButton(
                     onClick = onMinus,
                     shape = RoundedCornerShape(6.dp),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
@@ -285,7 +285,7 @@ private fun NudgeControlBox(
                 ) {
                     Text("-15m", fontSize = 11.sp, maxLines = 1, softWrap = false)
                 }
-                OutlinedButton(
+                BoardBuddyOutlinedButton(
                     onClick = onPlus,
                     shape = RoundedCornerShape(6.dp),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
